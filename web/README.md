@@ -22,7 +22,7 @@ in sections. The components draw it: `Library.tsx` holds the state (the discs, t
 keyboard and remote handling, and `Header`, `Cards`, `SeasonDialog`, `Editor` and `PosterPicker` are the parts.
 
 **Player.** `controller.ts` holds the logic, apart from how it looks: it polls the player's status, sends the commands,
-talks to the Neko page in the iframe (`neko/neko-inject.html`) and decides when the controls show. `Player.tsx` draws
+talks to the stream page in the iframe (`player/www/index.html`) and decides when the controls show. `Player.tsx` draws
 its state.
 
 The pages keep the element ids and classes the stylesheets (`library.css`, `player.css`) expect, and the Android app

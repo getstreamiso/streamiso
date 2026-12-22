@@ -1,4 +1,4 @@
-package neko
+package playerapi
 
 import (
 	"fmt"
@@ -20,8 +20,8 @@ func ParseSize(s string) (width, height int, ok bool) {
 	return width, height, true
 }
 
-// SetScreenSize changes the size of the screen VLC draws on, keeping its refresh rate. Neko then rebuilds
-// the video encoding at the new size, and VLC, full screen, follows. Nothing is done if it already has it.
+// SetScreenSize sets the largest picture the player sends (it never scales a picture up); the player then
+// rebuilds its encoding for the new size. Nothing is done if it already has it.
 // It implements ports.Screen.
 func (h *HLS) SetScreenSize(width, height int) error {
 	if h.password == "" {
@@ -34,7 +34,7 @@ func (h *HLS) SetScreenSize(width, height int) error {
 		return err
 	}
 	if status != 200 {
-		return fmt.Errorf("Neko did not give the screen size (%d)", status)
+		return fmt.Errorf("the player did not give the screen size (%d)", status)
 	}
 	if w, _ := cur["width"].(float64); int(w) == width {
 		if hh, _ := cur["height"].(float64); int(hh) == height {
@@ -47,7 +47,7 @@ func (h *HLS) SetScreenSize(width, height int) error {
 		return err
 	}
 	if status != 200 {
-		return fmt.Errorf("Neko refused the screen size %dx%d@%v (%d): it must be one the screen offers", width, height, rate, status)
+		return fmt.Errorf("the player refused the size %dx%d@%v (%d)", width, height, rate, status)
 	}
 	return nil
 }

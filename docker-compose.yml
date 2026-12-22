@@ -3,57 +3,41 @@ name: streamiso
 # Settings come from .env (copy .env.example). The values there are the defaults.
 
 services:
-  # Player: VLC with disc menus, streamed over WebRTC by Neko (see neko/Dockerfile)
-  neko:
+  # Player: libVLC with disc menus and no window, streamed over WebRTC by the player itself (see player/README.md)
+  player:
     build:
-      context: ./neko
-      args:
-        - NEKO_IMAGE # empty: the tested release pinned in neko/Dockerfile
-    image: streamiso-neko
-    container_name: streamiso-neko
+      context: ./player
+    image: streamiso-player
+    container_name: streamiso-player
     restart: unless-stopped
-    shm_size: "1gb"
     ports:
       - "${NEKO_PORT}:8080"
       - "52000-52100:52000-52100/udp"
     environment:
-      SERVER_IP: "${SERVER_IP:?set SERVER_IP in .env}" # neko/entrypoint.sh makes it NEKO_WEBRTC_NAT1TO1
-      NEKO_WEBRTC_EPR: "52000-52100"
-      NEKO_MEMBER_PROVIDER: "multiuser"
-      NEKO_MEMBER_MULTIUSER_USER_PASSWORD: "${NEKO_PASSWORD}"
-      NEKO_MEMBER_MULTIUSER_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
-      NEKO_SESSION_IMPLICIT_HOSTING: "true"
+      SERVER_IP: "${SERVER_IP:?set SERVER_IP in .env}" # the addresses the browsers reach the server at
+      RTC_PORTS: "52000-52100"
+      NEKO_PASSWORD: "${NEKO_PASSWORD}"
+      NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
       DVD_DEINTERLACE: "${DVD_DEINTERLACE}"
       DVD_MENU_LANGUAGE: "${DVD_MENU_LANGUAGE}"
       DVD_AUDIO_LANGUAGE: "${DVD_AUDIO_LANGUAGE}"
       DVD_SUBTITLE_LANGUAGE: "${DVD_SUBTITLE_LANGUAGE}"
 
-      # Video: H.264 (x264). docker-compose.vp8.yml and docker-compose.vaapi.yml replace the pipeline.
-      # Bit rate is BLURAY_BITRATE when the screen is taller than 720 lines, STREAM_BITRATE otherwise.
-      # STREAM_KEYINT (frames between keyframes) and STREAM_H264_PROFILE are experiments; empty keeps 1 s and baseline.
-      NEKO_DESKTOP_SCREEN: "${STREAM_RESOLUTION}@${STREAM_FPS}"
-      NEKO_CAPTURE_VIDEO_CODEC: "h264"
-      NEKO_CAPTURE_VIDEO_IDS: "main"
-      NEKO_CAPTURE_VIDEO_PIPELINES: '{"main":{"fps":${STREAM_FPS},"gst_prefix":"! video/x-raw,format=I420","gst_encoder":"x264enc","gst_params":{"threads":"${ENCODER_THREADS:-4}","bitrate":"height > 720 ? ${BLURAY_BITRATE} : ${STREAM_BITRATE}","key-int-max":"${STREAM_KEYINT:-${STREAM_FPS}}","byte-stream":"true","tune":"zerolatency","speed-preset":"veryfast"},"gst_suffix":"! video/x-h264,stream-format=byte-stream,profile=${STREAM_H264_PROFILE:-constrained-baseline}"}}'
-
-      # HLS for TVs without working WebRTC (webOS 3). Started by the catalog only while such a TV watches.
-      NEKO_CAPTURE_BROADCAST_AUTOSTART: "false"
-      NEKO_CAPTURE_BROADCAST_PIPELINE: >-
-        ximagesrc display-name={display} show-pointer=false use-damage=false
-        ! video/x-raw,framerate=${STREAM_FPS}/1 ! videoconvert ! queue
-        ! x264enc threads=${ENCODER_THREADS:-4} bitrate=${HLS_BITRATE} key-int-max=${STREAM_FPS} byte-stream=true
-        tune=zerolatency speed-preset=veryfast ! video/x-h264,profile=main ! h264parse ! queue ! mux.
-        pulsesrc device={device} ! audio/x-raw,channels=2 ! audioconvert ! audioresample
-        ! voaacenc bitrate=128000 ! aacparse ! queue ! mux.
-        mpegtsmux name=mux ! hlssink playlist-location=/hls/index.m3u8 location=/hls/seg%05d.ts
-        target-duration=1 max-files=12 playlist-length=4
+      # Video: H.264 (x264). Bit rate is BLURAY_BITRATE when the picture is taller than 720 lines, STREAM_BITRATE
+      # otherwise. STREAM_KEYINT (frames between keyframes) and STREAM_H264_PROFILE are experiments; empty keeps
+      # 1 s and constrained baseline. The HLS for TVs without working WebRTC (webOS 3) carries the same H.264.
+      STREAM_RESOLUTION: "${STREAM_RESOLUTION}"
+      STREAM_FPS: "${STREAM_FPS}"
+      STREAM_BITRATE: "${STREAM_BITRATE}"
+      BLURAY_BITRATE: "${BLURAY_BITRATE}"
+      ENCODER_THREADS: "${ENCODER_THREADS:-4}"
+      STREAM_KEYINT: "${STREAM_KEYINT:-}"
+      STREAM_H264_PROFILE: "${STREAM_H264_PROFILE:-}"
     volumes:
       - "${DVD_DIR:-./empty}:/media/dvds:ro"
       - "${CD_DIR:-./empty}:/media/cds:ro"
       - "${BLURAY_DIR:-./empty}:/media/blurays:ro"
       - "./state:/state:ro"
-      - "./neko/vlc.conf:/etc/neko/supervisord/vlc.conf:ro"
-      - "./neko:/opt/streamiso:ro"
       - "hls:/hls"
       - "player-info:/info"
 
@@ -89,5 +73,5 @@ services:
       - "player-info:/info:ro"
 
 volumes:
-  hls:         # HLS segments: written by neko, served by catalog
-  player-info: # Blu-ray track languages: written by neko, read by catalog
+  hls:         # HLS segments: written by the player, served by the catalog
+  player-info: # Blu-ray track languages: written by the player, read by the catalog

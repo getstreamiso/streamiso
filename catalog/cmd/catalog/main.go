@@ -5,9 +5,9 @@
 // and stores the user's edits in DATA_DIR/library.json, tied to a fingerprint of each image so renaming
 // or moving a file does not lose them.
 //
-// To play a disc it writes the image's path to a state file that the player container (Neko, running
-// VLC) watches, and drives VLC through its remote-control interface. Neko streams the screen over WebRTC,
-// and as plain HLS video for TVs whose WebRTC cannot connect.
+// To play a disc it writes the image's path to a state file that the player container (libVLC, with no
+// window) watches, and drives it through its VLC-style remote-control port. The player streams the picture
+// over WebRTC, and as plain HLS video for TVs whose WebRTC cannot connect.
 //
 // This file only puts the pieces together: the adapters (internal/adapters) behind the ports
 // (internal/ports), the use cases (internal/app) and the HTTP API (internal/httpapi).
@@ -22,7 +22,7 @@ import (
 	"streamiso/internal/adapters/fsstore"
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
-	"streamiso/internal/adapters/neko"
+	"streamiso/internal/adapters/playerapi"
 	"streamiso/internal/adapters/tmdb"
 	"streamiso/internal/adapters/vlc"
 	"streamiso/internal/app"
@@ -44,7 +44,7 @@ func main() {
 	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
 	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: cfg.TMDBKey}
 	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: cfg.MBContact}
-	video := neko.New(cfg.HLSDir, cfg.NekoInternalURL, cfg.NekoAdminPass)
+	video := playerapi.New(cfg.HLSDir, cfg.NekoInternalURL, cfg.NekoAdminPass)
 
 	catalog := app.NewCatalog(media.New(cfg.DVDDir, cfg.CDDir, cfg.BlurayDir))
 	metadata := app.NewMetadata(app.MetadataConfig{TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage},
@@ -53,8 +53,8 @@ func main() {
 	catalog.OnScan = metadata.EnrichAll
 	library := app.NewLibrary(store.Library(), store.Metadata(), store.Resume(), store.Covers(), store.State(), catalog, metadata)
 	playback := app.NewPlayback(player, store.State(), store.Resume(), store.Covers(), video, catalog, library)
-	if bw, bh, ok := neko.ParseSize(cfg.BlurayResolution); ok {
-		if dw, dh, ok := neko.ParseSize(cfg.StreamResolution); ok {
+	if bw, bh, ok := playerapi.ParseSize(cfg.BlurayResolution); ok {
+		if dw, dh, ok := playerapi.ParseSize(cfg.StreamResolution); ok {
 			playback.UseScreen(video, [2]int{dw, dh}, [2]int{bw, bh})
 		} else {
 			log.Printf("WARNING: BLURAY_RESOLUTION needs STREAM_RESOLUTION too: the screen keeps one size")

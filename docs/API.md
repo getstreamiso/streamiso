@@ -210,18 +210,18 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 
 ### `POST /api/stop`
 
-Closes VLC and clears the screen, and stops the plain video if it runs. Returns `{"ok": true}`.
+Closes the disc and clears the screen, and stops the plain video if it runs. Returns `{"ok": true}`.
 
 ### `POST /api/stream/hls`
 
-Plain video for a client whose WebRTC cannot connect to Neko (see [Plain video](#plain-video-hls) below). Starts it,
-or keeps it if it runs, and answers once two segments are ready, usually in about 3 seconds:
+Plain video for a client whose WebRTC cannot connect to the player (see [Plain video](#plain-video-hls) below). Starts it,
+or keeps it if it runs, and answers once two segments are ready, usually in about 5 seconds:
 
 ```json
 { "url": "/api/hls/index.m3u8" }
 ```
 
-`501` when the server is not set up for it, `502` when Neko refused, `504` when no segment came in 10 seconds.
+`501` when the server is not set up for it, `502` when the player refused, `504` when no segment came in 10 seconds.
 
 ### `GET /api/hls/<file>`
 
@@ -234,40 +234,39 @@ file has been fetched for 30 seconds, the server stops the plain video.
 
 ## The video stream
 
-The picture and sound are not part of this API. They are a WebRTC stream served by the player container
-(Neko). The simplest way to show them is an `<iframe src="<url from /api/player>">`; the URL already asks for
-the minimal "cast" view with no Neko interface. A custom client could speak Neko's own protocol instead, but
-nothing in StreamISO depends on that.
+The picture and sound are not part of this API. They are a WebRTC stream served by the player container. Show
+them with an `<iframe src="<url from /api/player>">`: the URL opens the player's stream page
+([`player/www/index.html`](../player/www/index.html), plain ES5 for old TV browsers), which holds nothing but the
+picture. It sends its offer to the player in one request (`POST /api/webrtc/offer` on the player's port, with the
+password from the URL) and gets the answer back.
 
-The Neko page is patched with a small script (`neko/neko-inject.html`) that talks to the page that embeds it
-with `postMessage`. Every message has `streamiso: true`:
+The stream page talks to the page that embeds it with `postMessage`. Every message has `streamiso: true`:
 
 | From the stream page | Meaning |
 |---|---|
 | `{type: "video-ready"}` | The first video data arrived. Hide your loading cover |
 | `{type: "audio-state", ok: boolean}` | `ok` is `true` when the stream is audible. When it stays `false` the browser blocked autoplay with sound and needs a tap |
 | `{type: "activity"}` | The pointer or touch moved over the video (StreamISO uses it to keep an open control bar from collapsing) |
-| `{type: "key", action: "..."}` | A remote-control key: `toggle`, `forward`, `rewind`, `next`, `prev`, `stop`, `back`, or `nav-up`, `nav-down`, `nav-left`, `nav-right`, `nav-activate` (the last five only when the viewer has no control of the desktop) |
+| `{type: "key", action: "..."}` | A remote-control key: `toggle`, `forward`, `rewind`, `next`, `prev`, `stop`, `back`, or `nav-up`, `nav-down`, `nav-left`, `nav-right`, `nav-activate` (the last five only while the stream page's data channel to the player is not open; otherwise the arrows and Enter go straight to the disc menu). Space is reported as `toggle` |
 
 | To the stream page | Meaning |
 |---|---|
-| `{streamiso: true, type: "start"}` | Send it from a real user gesture (a tap or key press). The stream page takes control of the desktop, focuses its input and unmutes. This is what makes the DVD menu answer to the keyboard without clicking the picture first |
+| `{streamiso: true, type: "start"}` | Send it from a real user gesture (a tap or key press). The stream page focuses the video and unmutes. This is what makes the DVD menu answer to the keyboard without clicking the picture first |
 
-The stream page keeps VLC's own shortcuts out of reach: only the arrow keys, Enter, Space and the media keys
-go on to VLC, and right and middle clicks are ignored. Drive everything else through `/api/player/cmd`.
+When the browser blocks sound, the stream page shows a play button; any click, tap or key on the page turns the sound
+on. Clicks on the picture do not reach the disc menu. Drive everything else through `/api/player/cmd`.
 
 ### Plain video (HLS)
 
 Some TVs cannot use the WebRTC stream at all. LG's webOS 3 TVs run apps on Chrome 38, whose WebRTC only has DTLS
-1.0, while Neko requires DTLS 1.2: the connection fails with "unsupported protocol version". Such a TV can still play
+1.0, while the player requires DTLS 1.2: the connection fails with "unsupported protocol version". Such a TV can still play
 an ordinary video stream with its own player.
 
-For them, Neko's broadcast is set up in `docker-compose.yml` to encode the same screen and sound as H.264 and AAC in
-HLS segments of one second, in a volume it shares with the catalog. It is off until a client asks for it with
-`POST /api/stream/hls`, and the catalog stops it when the disc is closed or nobody fetches it for 30 seconds. It
-costs a second encoding, roughly one CPU core, only while it runs.
+For them, the player writes the same picture and sound as HLS segments of one second, in a volume it shares with the
+catalog: the very H.264 of the WebRTC stream, and the sound as AAC. It is off until a client asks for it with
+`POST /api/stream/hls`, and the catalog stops it when the disc is closed or nobody fetches it for 30 seconds.
 
 Give the URL to the TV's `<video>` element. Everything else works as with WebRTC: commands go through
 `/api/player/cmd`. The picture arrives about 5 seconds late (measured on a webOS 3 TV, whose player keeps about
-2.5 seconds of buffer), so DVD menus answer slowly but films play normally. Its bit rate is `HLS_BITRATE` in `.env`
-(kbit/s, default 2500).
+2.5 seconds of buffer), so DVD menus answer slowly but films play normally.
+

@@ -242,8 +242,8 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// nekoURL is the address of the player's stream page, as the client reaches the server.
-func (s *Server) nekoURL(r *http.Request) string {
+// streamURL is the address of the player's stream page, as the client reaches the server.
+func (s *Server) streamURL(r *http.Request) string {
 	query := "usr=" + url.QueryEscape(s.cfg.NekoUser) + "&pwd=" + url.QueryEscape(s.cfg.NekoPassword) + "&cast=1"
 	if s.cfg.NekoPublicURL != "" {
 		return s.cfg.NekoPublicURL + "/?" + query
@@ -271,7 +271,7 @@ func (s *Server) nekoURL(r *http.Request) string {
 
 func (s *Server) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	out := s.playback.Info()
-	out["url"] = s.nekoURL(r)
+	out["url"] = s.streamURL(r)
 	writeJSON(w, 200, out)
 }
 

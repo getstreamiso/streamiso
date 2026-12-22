@@ -1,4 +1,4 @@
-package neko
+package playerapi
 
 import "testing"
 

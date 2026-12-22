@@ -72,7 +72,7 @@ func Load() (Config, error) {
 	c.BlurayDir = cleanPath(first(os.Getenv("BLURAY_DIR"), media, "/media/blurays"))
 	c.DataDir = cleanPath(env("DATA_DIR", "/data"))
 	c.StateFile = cleanPath(env("STATE_FILE", "/state/current"))
-	c.VLCHost = env("VLC_RC_HOST", "neko")
+	c.VLCHost = env("VLC_RC_HOST", "player")
 	port, err := strconv.Atoi(env("VLC_RC_PORT", "4212"))
 	if err != nil {
 		return c, fmt.Errorf("VLC_RC_PORT: %v", err)
@@ -82,7 +82,7 @@ func Load() (Config, error) {
 	c.NekoPublicURL = strings.TrimRight(env("NEKO_PUBLIC_URL", ""), "/")
 	c.NekoUser = env("NEKO_USER", "tv")
 	c.NekoPassword = env("NEKO_PASSWORD", "neko")
-	c.NekoInternalURL = strings.TrimRight(env("NEKO_INTERNAL_URL", "http://neko:8080"), "/")
+	c.NekoInternalURL = strings.TrimRight(env("NEKO_INTERNAL_URL", "http://player:8080"), "/")
 	c.NekoAdminPass = env("NEKO_ADMIN_PASSWORD", "")
 	c.HLSDir = env("HLS_DIR", "/hls")
 	c.PlayerInfoDir = env("PLAYER_INFO_DIR", "/info")
