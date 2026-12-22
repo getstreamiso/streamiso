@@ -85,7 +85,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - The actual disc: menus, buttons, chapters, extras, audio and subtitle selection (VLC + libdvdnav)
 - Streaming-style control bar: play/pause, seek bar with times, chapter skip, ±10 s, volume, audio and subtitle menus, **Disc menu** button, fullscreen
 - A big play button starts the disc, so the menu never starts half-played and the browser allows sound
-- Remote-friendly: media keys and arrow keys work; menu navigation falls back to VLC directly when the stream does not have keyboard control
+- Remote-friendly: media keys and arrow keys work; the arrows go straight to the disc menu, and through the catalog when the stream page does not have the keyboard
 
 **Audio CDs (BIN/CUE)**
 - Cover, artist, track list, previous/next track, gapless playback
@@ -101,57 +101,55 @@ The server does the work that an old DVD player would do, and any screen with a 
 ## How it works
 
 ```
-Browser / TV ──> catalog (port 8080) ── writes ──> ./state/current ──> launcher starts VLC
+Browser / TV ──> catalog (port 8080) ── writes ──> ./state/current ──> player opens the disc
       │               │
-      │               └── player controls ──> VLC remote-control port 4212 (internal only)
-      └───────── WebRTC (port 8081) <── Neko + VLC
-                   video, audio, key presses
+      │               └── player controls ──> remote-control port 4212 (internal only)
+      └───────── WebRTC (port 8081) <── player (libVLC, no window)
+                   video, audio, menu keys
 ```
 
 - **catalog**: a small Go service (standard library only), built in hexagonal layers (see [`catalog/README.md`](catalog/README.md)). Scans the images, serves the library UI and API, stores your edits and resume positions, looks up covers, and tells the player which disc to open.
-- **neko**: the [Neko](https://github.com/m1k1o/neko) VLC image. VLC opens the ISO with `dvdnav://`, so the disc menu is interpreted on the server exactly like a hardware player. Neko captures that screen and streams it over WebRTC; key presses from your browser or remote go back to VLC.
-- **launcher** (`neko/launcher.sh`): runs inside the Neko container, watches the state file written by the catalog and (re)starts VLC for the chosen disc.
-- **player page** (`/player`): embeds the Neko stream (`cast=1`, which makes Neko hide its own buttons) and draws the control bar on top. The bar talks to the catalog, which relays commands to VLC's remote-control (rc) interface, so seeking, volume, tracks and chapters are real VLC operations.
+- **player**: a .NET program around libVLC (see [`player/README.md`](player/README.md)). libVLC opens the ISO with `dvdnav://`, so the disc menu is interpreted on the server exactly like a hardware player, and decodes it straight into memory: there is no window and no X server. The player encodes the picture (x264) and the sound (Opus) and streams them over WebRTC; the arrows and OK of your browser or remote go back to libVLC on a data channel. It watches the state file written by the catalog and opens the chosen disc.
+- **player page** (`/player`): embeds the player's stream page and draws the control bar on top. The bar talks to the catalog, which relays commands to the player's remote-control port (the same text commands as VLC's rc interface), so seeking, volume, tracks and chapters are real libVLC operations.
 - One viewing session at a time: opening another disc replaces the current one.
 
 ## How it was built
 
 Some of the decisions behind the code, for anyone reading or contributing:
 
-- **Do not re-implement a DVD player.** DVD menus are programs (a virtual machine on the disc). VLC with libdvdnav already runs them, so StreamISO drives a real VLC and streams its screen, instead of trying to play ISO files in the browser.
-- **Neko for the streaming.** Neko already turns a Linux desktop into a low-latency WebRTC stream with input forwarding. StreamISO uses its VLC image as is, and adds a small injected script (`neko/neko-inject.html`, applied at container start by `neko/patch-neko.sh`) that reports mouse activity, media keys and "video is ready" to the page that embeds it.
-- **VLC's rc interface as the control channel.** Everything the control bar does (state, time, seek, volume, chapters, audio and subtitle tracks, DVD menu) goes through VLC's text-based remote-control interface on an internal port. `catalog/internal/adapters/vlc` is a small client for it.
+- **Do not re-implement a DVD player.** DVD menus are programs (a virtual machine on the disc). libVLC with libdvdnav already runs them, so StreamISO drives a real libVLC and streams its picture, instead of trying to play ISO files in the browser.
+- **No desktop to capture.** StreamISO first ran VLC on a virtual X desktop in [Neko](https://github.com/m1k1o/neko) and streamed that screen. Now libVLC hands each picture (with the menu highlights and subtitles already drawn in) and the sound straight to the player, which encodes and streams them itself. That leaves out the X server, the window manager and the screen capture, and the picture keeps the disc's own size and shape (854x480 for a 16:9 DVD) instead of being scaled to a screen.
+- **VLC's rc interface as the control channel.** Everything the control bar does (state, time, seek, volume, chapters, audio and subtitle tracks, DVD menu) goes through a text-based remote-control port, with the commands and replies of VLC's rc interface. `catalog/internal/adapters/vlc` is a small client for it, and `player/src/Rc.cs` answers it.
 - **Audio CDs as one continuous raw stream.** A BIN image is played with VLC's `rawaud` demuxer as a single 44.1 kHz stereo stream, and a track is just a time offset taken from the cue sheet (`catalog/internal/adapters/media/cue.go`). That gives gapless playback and cheap seeking.
 - **Discs open paused.** The browser's audio and video connect a moment after VLC starts, so the first seconds used to be lost. VLC now starts paused and is released once the browser is connected (CDs) or the viewer clicks the big play button (DVDs).
 - **Resume by position, not by file.** Positions are saved from the player's status poll and keyed by the image fingerprint, so they survive renames. A DVD is resumed by jumping to the saved title and time through rc while still paused.
 - **Plain files, no database.** The catalog is rebuilt in memory from a folder scan. User edits live in `data/library.json`, covers and lookup results in `data/`, and the "what is playing" state in a single file shared with the launcher.
 - **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It is built inside the catalog's Docker image, so nothing needs to be installed, and it makes no external requests. See [`web/README.md`](web/README.md).
-- **Ports and adapters.** The catalog's rules and use cases talk to files, VLC, Neko, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers and keeps the same files (the Python code is in the history).
+- **Ports and adapters.** The catalog's rules and use cases talk to files, the player, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers and keeps the same files (the Python code is in the history).
 
 ## Technical overview
 
-**Languages and sizes** (about 11,900 lines in total, without documentation)
+**Languages and sizes** (about 13,500 lines in total, without documentation)
 
 | Language | Where | Lines |
 |---|---|---|
-| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
+| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, the player, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
+| C# (.NET 10) | `player/src`: the player (libVLC, encoding, WebRTC, the remote-control port, HLS) | ~2,010 |
 | TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
-| JavaScript | `neko/neko-inject.html` (bridge between the stream and the player page) | ~200 |
+| HTML + JavaScript (ES5) | `player/www/index.html`: the stream page the player page embeds | ~250 |
 | CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
-| Bash | `neko/launcher.sh`, `neko/patch-neko.sh` | ~220 |
-| Lua | `neko/streamiso.lua` (DVD menus and the Blu-ray pop-up menu inside VLC) | ~60 |
-| Make + POSIX shell | `Makefile` (`make env`, which asks for the settings and writes `.env`) | ~380 |
-| Config | `docker-compose.yml` and its overrides, the Dockerfiles, `neko/vlc.conf` (supervisord), the CI workflow | ~330 |
+| Make + POSIX shell | `Makefile` (`make env`, which asks for the settings and writes `.env`) | ~340 |
+| Config | `docker-compose.yml`, the Dockerfiles, the CI workflow | ~220 |
 | SVG | logo and icons in `assets/` and `web/public/` | |
 
 **Tools and components**
 
 | Tool | Role |
 |---|---|
-| Go's standard library | The whole catalog service: HTTP server, JSON, the clients for VLC, TMDB, MusicBrainz and Neko. No other package |
-| VLC 3 (inside Neko) | Plays the discs. `dvdnav://` for DVD menus, the `rawaud` demuxer for raw CD images, and the `rc` remote-control interface for the control bar |
-| Neko | Streams the VLC screen over WebRTC and forwards keyboard and mouse. Runs VLC under supervisord, with a lightweight window manager |
-| Docker Compose | Two services, `neko` and `catalog`, sharing a read-only media mount and a `state/` folder |
+| Go's standard library | The whole catalog service: HTTP server, JSON, the clients for the player, TMDB and MusicBrainz. No other package |
+| libVLC 3 (Debian 13), through LibVLCSharp | Plays the discs with no window. `dvdnav://` for DVD menus, `bluray://` for Blu-ray, the `rawaud` demuxer for raw CD images |
+| FFmpeg with x264, SIPSorcery, Concentus | Encode the picture (H.264) and the sound (Opus), stream them over WebRTC, and write the plain video (HLS) |
+| Docker Compose | Two services, `player` and `catalog`, sharing a read-only media mount and a `state/` folder |
 
 Used only while developing (not part of the repository): a real VLC, ffmpeg, dvdauthor and genisoimage to build test discs,
 headless Chromium with Playwright for UI checks, and small mock servers standing in for TMDB, MusicBrainz and the Cover Art Archive.
@@ -161,9 +159,9 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | Port | Service | Published |
 |---|---|---|
 | 8080 (`CATALOG_PORT`) | Catalog web UI and API | yes |
-| 8081 (`NEKO_PORT`) | Neko web UI (WebRTC signalling) | yes |
-| 52000-52100/udp | WebRTC media | yes |
-| 4212 | VLC remote control (rc), no authentication | **no**, internal network only |
+| 8081 (`NEKO_PORT`) | Player: stream page and WebRTC signalling | yes |
+| 52000-52100/udp | WebRTC media (an even port per viewer) | yes |
+| 4212 | Player remote control (VLC's rc commands), no authentication | **no**, internal network only |
 
 **Files the app writes**
 
@@ -174,14 +172,15 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
-| `state/current` | The disc being played, read by the launcher (see below) |
+| `state/current` | The disc being played, read by the player (see below) |
+| `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`, `menu-<n>`), read by the player |
 
 **Identifiers.** A disc `id` is the first 12 characters of the SHA-1 of its relative path. Your edits and positions use a
 separate **fingerprint** (volume label, creation date, size for ISOs), so they survive renames and moves.
 
-**Player state file.** The catalog writes one line to `state/current` and the launcher in the Neko container acts on it:
+**Player state file.** The catalog writes one line to `state/current` and the player acts on it:
 an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
-(an ordinary audio file referenced by a cue sheet), or an empty file (close VLC). The launcher refuses any path outside
+(an ordinary audio file referenced by a cue sheet), or an empty file (close the disc). The player refuses any path outside
 `/media/` or containing `/../`.
 
 **HTTP API** (used by the web UI and the apps; there is no login, and pages on other origins need `API_KEY`, see [`docs/API.md`](docs/API.md#who-may-call-the-api))
@@ -195,17 +194,16 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 | `POST /api/disc/<id>/lookup` | Search online again, optionally with another name |
 | `POST` and `DELETE /api/disc/<id>/cover` | Upload or remove a custom cover |
 | `POST /api/play/<id>` | Open a disc (`{"resume": true}` to continue) |
-| `POST /api/stop` | Stop and close VLC |
+| `POST /api/stop` | Stop and close the disc |
 | `GET /api/player`, `GET /api/player/status` | Player info, and state / time / volume / tracks (polled once per second) |
-| `POST /api/player/cmd` | Control VLC: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
+| `POST /api/player/cmd` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
 | `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
 | `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
 | `POST /api/stream/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality (`STREAM_RESOLUTION`, `STREAM_FPS`, `STREAM_BITRATE`) and DVD deinterlacing
-(`DVD_DEINTERLACE`) are set in `.env`: see [Stream quality](#stream-quality). The Neko container gets 1 GB of shared memory (`shm_size`), which a browser-like desktop needs. Neko's `NEKO_SESSION_IMPLICIT_HOSTING` is on, so
-whoever interacts with the video gets control. Uploaded covers are limited to 8 MB. Advanced overrides for development and
+(`DVD_DEINTERLACE`) are set in `.env`: see [Stream quality](#stream-quality). Uploaded covers are limited to 8 MB. Advanced overrides for development and
 tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
 
 ## Dependencies
@@ -215,7 +213,7 @@ tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC
 | Dependency | Used for |
 |---|---|
 | Docker with Compose v2 | Runs both services |
-| [`ghcr.io/m1k1o/neko/vlc`](https://github.com/m1k1o/neko) image (Apache-2.0) | Linux desktop with VLC, streamed over WebRTC. VLC and libdvdnav come with it |
+| `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image. Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
 | Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
 | Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built when the image is (`web/package.json`) |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
@@ -281,10 +279,10 @@ Test in a desktop browser first, then on the TV.
 | `CD_DIR` | empty | Folder with your audio CD images (`.cue` + `.bin`), mounted read-only |
 | `BLURAY_DIR` | empty | Folder with your Blu-ray ISO images (unprotected), mounted read-only. Optional: Blu-ray images among the DVDs are recognized anyway. See [Blu-ray](#blu-ray) |
 | `SERVER_IP` | (required) | Server IP on your network; used for WebRTC. Several IPs are separated by commas, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
-| `NEKO_PASSWORD` | `neko` | Password the catalog uses to log into the player |
-| `NEKO_ADMIN_PASSWORD` | `change-this-password` | Neko admin password |
+| `NEKO_PASSWORD` | `neko` | Password of the player's stream page (the catalog puts it in the page's address) |
+| `NEKO_ADMIN_PASSWORD` | `change-this-password` | Password the catalog uses for the player's admin calls (plain video, picture size) |
 | `CATALOG_PORT` | `8080` | Catalog web UI port |
-| `NEKO_PORT` | `8081` | Player (Neko) web port |
+| `NEKO_PORT` | `8081` | Player web port (the `NEKO_` names stay from when the player was Neko) |
 | `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
 | `API_KEY` | empty | Key the TV apps send to call the API (type it in their Settings). Without it, the API refuses other origins. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 | `ALLOWED_HOSTS` | empty | Public names the library is opened by, comma-separated (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
@@ -294,56 +292,33 @@ Test in a desktop browser first, then on the TV.
 
 ### Stream quality
 
-VLC plays the disc full screen on the Neko container's virtual screen, and Neko encodes that screen live as H.264 for
-WebRTC. So the picture you see depends on these `.env` settings, not on VLC:
+libVLC decodes the disc into memory and the player encodes each picture live as H.264 for WebRTC, at the disc's own
+size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x480. These `.env` settings set the rest:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `STREAM_RESOLUTION` | `1024x576` | Size of the screen VLC draws on. `1024x576` is 16:9 at the height of a DVD (720x480 NTSC, 720x576 PAL), so it keeps all the disc's detail. A bigger screen adds none: it scales the picture up on the server instead of on the TV, costs more CPU and spreads the same bit rate over more pixels |
+| `STREAM_RESOLUTION` | `1024x576` | The largest picture sent for DVDs and CDs. A picture is never scaled up, so at `1024x576` or more a DVD (720x480 NTSC, 720x576 PAL) keeps all its detail |
 | `STREAM_FPS` | `30` | Frames per second. `30` suits NTSC discs, `25` suits PAL discs |
-| `STREAM_BITRATE` | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur. Neko's own default is about 2000 |
-| `BLURAY_RESOLUTION` | `1920x1080` | The screen size while a Blu-ray plays: the catalog switches to it when one opens, and back to `STREAM_RESOLUTION` for any other disc, through Neko's API (it needs `NEKO_ADMIN_PASSWORD`). A Blu-ray is 1920x1080, so here a bigger screen does add detail. Empty keeps one size for every disc. It must be a size Neko's screen offers (1920x1080, 1280x720 and 1024x576 are) |
-| `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the screen is taller than 720 lines (a Blu-ray at 1920x1080). Measured with one viewer, a Blu-ray film takes about 4.5 server cores at 1920x1080 and 10000 kbit/s, and about 2 at 1280x720: the server has no GPU, so VLC draws the picture in software (OpenGL, the only VLC output that shows Java menus) |
-| `HLS_BITRATE` | `2500` | Video bit rate in kbit/s of the plain video (HLS) for TVs that cannot use WebRTC. See below |
-| `DVD_DEINTERLACE` | `yadif` | How VLC removes the combing of interlaced DVDs: `yadif`, `yadif2x` (smoother, twice the frames, more CPU), `blend`, `bob`, or `off`. Discs flagged as progressive are left alone |
-| `ENCODER_THREADS` | `4` | Threads of the video encoder (x264 or VP8), for the stream and the plain video. `make env` gives a smaller CPU fewer |
+| `STREAM_BITRATE` | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
+| `BLURAY_RESOLUTION` | `1920x1080` | The largest picture while a Blu-ray plays: the catalog sets it when one opens, and goes back to `STREAM_RESOLUTION` for any other disc, through the player's admin calls (they need `NEKO_ADMIN_PASSWORD`). `1280x720` costs far less CPU. Empty keeps one size for every disc |
+| `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
+| `DVD_DEINTERLACE` | `yadif` | How libVLC removes the combing of interlaced DVDs: `yadif`, `yadif2x` (smoother, twice the frames, more CPU), `blend`, `bob`, or `off`. Discs flagged as progressive are left alone |
+| `ENCODER_THREADS` | `4` | Threads of the video encoder (x264). `make env` gives a smaller CPU fewer |
 | `STREAM_KEYINT` | empty | **Experiment.** Frames between keyframes; empty is `STREAM_FPS`, one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
 | `STREAM_H264_PROFILE` | empty | **Experiment.** H.264 profile of the stream: empty is `constrained-baseline`, which every WebRTC client takes. `main` or `high` compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
 Apply changes with `docker compose up -d`, which recreates the player container (an open disc is closed).
 
-**Codec.** H.264 is decoded in hardware by TVs, phones and browsers, and costs the server less CPU than VP8 for the same
-picture. With a DVD playing on an 8-thread laptop, the Neko container used about 1.8 cores with VP8 at 1280x720, 1.3
-with VP8 at 1024x576, and 1.1 with H.264 at 1024x576. If a TV or browser shows a black picture with sound, its WebRTC
-has no H.264: switch to VP8 by adding this line to `.env` and running `docker compose up -d`:
-
-```ini
-COMPOSE_FILE=docker-compose.yml:docker-compose.vp8.yml
-```
-
-(With `;` instead of `:` when Docker runs on Windows.) [`docker-compose.vp8.yml`](docker-compose.vp8.yml) only
-changes the codec and its encoder settings; the other stream settings still apply.
-
-**Encoding on an Intel GPU (Linux).** A small server (Celeron, Pentium Silver, N100...) may not keep up with x264, and
-the picture stutters. If it has an Intel GPU with Quick Sync, [`docker-compose.vaapi.yml`](docker-compose.vaapi.yml)
-encodes the stream, and the plain video below, on the GPU instead. First check that `vainfo` (package `vainfo`, with the
-`intel-media-va-driver-non-free` driver) lists `VAProfileH264...: VAEntrypointEncSlice`. Then set these in `.env`, with
-the number of the `render` group as `getent group render | cut -d: -f3` prints it:
-
-```ini
-COMPOSE_FILE=docker-compose.yml:docker-compose.vaapi.yml
-RENDER_GID=109
-```
-
-and run `docker compose up -d --build`, which builds the player on Neko's Intel image. `make env` finds such a GPU and
-fills both settings. VLC still draws the picture on the CPU.
+**Codec and CPU.** The stream is H.264, which TVs, phones and browsers decode in hardware. Nothing is encoded while
+nobody watches. With a DVD playing, the player used about one core of an 8-thread laptop (decoding, deinterlacing and
+encoding); with a disc open and nobody watching, under a tenth of one.
 
 **Plain video (HLS) for old TVs.** Some TVs cannot use WebRTC at all: LG's webOS 3 TVs (2016–2017, and monitor TVs
-such as the 24TL520S) only have DTLS 1.0, and Neko requires DTLS 1.2. For them the server also offers the same screen
-and sound as an ordinary HLS stream, which the TV app asks for on its own. It runs only while such a TV plays a disc
-and costs about one CPU core then. The picture arrives about 5 seconds late, so DVD menus answer slowly. Nothing needs
-to be set up: `docker-compose.yml` already configures it, with `NEKO_ADMIN_PASSWORD` from `.env` to start and stop it.
-See "Plain video" in [docs/API.md](docs/API.md).
+such as the 24TL520S) only have DTLS 1.0, and the player requires DTLS 1.2. For them the server also offers the same
+picture and sound as an ordinary HLS stream, which the TV app asks for on its own. It carries the very H.264 of the
+WebRTC stream (only the sound is encoded again, as AAC), runs only while such a TV plays a disc, and is ready in about
+5 seconds. The picture arrives a few seconds late, so DVD menus answer slowly. Nothing needs to be set up; the catalog
+starts and stops it with `NEKO_ADMIN_PASSWORD` from `.env`. See "Plain video" in [docs/API.md](docs/API.md).
 
 ### DVD language
 
@@ -428,9 +403,9 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 ## Controls
 
 - **Library**: arrow keys move focus, OK / Enter opens the disc.
-- **Player**: key presses go to VLC. Arrows navigate the DVD menu, Enter selects. A DVD plays with the control bar collapsed, so it never covers the disc's own menu: the small handle at the bottom of the screen opens it (playback shortcuts such as Space or ±10 s open it too), and collapses it again. While playing, the bar also collapses by itself after a few seconds without activity.
-- **Loading screen**: while VLC starts and the stream connects, StreamISO shows its own spinner instead of Neko's connecting screen. If the stream has not started after 25 seconds the cover is lifted, so connection errors stay visible.
-- **Control bar**: play/pause, previous/next chapter, back/forward 10 s, volume, menu pad, Return, **Disc menu**, audio track, subtitles, fullscreen (left out where the page cannot go fullscreen: the Android app, iPhones). The icon buttons say what they do on hover, on keyboard focus, or while a finger holds them (letting go after a hold does not press them). Click or drag the seek bar to jump. The seek bar is disabled whenever VLC reports no duration (typically in DVD menus).
+- **Player**: arrows navigate the DVD menu and Enter selects (they go straight to the player). Clicking or tapping a menu button does not work: use the arrows, the remote or the menu pad. A DVD plays with the control bar collapsed, so it never covers the disc's own menu: the small handle at the bottom of the screen opens it (playback shortcuts such as Space or ±10 s open it too), and collapses it again. While playing, the bar also collapses by itself after a few seconds without activity.
+- **Loading screen**: while the disc opens and the stream connects, StreamISO shows its own spinner. If the stream has not started after 25 seconds the cover is lifted, so connection errors stay visible.
+- **Control bar**: play/pause, previous/next chapter, back/forward 10 s, volume, menu pad, Return, **Disc menu**, audio track, subtitles, fullscreen (left out where the page cannot go fullscreen: the Android app, iPhones). The icon buttons say what they do on hover, on keyboard focus, or while a finger holds them (letting go after a hold does not press them). Click or drag the seek bar to jump. The seek bar is disabled whenever the player reports no duration (typically in DVD menus).
 - **Menu pad**: a floating pad with arrows, OK and Menu that moves in the disc's menu, as a remote does. It shows by itself for DVDs and Blu-ray discs (a Blu-ray's menus are Java programs that ignore the mouse and touch). The pad button in the bar turns it on or off (remembered in the browser), and its top edge drags it out of the way of the disc's buttons (double-click there: back to its corner). On a phone, where the bar has no room for Return and Disc menu, the pad's Menu key is the way to the disc's menu.
 - **Disc menus** (DVD): StreamISO reads the disc's IFO files to learn which menus it has: the main menu, and the menus of the part playing (its own menu, chapters, audio, subtitles, angles), which many discs leave out. With more than the main menu, the **Disc menu** button lists them. The main menu is the disc's Title menu, else the menu of the part playing. During a film only that part's menus are listed, and only when it has a menu of its own: VLC calls that one first, and without it would jump inside the film instead. For a Blu-ray the list has its main menu and its pop-up menu, which both open during the film too; its program draws every other menu itself.
 - **Remote / keyboard media keys**: play/pause, rewind, fast-forward, next/previous and stop work while the video has focus. Stop and the remote's Back key return to the library.
@@ -439,7 +414,7 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 
 ## Starting and resuming
 
-Discs open paused. Audio CDs start by themselves as soon as the browser's audio is connected (or after 8 seconds at most). DVDs show a big **play button**: clicking it starts the disc, allows sound in the browser and hands the keyboard focus (and, if possible, control of the desktop) to the video. If Neko does not have control, the arrow keys and Enter of a remote are sent to the DVD menu directly through VLC.
+Discs open paused. Audio CDs start by themselves as soon as the browser's audio is connected (or after 8 seconds at most). DVDs show a big **play button**: clicking it starts the disc, allows sound in the browser and hands the keyboard focus to the video, so the arrow keys and Enter of a remote go to the DVD menu.
 
 StreamISO remembers where you stopped, for DVDs and for audio CDs (for CDs, the track and the time in it). Discs with a saved position show a thin progress bar and a line like *Continue at 1:23:10*; clicking the disc continues from there (5 seconds earlier). The **↺** button on a disc starts it over. Positions are saved while the player page is open, in `data/resume.json`, and cleared when a disc reaches its end. DVDs shorter than 5 minutes and the first 30 seconds (10 for CDs) are not saved.
 
@@ -463,16 +438,20 @@ CD_DIR/Some Album/
 Supported: one image file with all tracks, every track `AUDIO` (raw 16-bit 44.1 kHz stereo, `BINARY` or `MOTOROLA`). A cue sheet that points to a single WAV, FLAC, MP3 or AIFF file also works.
 Not supported yet: images split into one file per track, and mixed-mode CDs with data tracks. Skipped sheets are listed in the catalog log (`docker logs streamiso-catalog`).
 
-The first time, the browser may block sound until you click once: StreamISO then brings Neko's play button forward, so click it.
+The first time, the browser may block sound until you click once: StreamISO then brings the stream's play button forward, so click it.
 
 ## Blu-ray
 
 Unprotected Blu-ray images (`.iso`, decrypted when they were made) play with their menus. Put them in `BLURAY_DIR`
 (`.env`), or among the DVDs: an image is recognized as a Blu-ray by its content (UDF 2.x), and its card says **Blu-ray**.
 
-Most Blu-ray menus are Java programs on the disc (BD-J). The player image (`neko/Dockerfile`) adds what VLC needs to
-run them: libbluray's BD-J module and a Java 11 runtime (Eclipse Temurin). Java 11 on purpose: with Debian's Java 21
+Most Blu-ray menus are Java programs on the disc (BD-J). The player image (`player/Dockerfile`) adds what libVLC needs
+to run them: libbluray's BD-J module and a Java 11 runtime (Eclipse Temurin). Java 11 on purpose: with Debian's Java 21
 or 25 the disc's program starts but stops before the menu. The first `docker compose up -d --build` builds it.
+
+**Not yet tested with the new player.** The notes below come from the earlier player (VLC on a virtual desktop, in
+Neko), which showed BD-J menus only through VLC's OpenGL output. The new player takes libVLC's pictures in memory, where
+the Java menus may not be drawn: a disc may then play without its menu.
 
 What to expect:
 
@@ -483,8 +462,9 @@ What to expect:
 - **During the film, the bar's Disc menu button opens the disc's pop-up menu,** like the Pop-up key of a Blu-ray remote.
   Discs refuse their main menu while the film plays, but the pop-up menu usually offers the way back to it (on the
   disc tested: Main menu, Languages, Scene selections, Special features). Arrows and OK move in it; it closes by itself
-  after a few seconds without a key. VLC's remote-control port has no command for it, so `neko/streamiso.lua`, a small
-  VLC interface, runs it. The bar has no Return button for Blu-ray.
+  after a few seconds without a key. The remote-control port has no command for it, so the catalog passes it in
+  `state/command`. libVLC has no call for the disc's main (top) menu, so the main-menu entry opens the pop-up menu
+  too. The bar has no Return button for Blu-ray.
 - **No resume.** The disc's own program picks what plays, so a saved position could not be found again: a Blu-ray
   always starts from the beginning.
 - **Seeking, chapters, audio and subtitle tracks** work during the film. With menus, VLC names every track after the
@@ -569,7 +549,7 @@ private VPN between your own devices) instead of opening ports on the router.
    SERVER_IP=192.168.0.10,100.101.102.103
    ```
 
-   Neko offers the video on every address listed and each viewer uses the one it can reach. Then
+   The player offers the video on every address listed and each viewer uses the one it can reach. Then
    `docker compose up -d --force-recreate`.
 4. On Windows, allow the StreamISO ports on the Tailscale adapter too (PowerShell as administrator), since the rules
    above only cover the **Private** profile:
@@ -600,48 +580,35 @@ From another network, the server's Tailscale IP must be in `SERVER_IP` (see [Tai
 
 **A CD does not appear in the library.** The cue sheet was skipped: `docker logs streamiso-catalog` says why (missing image file, data tracks, one file per track).
 
-**Black screen / disc does not open.**
+**Black screen / disc does not open.** The player's log says what it opened and what libVLC complained about:
 
 ```bash
-docker exec streamiso-neko cat /var/log/neko/streamiso-launcher.log
+docker logs streamiso-player
 ```
 
-**The video is small in the middle of the screen.** VLC is not going fullscreen, which usually means the window manager did not
-start: `docker exec streamiso-neko cat /var/log/neko/openbox.log`.
+For more, add `VLC_LOG: debug` (libVLC's debug log) or `HLS_LOG: info` (the plain video's ffmpeg) to the player's
+`environment` in `docker-compose.yml` and run `docker compose up -d`.
 
-**The control bar shows but nothing responds / "Player not ready".** The catalog could not reach VLC's remote-control port.
-Check that VLC is running (`docker exec streamiso-neko pgrep -a vlc`) and that the launcher log shows the disc opening.
+**The control bar shows but nothing responds / "Player not ready".** The catalog could not reach the player's
+remote-control port, which only answers while a disc is open. Check that the player runs (`docker ps`) and that its log
+shows the disc opening.
 
-**The Disc menu button does nothing.** VLC did not accept the `key-disc-menu` action; open an issue with your VLC version.
+**Clicking a button of the DVD menu does nothing.** libVLC has no call for a click in a disc menu. Use the arrows and
+Enter, the remote, or the menu pad.
 
-**Media keys do nothing, or the open control bar collapses while the mouse moves over the video.** The page of the Neko
-container is patched at start-up with a small script (`neko/patch-neko.sh`, `neko/neko-inject.html`) that reports mouse and
-key activity. Check `docker exec streamiso-neko cat /var/log/neko/streamiso-patch.log`. The handle at the bottom of the
-page always opens the bar.
+**Media keys do nothing, or the open control bar collapses while the mouse moves over the video.** The stream page
+(`player/www/index.html`) reports keys and mouse activity to the player page; the handle at the bottom of the page
+always opens the bar.
 
-**Neko's own buttons (resolution, clipboard, picture-in-picture) show up.** StreamISO opens Neko with `cast=1`, which hides them.
-If you use `NEKO_PUBLIC_URL` with a custom front page, make sure the parameter is not stripped.
-
-**The Neko version.** `neko/Dockerfile` pins `ghcr.io/m1k1o/neko/vlc` to the release StreamISO was tested with
-(3.2.0), because `neko/neko-inject.html` adjusts the inside of Neko's page. To try another one, set `NEKO_IMAGE` in
-`.env` and check the disc menus, the remote's keys and the start button.
-
-**The screen went black during a disc.** If VLC crashes, the launcher opens the disc again (paused: press play), up to
-three times in a row. `docker exec streamiso-neko cat /var/log/neko/streamiso-launcher.log` says why it ended.
-
-**`neko/vlc.conf` does not take effect.** It replaces the image's own file. Compare with the original:
-
-```bash
-docker run --rm --entrypoint cat ghcr.io/m1k1o/neko/vlc:3.2.0 /etc/neko/supervisord/vlc.conf
-```
-
+**The screen went black during a disc.** If libVLC gives up on the disc, the player opens it again (paused: press
+play), up to three times in a row. `docker logs streamiso-player` says why.
 **Commercial DVD has no menu or fails to read.** Discs protected with CSS need `libdvdcss`, which is **not** included in the
 image. Whether you may use it depends on your country. Unprotected images work out of the box.
 
 ## Limitations and security
 
 - There is no login and the player password travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
-- VLC's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
+- The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Anyone who can reach the catalog can edit metadata and start or stop playback. Other websites cannot: the API
   refuses requests from pages on other origins unless they carry `API_KEY`, and requests that name the server by a
   public name it was not given in `ALLOWED_HOSTS`, which a website could point at it (DNS rebinding). See
@@ -662,9 +629,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ```
 streamiso/
-├── docker-compose.yml     the two services (catalog, neko)
-├── docker-compose.vp8.yml    override: VP8 instead of H.264
-├── docker-compose.vaapi.yml  override: H.264 encoded on an Intel GPU
+├── docker-compose.yml     the two services (catalog, player)
 ├── .env.example           configuration template
 ├── Makefile               make env: asks for the settings and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
@@ -672,20 +637,17 @@ streamiso/
 │   ├── internal/domain/   the rules: titles, seasons, genres, edits, CD tracks
 │   ├── internal/app/      the use cases: catalog, library, metadata, playback
 │   ├── internal/ports/    the interfaces the use cases need
-│   ├── internal/adapters/ files, ISO/CUE scanning, VLC, TMDB, MusicBrainz, Neko
+│   ├── internal/adapters/ files, ISO/CUE scanning, the player, TMDB, MusicBrainz
 │   └── internal/httpapi/  the HTTP API, which also serves the web page
 ├── web/                   the web page (TypeScript + Preact, see web/README.md)
 │   ├── src/library/       the library: cards, seasons, filters, editor, poster picker
 │   ├── src/player/        the player: stream, controls, CD view
 │   ├── src/shared/        the API client and its types
 │   └── public/            icons, logo, web app manifest
-├── neko/                  runs inside the Neko container
-│   ├── Dockerfile         Neko's VLC image (pinned release) plus Java for Blu-ray menus
-│   ├── launcher.sh        opens the chosen disc in VLC, and again if VLC crashes
-│   ├── streamiso.lua      VLC interface for the disc menus the remote-control port cannot open
-│   ├── neko-inject.html   small script that reports activity to the player page
-│   ├── patch-neko.sh      applies that script at container start
-│   └── vlc.conf           supervisor config that replaces the stock VLC startup
+├── player/                the player service (C#, see player/README.md)
+│   ├── Dockerfile         Debian's libVLC and ffmpeg, plus Java 11 for Blu-ray menus
+│   ├── src/               libVLC, encoding, WebRTC, the remote-control port, HLS, the state files
+│   └── www/index.html     the stream page the player page embeds
 ├── docs/API.md            the HTTP API, and who may call it
 ├── .github/workflows/     CI: the catalog's and the web page's checks, the compose files and the images
 └── assets/                logo files and screenshots
@@ -707,14 +669,16 @@ StreamISO is released under the [Apache License 2.0](LICENSE). You may use, modi
 as long as you keep the copyright notice and the [`NOTICE`](NOTICE) file and state any changes you made. Contributions you
 submit are licensed under the same terms (section 5 of the license).
 
-Third-party components keep their own licenses: Neko is Apache-2.0, and VLC and libdvdnav (GPL) run in a separate container
-that StreamISO only talks to over the network, so they are not part of this project's code.
+Third-party components keep their own licenses (see [`NOTICE`](NOTICE)). The player image installs libVLC, libdvdnav and
+libbluray (LGPL), FFmpeg and x264 (GPL, run as separate programs) and Java from their distributions; the player
+links LibVLCSharp (LGPL) and SIPSorcery (BSD) from NuGet.
 
 ## Credits
 
 - Built by Rubens ([@rubinhos](https://github.com/rubinhos)) in conversation with [Claude](https://claude.ai) (Anthropic), which wrote the code.
 - The StreamISO icon is original artwork released with this project.
-- [Neko](https://github.com/m1k1o/neko) (virtual browser / WebRTC streaming, Apache-2.0) and [VLC](https://www.videolan.org/vlc/) with libdvdnav
+- [VLC](https://www.videolan.org/vlc/) (libVLC, libdvdnav, libbluray) and [LibVLCSharp](https://code.videolan.org/videolan/LibVLCSharp) play the discs; [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery) streams them over WebRTC; [FFmpeg](https://ffmpeg.org) with x264 encodes them
+- [Neko](https://github.com/m1k1o/neko), which StreamISO streamed through before it had its own player
 - Album data from [MusicBrainz](https://musicbrainz.org) and covers from the [Cover Art Archive](https://coverartarchive.org).
 - This product uses the TMDB API but is not endorsed or certified by TMDB.
 

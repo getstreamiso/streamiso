@@ -75,11 +75,8 @@ jobs:
           make env YES=1 SERVER_IP=192.168.0.10,100.101.102.103
           grep -qx 'SERVER_IP=192.168.0.10,100.101.102.103' .env
 
-      - name: The compose files and their overrides
-        run: |
-          docker compose -f docker-compose.yml config -q
-          docker compose -f docker-compose.yml -f docker-compose.vp8.yml config -q
-          RENDER_GID=109 docker compose -f docker-compose.yml -f docker-compose.vaapi.yml config -q
+      - name: The compose file
+        run: docker compose -f docker-compose.yml config -q
 
       - name: Build the images
         run: docker compose -f docker-compose.yml build

@@ -5,7 +5,7 @@ state
 empty
 assets
 docs
-neko
+player
 **/node_modules
 web/dist
 catalog/testdata

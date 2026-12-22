@@ -109,9 +109,9 @@ func (p *Playback) openMenu(d *domain.Disc, id string) error {
 	return p.state.Signal(fmt.Sprintf("menu-%d", n))
 }
 
-// fitScreen sets the screen size for the disc about to open. A Blu-ray is 1920x1080, so a bigger screen adds
-// detail; a DVD is at most 720x576, where it would only cost more. Neko rebuilds its encoding at the new size,
-// and the bit rate follows it (see NEKO_CAPTURE_VIDEO_PIPELINES in docker-compose.yml).
+// fitScreen sets the largest picture for the disc about to open. A Blu-ray is 1920x1080, so a bigger size keeps
+// detail; a DVD is at most 720x576 and is never scaled up. The player rebuilds its encoding for the new size,
+// and the bit rate follows the picture's height (BLURAY_BITRATE above 720 lines).
 func (p *Playback) fitScreen(d *domain.Disc) {
 	if p.screen == nil || p.bdSize[0] == 0 || p.discSize[0] == 0 {
 		return

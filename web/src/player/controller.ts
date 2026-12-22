@@ -1,5 +1,5 @@
 // The player page's logic, apart from how it looks: it polls the player's status, sends the commands,
-// talks to the Neko page in the iframe (neko/neko-inject.html), and decides when the controls show.
+// talks to the stream page in the iframe (player/www/index.html), and decides when the controls show.
 // The view (Player.tsx) draws its state and calls its methods.
 
 import type { PlayerInfo, PlayerStatus, Track, TrackChoice } from "../shared/types";
@@ -34,7 +34,7 @@ export interface State {
   toastShown: boolean;
   fsSupported: boolean;
   fullscreen: boolean;
-  /** CDs: the sound is blocked until the viewer clicks Neko's own play button. */
+  /** CDs: the sound is blocked until the viewer clicks the stream page's play button. */
   unlock: boolean;
   /** The floating menu pad: the viewer's choice (null: none yet), and where it was dragged to (null: its corner). */
   navPadPref: boolean | null;
@@ -105,7 +105,7 @@ export class PlayerController {
   private volTimer = 0;
   private pointerOnUi = false;
   private ready = false; // the player answered the status call
-  private videoReady = false; // the Neko stream delivered its first frame
+  private videoReady = false; // the stream delivered its first frame
   private resumePending = false;
   private resumeBusy = false;
   private resumedCd = false;
@@ -160,8 +160,8 @@ export class PlayerController {
     this.renderFs();
 
     // The loading cover stays up until the player answers AND the stream has started, which also hides
-    // Neko's own "connecting" screen. After a while it is lifted anyway, so a connection problem shows
-    // Neko's error instead of an endless spinner.
+    // the black page before the first picture. After a while it is lifted anyway, so a connection problem
+    // shows a black picture instead of an endless spinner.
     setTimeout(() => {
       this.videoReady = true;
       this.revealIfReady();
@@ -557,7 +557,7 @@ export class PlayerController {
     }
   }
 
-  // Keys pressed while the video (Neko) has the focus are reported by the bridge in the iframe.
+  // Keys pressed while the video (the iframe) has the focus are reported by the stream page.
   private onMessage(e: MessageEvent): void {
     if (!this.frame || e.source !== this.frame.contentWindow) return;
     const d = e.data;
@@ -566,7 +566,7 @@ export class PlayerController {
       this.videoReady = true;
       this.revealIfReady();
     } else if (d.type === "audio-state" && this.s.kind === "cd") {
-      // Sound is blocked until the viewer clicks Neko's own play/unmute button: show it.
+      // Sound is blocked until the viewer clicks the stream page's play button: show it.
       this.set({ unlock: !d.ok });
       // The CD opens paused; start it once sound can really be heard.
       if (d.ok) this.resumeCd();

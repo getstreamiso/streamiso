@@ -1,6 +1,6 @@
 // Package vlc is a minimal client for VLC's remote-control (rc) interface. It implements ports.Player.
 //
-// VLC runs inside the Neko container with --extraintf=rc --rc-host=0.0.0.0:4212. The protocol is
+// The player container answers it on port 4212, in VLC 3's words (player/src/Rc.cs). The protocol is
 // line based: after each command VLC replies and prints a "> " prompt. Every call opens a
 // short-lived connection, so a VLC restart (a new disc) never leaves a stale socket behind.
 package vlc

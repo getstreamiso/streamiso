@@ -121,8 +121,6 @@ locale_id() {
   esac
 }
 
-intel_gpu() { [ -e /dev/dri/renderD128 ] && grep -qi 0x8086 /sys/class/drm/renderD128/device/vendor 2>/dev/null; }
-
 # --- Detected defaults: detect_KEY prints the value; failing means "use .env.example" ---
 
 detect_SERVER_IP() {
@@ -171,11 +169,11 @@ detect_STREAM_FPS() {
   esac
 }
 
-# 1080p takes ~4.5 cores, 720p ~2 (see .env.example).
+# 1080p costs far more CPU than 720p (see .env.example).
 detect_BLURAY_RESOLUTION() {
   n=$(cpus)
   if [ "$n" -ge 8 ]; then printf 1920x1080
-  elif [ "$n" -ge 4 ]; then note "$n CPU threads here: 1280x720 for Blu-ray (1080p needs ~4.5 cores)"; printf 1280x720
+  elif [ "$n" -ge 4 ]; then note "$n CPU threads here: 1280x720 for Blu-ray"; printf 1280x720
   else note "$n CPU threads here: Blu-ray kept at STREAM_RESOLUTION"; printf ''
   fi
 }
@@ -192,30 +190,6 @@ detect_DVD_MENU_LANGUAGE() { l=$(locale_id) && printf '%s' "${l%%_*}"; }
 detect_TMDB_LANGUAGE() {
   l=$(locale_id) || return 1
   case $l in *_*) printf '%s-%s' "${l%%_*}" "${l#*_}" ;; *) return 1 ;; esac
-}
-
-detect_COMPOSE_FILE() {
-  sep=:; [ $windows = 1 ] && sep=';'
-  f=docker-compose.yml
-  if [ $windows = 0 ] && intel_gpu; then
-    if has vainfo && vainfo 2>/dev/null | grep -q 'VAProfileH264.*VAEntrypointEncSlice'; then
-      note "Intel GPU with H.264 encoding found: docker-compose.vaapi.yml added"
-      f="$f${sep}docker-compose.vaapi.yml"
-    else
-      note "Intel GPU found: if 'vainfo' lists VAProfileH264...VAEntrypointEncSlice, append ${sep}docker-compose.vaapi.yml"
-    fi
-  fi
-  printf '%s' "$f"
-}
-
-detect_RENDER_GID() {
-  case $chosen_COMPOSE_FILE in
-    *vaapi*)
-      g=$(getent group render 2>/dev/null | cut -d: -f3)
-      [ -n "$g" ] || g=$(stat -c %g /dev/dri/renderD128 2>/dev/null || true)
-      printf '%s' "$g" ;;
-    *) printf '' ;;
-  esac
 }
 
 # --- Checks --------------------------------------------------------------------
@@ -258,11 +232,6 @@ valid() {
       case $val in yadif|yadif2x|blend|bob|off) ;; *) bad "yadif, yadif2x, blend, bob or off"; return 1 ;; esac ;;
     DVD_*_LANGUAGE)
       case $val in ''|[a-z][a-z]) ;; *) bad "two lowercase letters (pt, en, es...) or empty"; return 1 ;; esac ;;
-    RENDER_GID)
-      [ -z "$val" ] || is_uint "$val" || { bad "a group number"; return 1; }
-      case $chosen_COMPOSE_FILE in
-        *vaapi*) [ -n "$val" ] || { bad "required by docker-compose.vaapi.yml (getent group render | cut -d: -f3)"; return 1; } ;;
-      esac ;;
   esac
 }
 

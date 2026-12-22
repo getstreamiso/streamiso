@@ -2,7 +2,7 @@
 
 The catalog service: it scans the media folders, serves the web page and the HTTP API
 ([`../docs/API.md`](../docs/API.md)), keeps the user's edits, resume positions and covers in `data/`, looks discs up on
-TMDB and MusicBrainz, and drives the player (VLC inside the Neko container). It is written in Go with the standard
+TMDB and MusicBrainz, and drives the player (libVLC in the player container). It is written in Go with the standard
 library only, and runs as the `catalog` service of [`../docker-compose.yml`](../docker-compose.yml). Its image also
 holds the web page, built from [`../web`](../web), which it serves at `/` and `/player` and under `/static/`.
 
@@ -37,10 +37,10 @@ only point inwards.
                          ┌──────────────────────── internal/adapters ───┴──────────────────┐
                          │  fsstore      library.json, meta/, resume.json, covers, state     │
                          │  media        reads DVD_DIR (ISO) and CD_DIR (BIN/CUE)            │
-                         │  vlc          VLC's remote-control interface                      │
+                         │  vlc          the player's remote-control port (VLC's commands)   │
                          │  tmdb         The Movie Database's API                            │
                          │  musicbrainz  MusicBrainz and the Cover Art Archive               │
-                         │  neko         the plain video (HLS) through Neko's broadcast      │
+                         │  playerapi    the player's plain video (HLS) and picture size     │
                          └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -79,4 +79,4 @@ It formats the imports, then runs `go vet` and `go test`. [`internal/golden`](in
 (titles, seasons, search queries, placeholder covers, edits, rounding, text wrapping) against
 [`testdata/golden.json`](testdata/golden.json): the answers the first version gave for the same inputs, which the
 service must keep giving. [`internal/httpapi`](internal/httpapi) checks which callers may use the API (same
-origin, no origin, `API_KEY`), and the media and Neko adapters check Blu-ray detection, disc labels and screen sizes.
+origin, no origin, `API_KEY`), and the media and player API adapters check Blu-ray detection, disc labels and screen sizes.

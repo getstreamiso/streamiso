@@ -1,12 +1,13 @@
-// Package neko runs the plain video (HLS) for TVs whose WebRTC cannot connect to Neko. It implements
-// ports.PlainVideo.
+// Package playerapi drives the player container through its web API (the admin calls of Neko, which the
+// player used to be and still answers like): the plain video (HLS) for TVs whose WebRTC cannot connect, and
+// the largest picture it sends. It implements ports.PlainVideo and ports.Screen.
 //
-// Some TVs have WebRTC too old for Neko: webOS 3 (Chrome 38) only speaks DTLS 1.0, and Neko needs DTLS 1.2.
-// They can still play an ordinary video stream. docker-compose.yml sets Neko's broadcast to write the same
-// screen and sound it streams over WebRTC as HLS segments, in a folder it shares with the catalog. This
-// starts that broadcast through Neko's API when such a TV asks, serves its files, and stops it once nobody
-// has fetched them for a while, so the extra encoding only runs while someone watches this way.
-package neko
+// Some TVs have WebRTC too old for the player: webOS 3 (Chrome 38) only speaks DTLS 1.0, and the player needs
+// DTLS 1.2. They can still play an ordinary video stream. The player writes the same picture and sound it
+// streams over WebRTC as HLS segments, in a folder it shares with the catalog. This starts that broadcast
+// when such a TV asks, serves its files, and stops it once nobody has fetched them for a while, so the
+// extra work only runs while someone watches this way.
+package playerapi
 
 import (
 	"bytes"
@@ -22,13 +23,13 @@ import (
 	"time"
 )
 
-// Only what Neko's hlssink writes (see NEKO_CAPTURE_BROADCAST_PIPELINE in docker-compose.yml).
+// Only what the player's HLS writes (see player/src/Hls.cs).
 var hlsFileName = regexp.MustCompile(`^(index\.m3u8|seg\d{5}\.ts)$`)
 
-// HLS starts and stops Neko's broadcast and serves what it writes.
+// HLS starts and stops the player's broadcast and serves what it writes.
 type HLS struct {
-	folder, nekoURL, user, password string
-	idle                            time.Duration
+	folder, playerURL, user, password string
+	idle                              time.Duration
 
 	mu        sync.Mutex
 	token     string
@@ -38,16 +39,16 @@ type HLS struct {
 	client    *http.Client
 }
 
-// New uses Neko at nekoURL (inside the Docker network) with its admin password, and the folder its
+// New uses the player at playerURL (inside the Docker network) with its admin password, and the folder its
 // broadcast writes to.
-func New(folder, nekoURL, adminPassword string) *HLS {
+func New(folder, playerURL, adminPassword string) *HLS {
 	return &HLS{
-		folder:   folder,
-		nekoURL:  strings.TrimRight(nekoURL, "/"),
-		user:     "streamiso",
-		password: adminPassword,
-		idle:     30 * time.Second,
-		client:   &http.Client{Timeout: 5 * time.Second},
+		folder:    folder,
+		playerURL: strings.TrimRight(playerURL, "/"),
+		user:      "streamiso",
+		password:  adminPassword,
+		idle:      30 * time.Second,
+		client:    &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
@@ -65,7 +66,7 @@ func (h *HLS) request(method, path string, body any, token string) (int, map[str
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	req, err := http.NewRequest(method, h.nekoURL+path, reader)
+	req, err := http.NewRequest(method, h.playerURL+path, reader)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -75,7 +76,7 @@ func (h *HLS) request(method, path string, body any, token string) (int, map[str
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("Neko did not answer: %v", err)
+		return 0, nil, fmt.Errorf("the player did not answer: %v", err)
 	}
 	defer resp.Body.Close()
 	var data map[string]any
@@ -83,7 +84,7 @@ func (h *HLS) request(method, path string, body any, token string) (int, map[str
 	return resp.StatusCode, data, nil
 }
 
-// call is an admin call. The session is kept, and opened again if Neko has forgotten it (a restart).
+// call is an admin call. The session is kept, and opened again if the player has forgotten it (a restart).
 func (h *HLS) call(method, path string, body any) (int, map[string]any, error) {
 	for i := 0; i < 2; i++ {
 		if h.token == "" {
@@ -93,7 +94,7 @@ func (h *HLS) call(method, path string, body any) (int, map[string]any, error) {
 			}
 			token, _ := data["token"].(string)
 			if status != 200 || token == "" {
-				return 0, nil, fmt.Errorf("Neko refused the admin login (%d)", status)
+				return 0, nil, fmt.Errorf("the player refused the admin login (%d)", status)
 			}
 			h.token = token
 		}
@@ -103,7 +104,7 @@ func (h *HLS) call(method, path string, body any) (int, map[string]any, error) {
 		}
 		h.token = ""
 	}
-	return 0, nil, errors.New("Neko refused the admin session")
+	return 0, nil, errors.New("the player refused the admin session")
 }
 
 // Start starts the broadcast, or keeps the one that is running.
@@ -118,7 +119,7 @@ func (h *HLS) Start() error {
 		h.active = true
 	} else {
 		// Old segments and an old playlist would be played first.
-		_ = os.Chmod(h.folder, 0o777) // Neko writes as its own user
+		_ = os.Chmod(h.folder, 0o777) // the player may write as another user
 		if entries, err := os.ReadDir(h.folder); err == nil {
 			for _, e := range entries {
 				if hlsFileName.MatchString(e.Name()) {
@@ -126,13 +127,13 @@ func (h *HLS) Start() error {
 				}
 			}
 		}
-		// Neko needs a URL to start; the pipeline writes to the shared folder and ignores it.
+		// The call takes a URL (as Neko's did); the player writes to the shared folder and ignores it.
 		status, _, err := h.call("POST", "/api/room/broadcast/start", map[string]any{"url": "hls"})
 		if err != nil {
 			return err
 		}
 		if status != 200 && status != 204 && status != 422 { // 422: it was already broadcasting
-			return fmt.Errorf("Neko did not start the broadcast (%d)", status)
+			return fmt.Errorf("the player did not start the broadcast (%d)", status)
 		}
 		h.active = true
 	}
@@ -184,7 +185,7 @@ func (h *HLS) watch() {
 	}
 }
 
-// File is the playlist or a segment, if the name is one Neko writes and it exists. It counts as a fetch.
+// File is the playlist or a segment, if the name is one the player writes and it exists. It counts as a fetch.
 func (h *HLS) File(name string) string {
 	if !hlsFileName.MatchString(name) {
 		return ""

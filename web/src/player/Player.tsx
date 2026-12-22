@@ -1,4 +1,4 @@
-// The player page as it looks: the stream (Neko's page in an iframe), the CD view, the loading cover, the
+// The player page as it looks: the stream (the player's page in an iframe), the CD view, the loading cover, the
 // start button and the controls. The logic is in PlayerController.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { DVDMenuId, TrackChoice } from "../shared/types";

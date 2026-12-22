@@ -7,9 +7,15 @@ under the direction of the copyright holder above.
 This product includes or depends on the following third-party software and services,
 each under its own terms:
 
-- Neko (https://github.com/m1k1o/neko), Apache License 2.0, used as a container image
-- VLC media player and libdvdnav (https://www.videolan.org), used inside the Neko image
-- Flask and Gunicorn, used by the catalog service
+- libVLC, libdvdnav and libbluray (https://www.videolan.org), LGPL 2.1 or later, installed from
+  Debian in the player image
+- LibVLCSharp (https://code.videolan.org/videolan/LibVLCSharp), LGPL 2.1 or later, used by the player
+- SIPSorcery (https://github.com/sipsorcery-org/sipsorcery), BSD 3-Clause with additional terms, and
+  Concentus (https://github.com/lostromb/concentus), BSD 3-Clause, used by the player for WebRTC and Opus
+- FFmpeg and x264 (https://ffmpeg.org, https://www.videolan.org/developers/x264.html), GPL 2.0 or later,
+  installed from Debian in the player image and run as separate programs
+- OpenJDK (https://openjdk.org), GPL 2.0 with the Classpath Exception, installed from Debian in the player
+  image for Blu-ray menus (BD-J)
 - Data from TMDB (https://www.themoviedb.org), MusicBrainz (https://musicbrainz.org)
   and the Cover Art Archive (https://coverartarchive.org) when enabled
 
