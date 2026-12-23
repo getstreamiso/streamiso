@@ -57,7 +57,7 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if payload == nil {
-		jsonError(w, 400, "Invalid JSON")
+		jsonError(w, 400, "invalid_json", "Invalid JSON")
 		return
 	}
 	view, err := s.library.SaveEdits(d, payload)
@@ -108,7 +108,7 @@ func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	f, _, err := r.FormFile("cover")
 	if err != nil {
-		jsonError(w, 400, "Missing cover file")
+		jsonError(w, 400, "missing_cover", "Missing cover file")
 		return
 	}
 	defer f.Close()
@@ -175,7 +175,7 @@ func (s *Server) handlePosters(w http.ResponseWriter, r *http.Request) {
 	kind, tmdbID := q.Get("tmdb_kind"), q.Get("tmdb_id")
 	if kind != "" || tmdbID != "" { // only the posters of one title: ?tmdb_kind=movie&tmdb_id=597
 		if (kind != "tv" && kind != "movie") || !compat.IsAllDigits(tmdbID) {
-			jsonError(w, 400, "Invalid title")
+			jsonError(w, 400, "invalid_title", "Invalid title")
 			return
 		}
 		id, _ := strconv.ParseInt(tmdbID, 10, 64)
@@ -285,7 +285,7 @@ func (s *Server) handlePlayerStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
 	if !s.playback.IsOpen() {
-		jsonError(w, 409, "Nothing is playing")
+		jsonError(w, 409, "nothing_playing", "Nothing is playing")
 		return
 	}
 	payload, ok := jsonBody(w, r)

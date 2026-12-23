@@ -54,7 +54,7 @@ func readUntilPrompt(conn net.Conn, timeout time.Duration) (string, error) {
 func (v *Client) run(commands ...string) ([]string, error) {
 	for _, c := range commands {
 		if strings.ContainsAny(c, "\r\n") {
-			return nil, &domain.ValueError{Msg: "newline in command"}
+			return nil, &domain.ValueError{Code: "bad_command", Msg: "newline in command"}
 		}
 	}
 	v.mu.Lock()
@@ -192,7 +192,7 @@ func (v *Client) Nav(direction string) error {
 	case "up", "down", "left", "right", "activate":
 		return v.do("key key-nav-" + direction)
 	}
-	return &domain.ValueError{Msg: "unknown direction"}
+	return &domain.ValueError{Code: "bad_command", Msg: "unknown direction"}
 }
 
 func (v *Client) Pause() error { return v.do("pause") }

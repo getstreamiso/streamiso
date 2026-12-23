@@ -4,6 +4,7 @@ package app
 // makes: edits, watched, covers, forgetting where a disc was left.
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -258,7 +259,11 @@ func (l *Library) Covered(d *domain.Disc) bool {
 func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any) (map[string]any, error) {
 	clean, err := domain.CleanMeta(payload)
 	if err != nil {
-		return nil, fail(400, err.Error())
+		var ve *domain.ValueError
+		if errors.As(err, &ve) {
+			return nil, valueFailure(ve)
+		}
+		return nil, fail(400, "invalid_value", err.Error())
 	}
 	l.lib.Lock()
 	lib := l.lib.Load()
@@ -302,11 +307,11 @@ func (l *Library) ForgetResume(d *domain.Disc) { l.resume.Set(d.FP, nil) }
 // SaveCover makes an uploaded image the disc's cover.
 func (l *Library) SaveCover(d *domain.Disc, data []byte) error {
 	if len(data) > domain.MaxCoverBytes {
-		return fail(413, "Image too large (max 8 MB)")
+		return fail(413, "image_too_large", "Image too large (max 8 MB)")
 	}
 	ext := domain.SniffImage(data)
 	if ext == "" {
-		return fail(400, "Unsupported format (use JPG, PNG or WebP)")
+		return fail(400, "unsupported_image", "Unsupported format (use JPG, PNG or WebP)")
 	}
 	return l.covers.SaveCustom(d.FP, ext, data)
 }

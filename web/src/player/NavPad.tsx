@@ -4,6 +4,8 @@
 // whatever has the keyboard focus. Drag it by its top edge so it does not cover the disc's buttons; a double
 // click or tap there puts it back in its corner.
 import { useRef, useState } from "preact/hooks";
+import type { Key } from "../shared/i18n";
+import { t } from "../shared/i18n";
 import type { NavDirection, NavPadPos, PlayerController } from "./controller";
 
 const ARROW: Record<Exclude<NavDirection, "activate">, string> = {
@@ -12,7 +14,7 @@ const ARROW: Record<Exclude<NavDirection, "activate">, string> = {
   left: "M15.4 16.6 10.8 12l4.6-4.6L14 6l-6 6 6 6z",
   right: "M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z",
 };
-const LABEL: Record<NavDirection, string> = { up: "Up", down: "Down", left: "Left", right: "Right", activate: "OK" };
+const LABEL: Record<NavDirection, Key> = { up: "pad.up", down: "pad.down", left: "pad.left", right: "pad.right", activate: "pad.ok" };
 
 // Keeps the pad inside the window (it may have been dragged on a bigger screen, or the phone turned).
 function clamp(pos: NavPadPos, el: HTMLElement | null): NavPadPos {
@@ -32,16 +34,16 @@ export function NavPad({ ctl }: { ctl: PlayerController }) {
   const style = pos ? (() => { const p = clamp(pos, ref.current); return { left: p.x + "px", top: p.y + "px", right: "auto", bottom: "auto" }; })() : undefined;
 
   const key = (d: NavDirection, extra = "") => (
-    <button type="button" class={"np-key np-" + d + extra} aria-label={LABEL[d]} title={LABEL[d]} onClick={() => ctl.nav(d)}>
-      {d === "activate" ? "OK" : <svg viewBox="0 0 24 24"><path d={ARROW[d]} /></svg>}
+    <button type="button" class={"np-key np-" + d + extra} aria-label={t(LABEL[d])} title={t(LABEL[d])} onClick={() => ctl.nav(d)}>
+      {d === "activate" ? t("pad.ok") : <svg viewBox="0 0 24 24"><path d={ARROW[d]} /></svg>}
     </button>
   );
 
   return (
-    <div id="navpad" ref={ref} style={style} role="group" aria-label="Menu navigation">
+    <div id="navpad" ref={ref} style={style} role="group" aria-label={t("pad.group")}>
       <div
         class="np-grip"
-        title="Drag to move (double-click: back to the corner)"
+        title={t("pad.drag")}
         onPointerDown={(e) => {
           const rect = ref.current!.getBoundingClientRect();
           drag.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, id: e.pointerId };
@@ -78,10 +80,10 @@ export function NavPad({ ctl }: { ctl: PlayerController }) {
         {key("down")}
       </div>
       <div class="np-row">
-        <button type="button" class="np-menu" title="The disc's menu (a Blu-ray's pop-up menu)" onClick={() => ctl.menu()}>
-          <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>Menu
+        <button type="button" class="np-menu" title={t("pad.menuTitle")} onClick={() => ctl.menu()}>
+          <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>{t("pad.menu")}
         </button>
-        <button type="button" class="np-close" aria-label="Hide the menu pad" title="Hide (the pad button in the bar brings it back)"
+        <button type="button" class="np-close" aria-label={t("pl.hideMenuPad")} title={t("pad.hideTitle")}
           onClick={() => ctl.toggleNavPad()}>
           <svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z" /></svg>
         </button>

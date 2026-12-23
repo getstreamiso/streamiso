@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json } from "../shared/api";
 import { focusQuietly } from "../shared/format";
+import { t, tParts } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
 import { DiscItem, GroupItem } from "./Cards";
 import type { Prefs } from "./catalog";
@@ -144,7 +145,7 @@ export function Library() {
         setTimeout(() => { window.location.href = res.player_url; }, 1200);
       }, () => {
         setOpening(null);
-        alert("Could not open the disc.");
+        alert(t("playFailed"));
       });
     },
     toggleWatched(d) {
@@ -152,7 +153,7 @@ export function Library() {
       updateDisc(d.id, { watched: want });
       api("/api/disc/" + d.id + "/watched", json("POST", { watched: want })).then(null, () => {
         updateDisc(d.id, { watched: !want });
-        alert("Could not save. Please try again.");
+        alert(t("saveFailedRetry"));
       });
     },
     edit(d) {
@@ -243,16 +244,16 @@ export function Library() {
 
   // ------------------------------------------------------------------ page
   let emptyMessage: any = null;
-  if (loadFailed) emptyMessage = "Could not load the library. Is the service running?";
+  if (loadFailed) emptyMessage = t("empty.loadFailed");
   else if (view.empty === "none" && data) {
-    emptyMessage = (
-      <>
-        Nothing found. Put DVD <code>.iso</code> files in your DVD folder and audio CD <code>.cue</code>/<code>.bin</code> files in
-        your CD folder, then click <b>Refresh</b>. Folders in use (inside the container): <code>{data.mediaDir}</code>
-      </>
-    );
-  } else if (view.empty === "no-match") emptyMessage = "Nothing matches these filters.";
-  else if (view.empty === "all-seen") emptyMessage = "Everything here has been played already. Click the eye button to show it.";
+    emptyMessage = tParts("empty.none", {
+      iso: <code>.iso</code>,
+      cue: <><code>.cue</code>/<code>.bin</code></>,
+      refresh: <b>{t("refresh")}</b>,
+      dirs: <code>{data.mediaDir}</code>,
+    });
+  } else if (view.empty === "no-match") emptyMessage = t("empty.noMatch");
+  else if (view.empty === "all-seen") emptyMessage = t("empty.allSeen");
 
   return (
     <>
@@ -290,7 +291,7 @@ export function Library() {
         <div>
           <div class="spinner" />
           <p id="opening-title">{opening}</p>
-          <p class="muted">Opening disc…</p>
+          <p class="muted">{t("opening")}</p>
         </div>
       </div>
 

@@ -2,6 +2,8 @@
 // talks to the stream page in the iframe (player/www/index.html), and decides when the controls show.
 // The view (Player.tsx) draws its state and calls its methods.
 
+import { answerText } from "../shared/api";
+import { t } from "../shared/i18n";
 import type { PlayerInfo, PlayerStatus, Track, TrackChoice } from "../shared/types";
 
 export interface State {
@@ -245,11 +247,11 @@ export class PlayerController {
   cmd(action: string, value?: unknown): Promise<unknown> {
     const body: Record<string, unknown> = { action };
     if (value !== undefined) body.value = value;
-    return call<{ error?: string }>("/api/player/cmd", body).then((r) => {
-      if (!r.ok) this.showToast(r.body && r.body.error ? r.body.error : "Command failed");
+    return call<{ error?: string; code?: string; params?: Record<string, string | number> }>("/api/player/cmd", body).then((r) => {
+      if (!r.ok) this.showToast(answerText(r.body) || t("toast.commandFailed"));
       setTimeout(() => this.poll(), 250);
       return r;
-    }, () => this.showToast("Connection lost"));
+    }, () => this.showToast(t("toast.connectionLost")));
   }
 
   seekTo(sec: number): void {
@@ -280,7 +282,7 @@ export class PlayerController {
   setVolume(v: number, silent?: boolean): void {
     const vol = Math.max(0, Math.min(100, Math.round(v)));
     this.set({ volume: vol });
-    if (!silent) this.showToast("Volume " + vol + "%");
+    if (!silent) this.showToast(t("toast.volume", { n: vol }));
     clearTimeout(this.volTimer);
     this.volTimer = window.setTimeout(() => this.cmd("volume", this.s.volume), 120);
   }
@@ -289,10 +291,10 @@ export class PlayerController {
     if (this.s.volume > 0) {
       this.premute = this.s.volume;
       this.setVolume(0, true);
-      this.showToast("Muted");
+      this.showToast(t("toast.muted"));
     } else {
       this.setVolume(this.premute || 100, true);
-      this.showToast("Volume " + this.s.volume + "%");
+      this.showToast(t("toast.volume", { n: this.s.volume }));
     }
   }
 
@@ -340,15 +342,15 @@ export class PlayerController {
     this.cmd("track", i);
   }
 
-  pickAudio(t: TrackChoice): void {
-    this.cmd("audio", t.id);
-    this.showToast("Audio: " + t.name);
+  pickAudio(tr: TrackChoice): void {
+    this.cmd("audio", tr.id);
+    this.showToast(t("toast.audio", { name: tr.name }));
     this.closePop();
   }
 
-  pickSubtitle(t: TrackChoice): void {
-    this.cmd("subtitle", t.id);
-    this.showToast(t.id === -1 ? "Subtitles off" : "Subtitles: " + t.name);
+  pickSubtitle(tr: TrackChoice): void {
+    this.cmd("subtitle", tr.id);
+    this.showToast(tr.id === -1 ? t("toast.subtitlesOff") : t("toast.subtitles", { name: tr.name }));
     this.closePop();
   }
 

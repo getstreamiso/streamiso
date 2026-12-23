@@ -48,15 +48,26 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(append(compat.MarshalJSON(v, ""), '\n'))
 }
 
-func jsonError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"error": msg})
+// jsonError answers {"error": msg, "code": code}: the message in English, and the code the pages translate
+// (the list is in docs/API.md).
+func jsonError(w http.ResponseWriter, status int, code, msg string) {
+	jsonErrorParams(w, status, code, msg, nil)
+}
+
+// jsonErrorParams also gives the values the translation needs, as "params".
+func jsonErrorParams(w http.ResponseWriter, status int, code, msg string, params map[string]any) {
+	body := map[string]any{"error": msg, "code": code}
+	if len(params) > 0 {
+		body["params"] = params
+	}
+	writeJSON(w, status, body)
 }
 
 // answerError writes a use case's failure, or fails the request (500) for anything else.
 func answerError(w http.ResponseWriter, err error) {
 	var f *app.Failure
 	if errors.As(err, &f) {
-		jsonError(w, f.Status, f.Msg)
+		jsonErrorParams(w, f.Status, f.Code, f.Msg, f.Params)
 		return
 	}
 	panic(err)

@@ -4,6 +4,7 @@
 
 import type { Disc, Kind } from "../shared/types";
 import { fmtTime } from "../shared/format";
+import { t, tn } from "../shared/i18n";
 
 export interface Prefs {
   sort: SortKey;
@@ -112,7 +113,7 @@ export function seasonOf(d: Disc): SeasonInfo | null {
 
 /** "Friends – Season 2", or just the name of a film on several discs. */
 export function groupHeading(s: { name: string; season: number | null }): string {
-  return s.season === null ? s.name : s.name + " – Season " + s.season;
+  return s.season === null ? s.name : t("seasonHeading", { name: s.name, n: s.season });
 }
 
 export function byDiscNumber(a: Disc, b: Disc): number {
@@ -215,18 +216,21 @@ export function visibleList(discs: Disc[], prefs: Prefs, filter: string, aliases
 
 /** "watched" for DVDs, "listened" for audio CDs. */
 export function seenWord(d: Disc): string {
-  return d.kind === "cd" ? "listened" : "watched";
+  return t(d.kind === "cd" ? "card.seen.cd" : "card.seen.dvd");
 }
 
-export function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
+/** "Watched" for DVDs, "Listened" for audio CDs. */
+export function seenLabel(d: Disc): string {
+  return t(d.kind === "cd" ? "watched.cd" : "watched.dvd");
 }
 
 /** "Continue at 1:23:10" for a DVD, "Continue: track 7 · 1:02" for a CD. */
 export function resumeText(d: Disc): string {
   const r = d.resume;
   if (!r) return "";
-  return d.kind === "cd" ? "Continue: track " + r.track + " · " + fmtTime(r.track_time) : "Continue at " + fmtTime(r.time);
+  return d.kind === "cd"
+    ? t("resume.cd", { track: r.track || 1, time: fmtTime(r.track_time) })
+    : t("resume.dvd", { time: fmtTime(r.time) });
 }
 
 /** The line under a card's title. */
@@ -235,13 +239,13 @@ export function subText(d: Disc): string {
   if (d.kind === "cd") {
     if (d.artist) parts.push(d.artist);
     if (d.year) parts.push(d.year);
-    parts.push(d.track_count + (d.track_count === 1 ? " track" : " tracks"));
+    parts.push(tn("tracks", d.track_count));
     return parts.join(" · ");
   }
   if (d.year) parts.push(d.year);
   const st: string[] = [];
-  if (given(d.season)) st.push("S" + d.season);
-  if (given(d.disc)) st.push("D" + d.disc);
+  if (given(d.season)) st.push(t("seasonShort", { n: d.season }));
+  if (given(d.disc)) st.push(t("discShort", { n: d.disc }));
   if (st.length) parts.push(st.join(" "));
   return parts.join(" · ");
 }
@@ -296,7 +300,8 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   if (progress.length) {
     const onlyCd = progress.every((d) => d.kind === "cd");
     const anyCd = progress.some((d) => d.kind === "cd");
-    sections.push({ title: onlyCd ? "Continue listening" : anyCd ? "Continue" : "Continue watching", items: progress, progress: true });
+    const title = onlyCd ? "section.continueListening" : anyCd ? "section.continue" : "section.continueWatching";
+    sections.push({ title: t(title), items: progress, progress: true });
   }
   // DVDs and CDs are not mixed. Headings only matter when both exist, or under the "Continue" section.
   const kinds: Record<string, boolean> = {};
@@ -304,7 +309,7 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   const showHeadings = !!(kinds.dvd && kinds.cd) || progress.length > 0;
   let shown = progress.filter((d) => !grouped[d.id]).length; // the others count in their group
   let hiddenSeen = 0;
-  for (const [kind, heading] of [["dvd", "DVDs"], ["cd", "Music CDs"]] as const) {
+  for (const [kind, heading] of [["dvd", t("dvds")], ["cd", t("musicCds")]] as const) {
     const items = collapse(rest.filter((d) => d.kind === kind));
     const visible = items.filter((it) => !seenHidden(it, prefs));
     hiddenSeen += discCount(items) - discCount(visible);
@@ -313,7 +318,7 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   }
 
   let count = "";
-  if (all.length) count = shown === all.length ? all.length + (all.length === 1 ? " disc" : " discs") : shown + " of " + all.length;
+  if (all.length) count = shown === all.length ? tn("discs", all.length) : t("count.of", { shown, total: all.length });
 
   let empty: Layout["empty"] = null;
   if (!all.length) empty = "none";
@@ -325,11 +330,12 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
 /** The eye button's texts: "watched" for DVDs, "listened" for CDs, "played" for a mix. */
 export function seenLabels(all: Disc[], prefs: Prefs): { text: string; title: string; aria: string } {
   const hasCd = all.some((d) => d.kind === "cd");
-  const word = prefs.kind === "cd" ? "listened" : prefs.kind === "dvd" || !hasCd ? "watched" : "played";
+  const kind = prefs.kind === "cd" ? "listened" : prefs.kind === "dvd" || !hasCd ? "watched" : "played";
+  const word = t(kind === "listened" ? "seenWord.listened" : kind === "watched" ? "seenWord.watched" : "seenWord.played");
   // says what is on screen: "Hide watched" (highlighted) while they are hidden, "Show watched" while shown
   return {
-    text: (prefs.hideSeen ? "Hide " : "Show ") + word,
-    title: prefs.hideSeen ? "The " + word + " ones are hidden: click to show them" : "The " + word + " ones are shown: click to hide them",
-    aria: "Hide " + word,
+    text: t(prefs.hideSeen ? "seen.hide" : "seen.show", { word }),
+    title: t(prefs.hideSeen ? "seen.hiddenTitle" : "seen.shownTitle", { word }),
+    aria: t("seen.hide", { word }),
   };
 }
