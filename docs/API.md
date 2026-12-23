@@ -44,9 +44,32 @@ A user, as these routes give it:
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks and positions; not oneself (`409 own_account`) |
+| `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...]}}`: the server's settings (below) |
+| `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 
 Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
 random salt); sessions as the SHA-256 of their token.
+
+### Settings
+
+The settings live in the database. On the first start they come from `.env` (the names in the README's
+"Settings screen" section); after that, only from the settings screen or this API.
+
+| Field | Meaning |
+|---|---|
+| `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
+| `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups) |
+| `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
+| `stream_fps` | Frames per second, 10 to 60 |
+| `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
+| `encoder_threads`, `stream_keyint` | Encoder threads (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
+| `h264_profile` | One of `choices.h264_profile` |
+| `deinterlace` | One of `choices.deinterlace` (`off` for none) |
+| `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
+| `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
+
+A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
+library again.
 
 ## Who may call the API
 
@@ -67,7 +90,7 @@ can read that error ("Missing or wrong API key"); without it, no other origin ge
 **The name the server is reached by.** Every request, pages included, must name the server in its `Host` header by
 an IP address, `localhost`, a name without dots (`nas`), a home-network name (`.local`, `.lan`, `.home`, `.internal`,
 `.home.arpa`) or a Tailscale MagicDNS name (`.ts.net`). Any other name gets `403` unless it is listed in
-`ALLOWED_HOSTS` (comma-separated, e.g. `streamiso.example.com` behind a reverse proxy that keeps the `Host`). This
+the settings' `allowed_hosts` (e.g. `streamiso.example.com` behind a reverse proxy that keeps the `Host`). This
 stops DNS rebinding, where a website points its own name at the server's address, so that its pages pass for the
 server's own origin.
 
@@ -94,7 +117,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unsupported_image` | 400 | | A cover that is not JPG, PNG or WebP |
 | `invalid_title` | 400 | | Bad `tmdb_kind` / `tmdb_id` in the posters query |
 | `invalid_poster` | 400 | | Bad poster in `POST /api/disc/<id>/poster` |
-| `tmdb_not_set` | 400 | | DVD lookups need `TMDB_API_KEY` |
+| `tmdb_not_set` | 400 | | DVD lookups need a TMDB key in the settings |
 | `posters_need_video` | 400 | | Posters asked for an audio CD |
 | `lookup_busy` | 503 | | A background lookup is still running |
 | `lookup_failed` | 502 | `detail` | The lookup's service failed |
@@ -128,6 +151,8 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `own_account` | 409 | | Deleting one's own account |
 | `bad_user_name` | 400 | | A name that is empty or over 64 characters |
 | `bad_password` | 400 | | A password under 4 or over 256 characters |
+| `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
+| `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
 
 ## The playback flow
 
@@ -159,11 +184,11 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 
 `playing` is the id of the disc that is open right now, or `null`.
 
-A disc's `genres` (and `auto.genres`) are tags in `TMDB_LANGUAGE`: a genre in English (typed in the editor, or one TMDB
+A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
 does not translate, such as its series genre "Kids") is named in that language, TMDB's series genres that join two
 ("Sci-Fi & Fantasy") are split in two, and each tag appears once. `custom.genres` stays as it was typed. `genres` at
 the top lists every tag in use. `genre_aliases` maps every English genre name the server knows to its tag, so a client
-can name its own English genres (such as the editor's suggestions) the same way. With `TMDB_LANGUAGE` set to `en-US`,
+can name its own English genres (such as the editor's suggestions) the same way. With the TMDB language set to `en-US`,
 it is empty.
 
 A disc:
@@ -199,8 +224,8 @@ CORS, so `<img>` works from any client.
 | `PUT /api/disc/<id>/meta` | `{title, sort_title, year, genres[], synopsis, season, disc, watched, cover_fill}` | Replaces all edits. Empty fields fall back to the automatic value; `cover_fill` is `true` unless sent as `false`. `400` on invalid values |
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
-| `POST /api/disc/<id>/lookup` | `{"query": "optional search text"}` | Searches TMDB (DVD, needs `TMDB_API_KEY`) or MusicBrainz (CD) again. Returns `{found, cover, disc}` |
-| `GET /api/disc/<id>/posters?query=` | none | DVD, needs `TMDB_API_KEY`. The posters to choose from: `{query, current, matches[], thumb_url, covered}`. `current` is the matched film or series `{tmdb_kind, tmdb_id, title, year, season, poster_path, posters[]}` (or `null`), `matches` the titles the search finds `{tmdb_kind, tmdb_id, title, year, poster_path}`. `query` defaults to what the disc is searched as. Image URLs are `thumb_url` + a poster path. `covered` is true when an uploaded cover or an image next to the ISO is shown instead. Posters in every language are listed, those in `TMDB_LANGUAGE` first. With `?tmdb_kind=movie&tmdb_id=597` instead, only that title's posters: `{posters[], thumb_url}` |
+| `POST /api/disc/<id>/lookup` | `{"query": "optional search text"}` | Searches TMDB (DVD, needs a TMDB key) or MusicBrainz (CD) again. Returns `{found, cover, disc}` |
+| `GET /api/disc/<id>/posters?query=` | none | DVD, needs a TMDB key. The posters to choose from: `{query, current, matches[], thumb_url, covered}`. `current` is the matched film or series `{tmdb_kind, tmdb_id, title, year, season, poster_path, posters[]}` (or `null`), `matches` the titles the search finds `{tmdb_kind, tmdb_id, title, year, poster_path}`. `query` defaults to what the disc is searched as. Image URLs are `thumb_url` + a poster path. `covered` is true when an uploaded cover or an image next to the ISO is shown instead. Posters in every language are listed, those in the TMDB language first. With `?tmdb_kind=movie&tmdb_id=597` instead, only that title's posters: `{posters[], thumb_url}` |
 | `POST /api/disc/<id>/poster` | `{"poster_path": "/abc.jpg", "tmdb_kind": "movie", "tmdb_id": 597}` | Uses that TMDB poster as the cover. A title other than the matched one becomes the match, with its details. Returns `{disc, covered}` |
 | `POST /api/disc/<id>/cover` | multipart form, file field `cover` (JPG, PNG, WebP, up to 8 MB) | Sets a custom cover |
 | `DELETE /api/disc/<id>/cover` | none | Removes the custom cover |

@@ -1,9 +1,12 @@
-// The first run: the interface's language, the administrator's account, the media folders found, and done.
-// The account is made at the second step (POST /api/setup), which logs the browser in.
+// The first run: the interface's language, the administrator's account, the media folders found, TMDB, the DVD
+// languages, and done. The account is made at the second step (POST /api/setup), which logs the browser in; the
+// later steps change the settings as that administrator (PUT /api/settings).
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
 import { currentLang, setLang, t } from "../shared/i18n";
 import type { Lang } from "../shared/i18n";
+import { DiscLanguages, loadSettings, saveSettings, Suggestions, TmdbFields } from "./Settings";
+import type { SettingsValues } from "./Settings";
 
 interface Folder {
   path: string;
@@ -12,7 +15,7 @@ interface Folder {
   cd: number;
 }
 
-const STEPS = 4;
+const STEPS = 6;
 const LANG_NAMES: [Lang, string][] = [["en", "English"], ["pt-BR", "Português (Brasil)"]];
 
 export function Setup() {
@@ -24,6 +27,9 @@ export function Setup() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [values, setValues] = useState<SettingsValues | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const set = (change: Partial<SettingsValues>) => setValues((v) => (v ? { ...v, ...change } : v));
 
   useEffect(() => {
     api<{ needed: boolean; folders?: Folder[] }>("/api/setup").then((res) => {
@@ -48,6 +54,27 @@ export function Setup() {
     try {
       await api("/api/setup", json("POST", { name: name.trim(), password, lang }));
       setStep(3);
+      // What .env gave, with the interface's language where .env left the default.
+      loadSettings().then((res) => {
+        const s = res.settings;
+        if (s.tmdb_language === "en-US" && lang !== "en") s.tmdb_language = lang;
+        if (!s.dvd_menu_language && lang !== "en") s.dvd_menu_language = lang.split("-")[0];
+        setValues(s);
+      }, () => setLoadFailed(true));
+    } catch (err) {
+      setError(errorText(err, t("ed.saveFailed")));
+    }
+    setBusy(false);
+  }
+
+  // Saves the settings of a step, then goes on.
+  async function saveStep(e: Event, change: Partial<SettingsValues>, next: number) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await saveSettings(change);
+      setStep(next);
     } catch (err) {
       setError(errorText(err, t("ed.saveFailed")));
     }
@@ -123,7 +150,52 @@ export function Setup() {
           </>
         )}
 
-        {step === 4 && (
+        {step === 4 && values && (
+          <form onSubmit={(e) => saveStep(e, { tmdb_key: values.tmdb_key, tmdb_language: values.tmdb_language }, 5)}>
+            <h2>{t("set.metadata")}</h2>
+            <p>{t("setup.meta.text")}</p>
+            <Suggestions />
+            <TmdbFields values={values} set={set} />
+            <p class="error" hidden={!error}>{error}</p>
+            <div class="actions">
+              <button type="button" onClick={() => { setError(""); setStep(5); }}>{t("setup.skip")}</button>
+              <div class="spacer" />
+              <button type="submit" class="primary" disabled={busy}>{busy ? t("saving") : t("next")}</button>
+            </div>
+          </form>
+        )}
+
+        {step === 5 && values && (
+          <form onSubmit={(e) => saveStep(e, {
+            dvd_menu_language: values.dvd_menu_language, dvd_audio_language: values.dvd_audio_language,
+            dvd_subtitle_language: values.dvd_subtitle_language,
+          }, 6)}>
+            <h2>{t("setup.dvd.title")}</h2>
+            <p>{t("setup.dvd.text")}</p>
+            <Suggestions />
+            <DiscLanguages values={values} set={set} />
+            <p class="error" hidden={!error}>{error}</p>
+            <div class="actions">
+              <button type="button" onClick={() => { setError(""); setStep(6); }}>{t("setup.skip")}</button>
+              <div class="spacer" />
+              <button type="submit" class="primary" disabled={busy}>{busy ? t("saving") : t("next")}</button>
+            </div>
+          </form>
+        )}
+
+        {(step === 4 || step === 5) && !values && (
+          loadFailed ? (
+            <>
+              <p class="error">{t("set.loadFailed")}</p>
+              <div class="actions">
+                <div class="spacer" />
+                <button type="button" class="primary" onClick={() => setStep(6)}>{t("setup.skip")}</button>
+              </div>
+            </>
+          ) : <p class="muted">{t("loading")}</p>
+        )}
+
+        {step === 6 && (
           <>
             <h2>{t("setup.done.title")}</h2>
             <p>{t("setup.done.text")}</p>

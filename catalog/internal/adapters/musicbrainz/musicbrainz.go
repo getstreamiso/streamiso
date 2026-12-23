@@ -21,15 +21,15 @@ import (
 
 type Client struct {
 	URL, CAAURL string
-	Contact     string // put in the User-Agent, as MusicBrainz asks
+	Contact     func() string // put in the User-Agent, as MusicBrainz asks; read on each call
 }
 
 // Pause waits as long as MusicBrainz asks between two requests.
 func (c *Client) Pause() { time.Sleep(mbDelay) }
 
 func (c *Client) userAgent() string {
-	if c.Contact != "" {
-		return "StreamISO/" + config.Version + " ( " + c.Contact + " )"
+	if contact := c.Contact(); contact != "" {
+		return "StreamISO/" + config.Version + " ( " + contact + " )"
 	}
 	return "StreamISO/" + config.Version
 }

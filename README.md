@@ -167,12 +167,13 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Path | Content |
 |---|---|
-| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, and each user's watched marks and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
+| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, the settings, and each user's watched marks and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
 | `state/current` | The disc being played, read by the player (see below) |
 | `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`, `menu-<n>`), read by the player |
+| `state/settings.json` | The stream and DVD settings, written by the catalog whenever they change and read by the player before each disc |
 
 **Identifiers.** A disc `id` is the first 12 characters of the SHA-1 of its relative path. Your edits and positions use a
 separate **fingerprint** (volume label, creation date, size for ISOs), so they survive renames and moves.
@@ -201,9 +202,9 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 | `POST /api/stream/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
-**Other settings.** Stream quality (`STREAM_RESOLUTION`, `STREAM_FPS`, `STREAM_BITRATE`) and DVD deinterlacing
-(`DVD_DEINTERLACE`) are set in `.env`: see [Stream quality](#stream-quality). Uploaded covers are limited to 8 MB. Advanced overrides for development and
-tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
+**Other settings.** Stream quality and the DVD options are on the [settings screen](#settings-screen). Uploaded covers
+are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`,
+`MUSICBRAINZ_URL`, `COVERART_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
 
 ## Dependencies
 
@@ -221,8 +222,8 @@ tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC
 
 | Service | Used for | Key |
 |---|---|---|
-| [TMDB](https://www.themoviedb.org) | DVD covers, synopses, genres | Free API key (`TMDB_API_KEY`) |
-| [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | CD album data and covers | None (a contact in `MUSICBRAINZ_CONTACT` is requested by MusicBrainz) |
+| [TMDB](https://www.themoviedb.org) | DVD covers, synopses, genres | Free API key (on the [settings screen](#settings-screen)) |
+| [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | CD album data and covers | None (MusicBrainz asks for a contact, also on the settings screen) |
 
 Running StreamISO needs only Docker: the catalog image is built with Go and Node, and holds neither.
 
@@ -259,16 +260,17 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    - `API_KEY`, if you will use the TV apps (see [Apps](#apps))
 
    Or run `make env`: it asks for each setting, with defaults found on this machine (IP and Tailscale IP, free
-   ports, media folders, CPU cores, locale, random passwords), and writes `.env`. Run it again to change settings:
-   the current values become the defaults and the old file is kept as `.env.bak`.
+   ports, media folders, random passwords), and writes `.env`. Run it again to change settings: the current values
+   become the defaults and the old file is kept as `.env.bak`.
 2. Start it:
 
    ```bash
    docker compose up -d --build
    ```
 3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
-   administrator's account (name and password), then shows the media folders and the discs found in them. Add the
-   other users on the account page (the button with your initial, top right).
+   administrator's account (name and password), shows the media folders and the discs found in them, and asks for
+   a TMDB key and the DVD languages (both can wait). Add the other users, and change the other settings, on the
+   account page (the button with your initial, top right).
 4. Pick a disc.
 
 Test in a desktop browser first, then on the TV.
@@ -287,29 +289,46 @@ Test in a desktop browser first, then on the TV.
 | `NEKO_PORT` | `8081` | Player web port (the `NEKO_` names stay from when the player was Neko) |
 | `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
 | `API_KEY` | empty | Key the TV apps send to call the API (type it in their Settings). Without it, the API refuses other origins. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
-| `ALLOWED_HOSTS` | empty | Public names the library is opened by, comma-separated (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
-| `TMDB_API_KEY` | empty | Enables automatic covers, synopses and genres |
-| `TMDB_LANGUAGE` | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
-| `MUSICBRAINZ_CONTACT` | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
+
+Apply changes with `docker compose up -d`.
+
+## Settings screen
+
+The rest is set in the browser, by an administrator: the account page (the button with your initial, top right),
+**Settings**. Each option there says what it does. The first start takes these values from `.env` when an older one
+still has them (the variable names below); from then on only the screen counts.
+
+**Covers and details**
+
+| Setting | Was | Default | What it does |
+|---|---|---|---|
+| TMDB API key | `TMDB_API_KEY` | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
+| Language of titles and synopses | `TMDB_LANGUAGE` | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
+| Contact for MusicBrainz | `MUSICBRAINZ_CONTACT` | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
+
+**Server names**
+
+| Setting | Was | Default | What it does |
+|---|---|---|---|
+| Server names | `ALLOWED_HOSTS` | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 
 ### Stream quality
 
 libVLC decodes the disc into memory and the player encodes each picture live as H.264 for WebRTC, at the disc's own
-size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x480. These `.env` settings set the rest:
+size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x480. These settings set the rest:
 
-| Variable | Default | What it does |
-|---|---|---|
-| `STREAM_RESOLUTION` | `1024x576` | The largest picture sent for DVDs and CDs. A picture is never scaled up, so at `1024x576` or more a DVD (720x480 NTSC, 720x576 PAL) keeps all its detail |
-| `STREAM_FPS` | `30` | Frames per second. `30` suits NTSC discs, `25` suits PAL discs |
-| `STREAM_BITRATE` | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
-| `BLURAY_RESOLUTION` | `1920x1080` | The largest picture while a Blu-ray plays: the catalog sets it when one opens, and goes back to `STREAM_RESOLUTION` for any other disc, through the player's admin calls (they need `NEKO_ADMIN_PASSWORD`). `1280x720` costs far less CPU. Empty keeps one size for every disc |
-| `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
-| `DVD_DEINTERLACE` | `yadif` | How libVLC removes the combing of interlaced DVDs: `yadif`, `yadif2x` (smoother, twice the frames, more CPU), `blend`, `bob`, or `off`. Discs flagged as progressive are left alone |
-| `ENCODER_THREADS` | `4` | Threads of the video encoder (x264). `make env` gives a smaller CPU fewer |
-| `STREAM_KEYINT` | empty | **Experiment.** Frames between keyframes; empty is `STREAM_FPS`, one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
-| `STREAM_H264_PROFILE` | empty | **Experiment.** H.264 profile of the stream: empty is `constrained-baseline`, which every WebRTC client takes. `main` or `high` compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
+| Setting | Was | Default | What it does |
+|---|---|---|---|
+| Largest picture | `STREAM_RESOLUTION` | `1024x576` | The largest picture sent for DVDs and CDs. A picture is never scaled up, so at `1024x576` or more a DVD (720x480 NTSC, 720x576 PAL) keeps all its detail |
+| Frames per second | `STREAM_FPS` | `30` | `30` suits NTSC discs, `25` suits PAL discs |
+| Bit rate | `STREAM_BITRATE` | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
+| Largest picture for Blu-rays | `BLURAY_RESOLUTION` | by CPU | The catalog sets it when a Blu-ray opens, and goes back to the other size for any other disc, through the player's admin calls (they need `NEKO_ADMIN_PASSWORD`). The first start picks `1920x1080` with 8 CPU threads or more, `1280x720` with 4, else the size of the other discs. `1280x720` costs far less CPU |
+| Bit rate above 720 lines | `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
+| Encoder threads | `ENCODER_THREADS` | 4, or fewer CPU threads | Threads of the video encoder (x264) |
+| Frames between keyframes | `STREAM_KEYINT` | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
+| H.264 profile | `STREAM_H264_PROFILE` | constrained baseline | Constrained baseline is what every WebRTC client takes. Main or high compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
-Apply changes with `docker compose up -d`, which recreates the player container (an open disc is closed).
+The catalog hands these to the player in `state/settings.json`; the player takes them when it opens the next disc.
 
 **Codec and CPU.** The stream is H.264, which TVs, phones and browsers decode in hardware. Nothing is encoded while
 nobody watches. With a DVD playing, the player used about one core of an 8-thread laptop (decoding, deinterlacing and
@@ -324,14 +343,15 @@ starts and stops it with `NEKO_ADMIN_PASSWORD` from `.env`. See "Plain video" in
 
 ### DVD language
 
-Like the settings of a DVD player, these `.env` settings take two-letter codes such as `pt`, `es` or `fr`. Empty leaves
-the choice to the disc.
+Like the settings of a DVD player, these take two-letter codes such as `pt`, `es` or `fr`. Empty leaves the choice to
+the disc. They are in the DVD part of the settings screen (and a step of the first setup), with the deinterlacing:
 
-| Variable | What it does |
-|---|---|
-| `DVD_MENU_LANGUAGE` | Language of the disc's menus. Many discs have a single set of menus and pick their text from this setting, so without it they open in English even when they have your language |
-| `DVD_AUDIO_LANGUAGE` | Audio track the disc starts with |
-| `DVD_SUBTITLE_LANGUAGE` | Turns subtitles on in that language |
+| Setting | Was | What it does |
+|---|---|---|
+| Menus | `DVD_MENU_LANGUAGE` | Language of the disc's menus. Many discs have a single set of menus and pick their text from this setting, so without it they open in English even when they have your language |
+| Audio | `DVD_AUDIO_LANGUAGE` | Audio track the disc starts with |
+| Subtitles | `DVD_SUBTITLE_LANGUAGE` | Turns subtitles on in that language |
+| Deinterlacing | `DVD_DEINTERLACE` | How libVLC removes the combing of interlaced DVDs: Yadif (the default), Yadif double rate (smoother, twice the frames, more CPU), blend, bob, others, or off. Discs flagged as progressive are left alone |
 
 A disc's own **Languages** menu still works, and the audio and subtitle buttons of the player bar can change them during
 playback.
@@ -345,7 +365,7 @@ Looked up in this order:
 1. A cover uploaded in the edit dialog (stored in `data/covers_custom`)
 2. An image next to the ISO with the same name (`Matrix.iso` + `Matrix.jpg`; `.png` and `.webp` work too)
 3. `cover`, `folder`, `poster` or `front` (`.jpg` / `.png` / `.webp`) in the ISO's folder, **only if the folder contains a single ISO**
-4. TMDB, if `TMDB_API_KEY` is set. The file name is used for the search; `Title (1999).iso` improves matches. A disc of a TV season (a **Season** set in the editor, or `S02` / `Season 2` / `T2` in the file name) gets that season's poster instead of the series poster
+4. TMDB, if a TMDB key is set (on the [settings screen](#settings-screen)). The file name is used for the search; `Title (1999).iso` improves matches. A disc of a TV season (a **Season** set in the editor, or `S02` / `Season 2` / `T2` in the file name) gets that season's poster instead of the series poster
 5. A generated cover with the title
 
 Covers fill their space, cropped at the edges if they are not 2:3. To show a cover whole instead, untick **Fill the space** under it in the editor: a cover that is not 2:3 (a CD-sized or landscape image, say) is then centered on a blurred, desaturated copy of itself.
@@ -572,8 +592,8 @@ alone.
 The phone or TV needs the Tailscale app turned on while away. A device with Tailscale on can also use the Tailscale
 address at home; it then goes through the VPN, which works but may be slower than the home network.
 
-Away from home, the server's upload speed is the limit: a Blu-ray uses `BLURAY_BITRATE` (8000 kbit/s by default) and a
-DVD `STREAM_BITRATE`. Lower them in `.env` if the picture stalls. `tailscale status` shows whether the connection is
+Away from home, the server's upload speed is the limit: a Blu-ray uses the bit rate above 720 lines (8000 kbit/s by
+default) and a DVD the other one (4000). Lower them on the [settings screen](#settings-screen) if the picture stalls. `tailscale status` shows whether the connection is
 `direct` or goes through a relay, which is slower.
 
 ## Troubleshooting
@@ -615,7 +635,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 - The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Other websites cannot use the API with a user's session (the cookie is `SameSite=Strict`), and the API
   refuses requests from pages on other origins unless they carry `API_KEY`, and requests that name the server by a
-  public name it was not given in `ALLOWED_HOSTS`, which a website could point at it (DNS rebinding). See
+  public name it was not given in the server names of the settings, which a website could point at it (DNS rebinding). See
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Change `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD` from their defaults: port 8081 (the player) is reachable by anyone
   on the network, and the player password is all it asks for.
@@ -635,7 +655,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 streamiso/
 ├── docker-compose.yml     the two services (catalog, player)
 ├── .env.example           configuration template
-├── Makefile               make env: asks for the settings and writes .env
+├── Makefile               make env: asks for the paths and passwords and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
 │   ├── cmd/catalog/       start-up: puts the pieces together
 │   ├── internal/domain/   the rules: titles, seasons, genres, edits, CD tracks

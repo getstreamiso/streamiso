@@ -9,7 +9,7 @@ import (
 )
 
 func guarded(cfg config.Config, method, target, origin string, header map[string]string) (*httptest.ResponseRecorder, bool) {
-	s := &Server{cfg: cfg}
+	s := &Server{cfg: cfg, settings: fixedSettings()}
 	r := httptest.NewRequest(method, target, nil)
 	r.Host = "192.168.0.10:8080"
 	if origin != "" {
@@ -51,7 +51,7 @@ func TestHostAllowed(t *testing.T) {
 }
 
 func TestCheckHostRefusesUnknownNames(t *testing.T) {
-	s := &Server{cfg: config.Config{}}
+	s := &Server{cfg: config.Config{}, settings: fixedSettings()}
 	r := httptest.NewRequest("GET", "/api/player", nil)
 	r.Host = "rebind.evil.example:8080"
 	w := httptest.NewRecorder()

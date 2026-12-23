@@ -28,6 +28,7 @@ import (
 	"streamiso/internal/adapters/vlc"
 	"streamiso/internal/app"
 	"streamiso/internal/config"
+	"streamiso/internal/domain"
 	"streamiso/internal/httpapi"
 )
 
@@ -47,14 +48,21 @@ func main() {
 		log.Fatalf("The database: %v", err)
 	}
 	defer db.Close()
+	// The settings screen's values: .env gives them only the first time.
+	settings, err := app.NewSettings(db, store.State(), cfg.Initial)
+	if err != nil {
+		log.Fatalf("The settings: %v", err)
+	}
 	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
-	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: cfg.TMDBKey}
-	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: cfg.MBContact}
+	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: func() string { return settings.Get().TMDBKey }}
+	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: func() string { return settings.Get().MBContact }}
 	video := playerapi.New(cfg.HLSDir, cfg.NekoInternalURL, cfg.NekoAdminPass)
 
 	catalog := app.NewCatalog(media.New(cfg.DVDDir, cfg.CDDir, cfg.BlurayDir))
-	metadata := app.NewMetadata(app.MetadataConfig{TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage},
-		movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
+	metadata := app.NewMetadata(func() app.MetadataConfig {
+		s := settings.Get()
+		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage}
+	}, movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
 	// DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), after each scan
 	catalog.OnScan = metadata.EnrichAll
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
@@ -63,18 +71,21 @@ func main() {
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
-	if bw, bh, ok := playerapi.ParseSize(cfg.BlurayResolution); ok {
-		if dw, dh, ok := playerapi.ParseSize(cfg.StreamResolution); ok {
-			playback.UseScreen(video, [2]int{dw, dh}, [2]int{bw, bh})
-		} else {
-			log.Printf("WARNING: BLURAY_RESOLUTION needs STREAM_RESOLUTION too: the screen keeps one size")
-		}
-	} else if cfg.BlurayResolution != "" {
-		log.Printf("WARNING: BLURAY_RESOLUTION %q is not WIDTHxHEIGHT: the screen keeps one size", cfg.BlurayResolution)
+	if cfg.NekoAdminPass != "" {
+		playback.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
+	} else {
+		log.Printf("WARNING: No NEKO_ADMIN_PASSWORD: the player keeps one screen size, whatever the settings say")
 	}
-	playback.UseDVDMenus(&media.DVDReader{MenuLanguage: cfg.DVDMenuLanguage})
+	playback.UseDVDMenus(&media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }})
+	settings.OnChange(func(old, cur domain.Settings) {
+		// Another TMDB key or language: look the discs up again (details in the new language).
+		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {
+			metadata.Forget()
+			go metadata.EnrichAll()
+		}
+	})
 
-	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts)
+	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
 	if cfg.APIKey == "" {
 		log.Printf("No API_KEY: the TV apps cannot call the API (the browser and the Android app log in)")
 	}

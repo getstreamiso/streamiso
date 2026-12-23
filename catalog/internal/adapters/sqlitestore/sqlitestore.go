@@ -1,6 +1,7 @@
 // Package sqlitestore keeps the user's data in DATA_DIR/streamiso.db, an SQLite database: the edits of each disc,
-// the accounts and their login sessions, and what is each user's own (watched, where each disc was left). It
-// implements ports.Library, ports.Users and ports.UserDiscs.
+// the accounts and their login sessions, what is each user's own (watched, where each disc was left), and the
+// settings of the settings screen. It implements ports.Library, ports.Users, ports.UserDiscs and
+// ports.SettingsStore.
 //
 // The schema grows by numbered migrations (PRAGMA user_version counts the ones applied). Data from older versions
 // is never imported here; tools/import-0.7.sh does that from outside.
@@ -84,6 +85,8 @@ var migrations = []string{
 		resume   TEXT,
 		PRIMARY KEY (user_id, fp)
 	) STRICT;`,
+	// 2: the settings screen, one row a setting with its value as JSON
+	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;`,
 }
 
 func (s *Store) migrate() error {
