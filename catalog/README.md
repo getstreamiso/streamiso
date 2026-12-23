@@ -87,3 +87,10 @@ service must keep giving. [`internal/httpapi`](internal/httpapi) checks which ca
 origin, no origin, `API_KEY`), [`internal/adapters/sqlitestore`](internal/adapters/sqlitestore) checks the database
 (the import of the older files, saving and reopening, a schema from a newer version), and the media and player API
 adapters check Blu-ray detection, disc labels and screen sizes.
+
+## Tools
+
+| Script | What it does |
+|---|---|
+| [`tools/check.sh`](tools/check.sh) | The checks above |
+| [`tools/claim-old-data.sh`](tools/claim-old-data.sh) | Gives one account the watched marks and saved positions kept before StreamISO had accounts (0.7). The catalog never does it on its own: a new account starts with nothing. Run it once, with the catalog stopped: `docker compose stop catalog`, then `catalog/tools/claim-old-data.sh "<name>"` from the repository's folder, then `docker compose start catalog` |

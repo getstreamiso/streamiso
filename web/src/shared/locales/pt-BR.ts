@@ -211,7 +211,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "setup.lang.title": "Idioma",
   "setup.lang.text": "Escolha o idioma da interface. Cada usuário pode trocar depois.",
   "setup.admin.title": "Administrador",
-  "setup.admin.text": "Esta conta administra o StreamISO e os usuários. Os discos marcados como assistidos e as posições salvas até agora passam a ser dela.",
+  "setup.admin.text": "Esta conta administra o StreamISO e os usuários.",
   "setup.folders.title": "Pastas de mídia",
   "setup.folders.text": "Estas são as pastas que o Docker entrega ao StreamISO (no arquivo .env). Para usar outras, mude o .env e reinicie.",
   "setup.folders.counts": "DVD: {dvd} · Blu-ray: {bluray} · CD: {cd}",

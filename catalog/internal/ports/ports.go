@@ -43,8 +43,7 @@ type UserDiscs interface {
 // (domain.TokenHash); the token itself is never stored.
 type Users interface {
 	CountUsers() (int, error)
-	// CreateUser adds an account and sets its ID. The first one also gets what was kept before there were
-	// users: the discs marked watched and the saved positions.
+	// CreateUser adds an account and sets its ID.
 	CreateUser(u *domain.User, passwordHash string) error
 	UserByID(id int64) (*domain.User, error)              // nil when there is none
 	UserByName(name string) (*domain.User, string, error) // and the password hash; nil when none

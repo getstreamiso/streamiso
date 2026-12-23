@@ -3,9 +3,8 @@
 // implements ports.Library, ports.Users and ports.UserDiscs.
 //
 // The schema grows by numbered migrations (PRAGMA user_version counts the ones applied). The first one imports
-// the files the catalog used before, library.json and resume.json, and renames them *.migrated, as a backup. The
-// second adds the accounts; until the first one is made, the watched marks stay in the edits and the positions
-// in the resume table, and the first account takes them (see CreateUser).
+// the files the catalog used before, library.json and resume.json, and renames them *.migrated, as a backup.
+// The second adds the accounts, their sessions and what is each user's own.
 //
 // Each disc's record is kept as JSON with its numbers as written (compat.DecodeJSON), so the API answers what it
 // answered when the records lived in library.json.

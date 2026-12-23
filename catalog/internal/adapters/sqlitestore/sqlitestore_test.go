@@ -111,34 +111,6 @@ func addUser(t *testing.T, s *Store, name string, admin bool) *domain.User {
 	return u
 }
 
-// The first account takes the watched marks (out of the edits) and the positions kept before accounts; the
-// next ones start with nothing.
-func TestFirstUserTakesTheOldData(t *testing.T) {
-	f := files(t)
-	write(t, f.Library, `{"fp1": {"title": "Matrix", "watched": true}, "fp2": {"watched": true}}`)
-	write(t, f.Resume, `{"fp3": {"time": 1234}}`)
-	s := open(t, f)
-	admin := addUser(t, s, "Ana", true)
-	other := addUser(t, s, "Bia", false)
-
-	if got, want := asJSON(s.Library().Load()), `{"fp1":{"title":"Matrix"}}`; got != want {
-		t.Errorf("edits = %s, want %s", got, want)
-	}
-	ud := s.UserDiscs()
-	if got := ud.Watched(admin.ID); !got["fp1"] || !got["fp2"] || len(got) != 2 {
-		t.Errorf("admin watched %v, want fp1 and fp2", got)
-	}
-	if got := asJSON(ud.Resume(admin.ID, "fp3")); got != `{"time":1234}` {
-		t.Errorf("admin resume fp3 = %s", got)
-	}
-	if len(ud.Watched(other.ID)) != 0 || ud.Resume(other.ID, "fp3") != nil {
-		t.Error("the second account got the old data too")
-	}
-	if rawResume(t, s, "fp3") != "" {
-		t.Error("the old position stayed in the resume table")
-	}
-}
-
 func TestUsersAndSessions(t *testing.T) {
 	s := open(t, files(t))
 	ana := addUser(t, s, "Ana", true)

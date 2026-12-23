@@ -36,96 +36,15 @@ func (s *Store) CountUsers() (int, error) {
 	return n, err
 }
 
-// CreateUser adds an account. The first one takes the watched marks kept in the edits and the positions kept
-// in the resume table, in the same transaction.
+// CreateUser adds an account and sets its ID.
 func (s *Store) CreateUser(u *domain.User, passwordHash string) error {
-	s.libMu.Lock() // the edits change too
-	defer s.libMu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var n int
-	if err := tx.QueryRow("SELECT count(*) FROM users").Scan(&n); err != nil {
-		return err
-	}
-	res, err := tx.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+	res, err := s.db.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created)
 	if err != nil {
 		return err
 	}
-	if u.ID, err = res.LastInsertId(); err != nil {
-		return err
-	}
-	if n == 0 {
-		if err := claimOldData(tx, u.ID); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.dropUserDiscCache()
-	return nil
-}
-
-// claimOldData gives a user the positions and watched marks kept before there were accounts.
-func claimOldData(tx *sql.Tx, uid int64) error {
-	res, err := tx.Exec("INSERT INTO user_discs (user_id, fp, resume) SELECT ?, fp, data FROM resume", uid)
-	if err != nil {
-		return err
-	}
-	positions, _ := res.RowsAffected()
-	if _, err := tx.Exec("DELETE FROM resume"); err != nil {
-		return err
-	}
-	rows, err := tx.Query("SELECT fp, data FROM disc_edits")
-	if err != nil {
-		return err
-	}
-	edits := map[string]map[string]any{}
-	for rows.Next() {
-		var fp, data string
-		if err := rows.Scan(&fp, &data); err != nil {
-			rows.Close()
-			return err
-		}
-		if v, err := compat.DecodeJSON([]byte(data)); err == nil {
-			if rec, ok := v.(map[string]any); ok {
-				if _, has := rec["watched"]; has {
-					edits[fp] = rec
-				}
-			}
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	watched := 0
-	for fp, rec := range edits {
-		if compat.Truthy(rec["watched"]) {
-			watched++
-			if _, err := tx.Exec(`INSERT INTO user_discs (user_id, fp, watched) VALUES (?, ?, 1)
-				ON CONFLICT (user_id, fp) DO UPDATE SET watched = 1`, uid, fp); err != nil {
-				return err
-			}
-		}
-		delete(rec, "watched")
-		if len(rec) == 0 {
-			_, err = tx.Exec("DELETE FROM disc_edits WHERE fp = ?", fp)
-		} else {
-			_, err = tx.Exec("UPDATE disc_edits SET data = ? WHERE fp = ?", string(compat.MarshalJSON(rec, "")), fp)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if positions > 0 || watched > 0 {
-		log.Printf("The first account takes %d saved positions and %d discs marked watched", positions, watched)
-	}
-	return nil
+	u.ID, err = res.LastInsertId()
+	return err
 }
 
 func (s *Store) UserByID(id int64) (*domain.User, error) {

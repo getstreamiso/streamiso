@@ -21,7 +21,8 @@ What each account may do: an **administrator** does everything. Anyone else sees
 were given (`dvd`, `bluray`, `cd`; a disc they may not see answers `404`), and edits the discs' details, covers
 and posters only with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks and their
 own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
-user who opened it. When the first account is made, it takes the watched marks and positions kept until then.
+user who opened it. A new account starts with none (to give one the marks and positions kept before accounts, see
+`catalog/tools/claim-old-data.sh`).
 
 A user, as these routes give it:
 

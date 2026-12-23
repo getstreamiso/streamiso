@@ -210,7 +210,7 @@ export const en = {
   "setup.lang.title": "Language",
   "setup.lang.text": "Choose the language of the interface. Each user can change it later.",
   "setup.admin.title": "Administrator",
-  "setup.admin.text": "This account manages StreamISO and its users. The discs marked watched and the positions saved so far become its own.",
+  "setup.admin.text": "This account manages StreamISO and its users.",
   "setup.folders.title": "Media folders",
   "setup.folders.text": "These are the folders Docker gives StreamISO (in the .env file). To use others, change the .env and restart.",
   "setup.folders.counts": "DVD: {dvd} · Blu-ray: {bluray} · CD: {cd}",
