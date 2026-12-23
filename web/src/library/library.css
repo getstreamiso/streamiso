@@ -430,3 +430,25 @@ html.modal-open, html.modal-open body { overflow: hidden; }  /* only the open wi
   .ed-cover { max-width: 200px; }
   .panel { padding: 18px; }
 }
+
+/* The account button (the user's initial) in the bar, and links that look like buttons */
+#account { display: inline-flex; align-items: center; gap: 8px; }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 26px; height: 26px; border-radius: 50%;
+  font-size: 13px; font-weight: 700; color: #111; background: var(--accent);
+}
+a.btn {
+  display: inline-block;
+  padding: 10px 16px;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--panel);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+}
+a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 700px) {
+  #account .lbl { display: none; }
+  #account { flex: none; width: 46px; height: 46px; padding: 0; justify-content: center; }
+}

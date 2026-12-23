@@ -28,16 +28,18 @@ type Server struct {
 	library  *app.Library
 	metadata *app.Metadata
 	playback *app.Playback
+	accounts *app.Accounts
 }
 
-func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback) *Server {
+func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback,
+	accounts *app.Accounts) *Server {
 	for ext, typ := range map[string]string{
 		".ico": "image/vnd.microsoft.icon", ".webmanifest": "application/manifest+json",
 		".svg": "image/svg+xml", ".webp": "image/webp", ".js": "text/javascript; charset=utf-8",
 	} {
 		_ = mime.AddExtensionType(ext, typ)
 	}
-	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, playback: playback}
+	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, playback: playback, accounts: accounts}
 }
 
 // ---------------------------------------------------------------------------------- responses
@@ -169,9 +171,12 @@ func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	return m, true
 }
 
-// disc is the disc the path names; nil means the 404 was already sent.
+// disc is the disc the path names, if the user may see it; nil means the 404 was already sent.
 func (s *Server) disc(w http.ResponseWriter, r *http.Request) *domain.Disc {
 	d := s.catalog.Disc(r.PathValue("id"))
+	if u := userOf(r); d != nil && u != nil && !u.CanSee(d) {
+		d = nil
+	}
 	if d == nil {
 		htmlError(w, 404)
 	}
@@ -189,10 +194,13 @@ func (s *Server) Handler() http.Handler {
 	page := func(name string, maxAge int, ctype string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { serveFile(w, r, s.staticFile(name), maxAge, ctype) }
 	}
-	mux.HandleFunc("GET /{$}", page("index.html", -1, ""))
+	mux.HandleFunc("GET /{$}", s.page("index.html"))
+	mux.HandleFunc("GET /account", s.page("account.html"))
+	mux.HandleFunc("GET /login", s.accountPage(false))
+	mux.HandleFunc("GET /setup", s.accountPage(true))
 	mux.HandleFunc("GET /favicon.ico", page("icons/favicon.ico", 86400, ""))
 	mux.HandleFunc("GET /manifest.webmanifest", page("manifest.webmanifest", -1, "application/manifest+json"))
-	mux.HandleFunc("GET /player", page("player.html", -1, ""))
+	mux.HandleFunc("GET /player", s.page("player.html"))
 	mux.HandleFunc("GET /static/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		p := path.Clean("/" + r.PathValue("path"))
 		maxAge := -1
@@ -204,24 +212,37 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "version": config.Version})
 	})
-	mux.HandleFunc("GET /api/discs", s.handleDiscs)
-	mux.HandleFunc("GET /api/cover/{id}", s.handleCover)
-	mux.HandleFunc("PUT /api/disc/{id}/meta", s.handleMetaPut)
-	mux.HandleFunc("POST /api/disc/{id}/watched", s.handleWatched)
-	mux.HandleFunc("POST /api/disc/{id}/lookup", s.handleLookup)
-	mux.HandleFunc("POST /api/disc/{id}/resume/clear", s.handleResumeClear)
-	mux.HandleFunc("GET /api/disc/{id}/posters", s.handlePosters)
-	mux.HandleFunc("POST /api/disc/{id}/poster", s.handlePosterSet)
-	mux.HandleFunc("POST /api/disc/{id}/cover", s.handleCoverUpload)
-	mux.HandleFunc("DELETE /api/disc/{id}/cover", s.handleCoverDelete)
-	mux.HandleFunc("POST /api/play/{id}", s.handlePlay)
-	mux.HandleFunc("POST /api/stop", s.handleStop)
-	mux.HandleFunc("POST /api/stream/hls", s.handleStreamHLS)
-	mux.HandleFunc("GET /api/hls/{name}", s.handleHLSFile)
-	mux.HandleFunc("GET /api/player", s.handlePlayer)
-	mux.HandleFunc("GET /api/player/status", s.handlePlayerStatus)
-	mux.HandleFunc("POST /api/player/cmd", s.handlePlayerCmd)
-	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	// the accounts (auth.go)
+	mux.HandleFunc("GET /api/setup", s.handleSetupInfo)
+	mux.HandleFunc("POST /api/setup", s.handleSetup)
+	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/me", s.need(anyone, s.handleMe))
+	mux.HandleFunc("PUT /api/me", s.need(anyone, s.handleMePut))
+	mux.HandleFunc("POST /api/me/password", s.need(anyone, s.handleMePassword))
+	mux.HandleFunc("GET /api/users", s.need(administrator, s.handleUsers))
+	mux.HandleFunc("POST /api/users", s.need(administrator, s.handleUserCreate))
+	mux.HandleFunc("PUT /api/users/{uid}", s.need(administrator, s.handleUserUpdate))
+	mux.HandleFunc("DELETE /api/users/{uid}", s.need(administrator, s.handleUserDelete))
+
+	mux.HandleFunc("GET /api/discs", s.need(anyone, s.handleDiscs))
+	mux.HandleFunc("GET /api/cover/{id}", s.handleCover) // public: see auth.go
+	mux.HandleFunc("PUT /api/disc/{id}/meta", s.need(anyone, s.handleMetaPut))
+	mux.HandleFunc("POST /api/disc/{id}/watched", s.need(anyone, s.handleWatched))
+	mux.HandleFunc("POST /api/disc/{id}/lookup", s.need(editor, s.handleLookup))
+	mux.HandleFunc("POST /api/disc/{id}/resume/clear", s.need(anyone, s.handleResumeClear))
+	mux.HandleFunc("GET /api/disc/{id}/posters", s.need(editor, s.handlePosters))
+	mux.HandleFunc("POST /api/disc/{id}/poster", s.need(editor, s.handlePosterSet))
+	mux.HandleFunc("POST /api/disc/{id}/cover", s.need(editor, s.handleCoverUpload))
+	mux.HandleFunc("DELETE /api/disc/{id}/cover", s.need(editor, s.handleCoverDelete))
+	mux.HandleFunc("POST /api/play/{id}", s.need(anyone, s.handlePlay))
+	mux.HandleFunc("POST /api/stop", s.need(anyone, s.handleStop))
+	mux.HandleFunc("POST /api/stream/hls", s.need(anyone, s.handleStreamHLS))
+	mux.HandleFunc("GET /api/hls/{name}", s.handleHLSFile) // public: see auth.go
+	mux.HandleFunc("GET /api/player", s.need(anyone, s.handlePlayer))
+	mux.HandleFunc("GET /api/player/status", s.need(anyone, s.handlePlayerStatus))
+	mux.HandleFunc("POST /api/player/cmd", s.need(anyone, s.handlePlayerCmd))
+	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

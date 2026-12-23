@@ -1,8 +1,11 @@
-// Package sqlitestore keeps the user's data in DATA_DIR/streamiso.db, an SQLite database: the edits of each disc
-// and where each disc was left. It implements ports.Library and ports.Resume.
+// Package sqlitestore keeps the user's data in DATA_DIR/streamiso.db, an SQLite database: the edits of each disc,
+// the accounts and their login sessions, and what is each user's own (watched, where each disc was left). It
+// implements ports.Library, ports.Users and ports.UserDiscs.
 //
 // The schema grows by numbered migrations (PRAGMA user_version counts the ones applied). The first one imports
-// the files the catalog used before, library.json and resume.json, and renames them *.migrated, as a backup.
+// the files the catalog used before, library.json and resume.json, and renames them *.migrated, as a backup. The
+// second adds the accounts; until the first one is made, the watched marks stay in the edits and the positions
+// in the resume table, and the first account takes them (see CreateUser).
 //
 // Each disc's record is kept as JSON with its numbers as written (compat.DecodeJSON), so the API answers what it
 // answered when the records lived in library.json.
@@ -26,8 +29,8 @@ type Store struct {
 
 	libMu sync.Mutex
 
-	resumeMu    sync.Mutex
-	resumeCache map[string]any
+	udMu    sync.Mutex
+	udCache map[int64]map[string]*userDisc // by user, then fingerprint; filled on first use
 }
 
 // Files names the database and the older files the first migration imports.
@@ -90,6 +93,37 @@ var migrations = []migration{
 				}
 			}
 		}, nil
+	},
+	// 2: the accounts, their sessions, and what is each user's own about a disc
+	func(tx *sql.Tx, f Files) (func(), error) {
+		_, err := tx.Exec(`
+			CREATE TABLE users (
+				id       INTEGER PRIMARY KEY,
+				name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+				password TEXT NOT NULL,
+				admin    INTEGER NOT NULL DEFAULT 0,
+				can_edit INTEGER NOT NULL DEFAULT 0,
+				kinds    TEXT NOT NULL DEFAULT 'dvd,bluray,cd',
+				lang     TEXT NOT NULL DEFAULT '',
+				created  INTEGER NOT NULL
+			) STRICT;
+			CREATE TABLE sessions (
+				token   TEXT PRIMARY KEY,
+				user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+				device  TEXT NOT NULL DEFAULT '',
+				created INTEGER NOT NULL,
+				seen    INTEGER NOT NULL
+			) STRICT;
+			CREATE INDEX sessions_user ON sessions (user_id);
+			CREATE TABLE user_discs (
+				user_id  INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+				fp       TEXT NOT NULL,
+				watched  INTEGER NOT NULL DEFAULT 0,
+				favorite INTEGER NOT NULL DEFAULT 0,
+				resume   TEXT,
+				PRIMARY KEY (user_id, fp)
+			) STRICT;`)
+		return nil, err
 	},
 }
 
@@ -244,57 +278,4 @@ func (s *Store) DropSeriesEdits() error {
 	}
 	log.Printf("Removed the series field from %d edited discs", changed)
 	return nil
-}
-
-// ---------------------------------------------------------------------------------- resume positions
-
-// Resume is the ports.Resume of this store. The positions are cached: the status poll asks for them every second.
-func (s *Store) Resume() *Resume { return (*Resume)(s) }
-
-type Resume Store
-
-func (r *Resume) loadLocked() {
-	if r.resumeCache == nil {
-		m, err := (*Store)(r).readAll("resume")
-		if err != nil {
-			log.Printf("WARNING: Could not read the resume positions: %v", err)
-			m = map[string]any{}
-		}
-		r.resumeCache = m
-	}
-}
-
-// All is a copy of every saved position.
-func (r *Resume) All() map[string]any {
-	r.resumeMu.Lock()
-	defer r.resumeMu.Unlock()
-	r.loadLocked()
-	return compat.CopyMap(r.resumeCache)
-}
-
-func (r *Resume) Get(fp string) map[string]any {
-	e, _ := r.All()[fp].(map[string]any)
-	return e
-}
-
-// Set saves (or with nil forgets) where a disc was left.
-func (r *Resume) Set(fp string, entry map[string]any) {
-	r.resumeMu.Lock()
-	defer r.resumeMu.Unlock()
-	r.loadLocked()
-	var err error
-	if entry == nil {
-		if _, ok := r.resumeCache[fp]; !ok {
-			return
-		}
-		delete(r.resumeCache, fp)
-		_, err = r.db.Exec("DELETE FROM resume WHERE fp = ?", fp)
-	} else {
-		r.resumeCache[fp] = entry
-		_, err = r.db.Exec("INSERT INTO resume (fp, data) VALUES (?, ?) ON CONFLICT (fp) DO UPDATE SET data = excluded.data",
-			fp, string(compat.MarshalJSON(entry, "")))
-	}
-	if err != nil {
-		log.Printf("WARNING: Could not save the resume position: %v", err)
-	}
 }

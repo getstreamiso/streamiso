@@ -1,0 +1,328 @@
+package sqlitestore
+
+import (
+	"database/sql"
+	"errors"
+	"log"
+	"strings"
+
+	"streamiso/internal/compat"
+	"streamiso/internal/domain"
+)
+
+// ---------------------------------------------------------------------------------- accounts
+
+const userCols = "id, name, admin, can_edit, kinds, lang, created"
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanUser(row scanner, extra ...any) (*domain.User, error) {
+	var u domain.User
+	var kinds string
+	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	u.Kinds = domain.CleanKinds(strings.Split(kinds, ","))
+	return &u, nil
+}
+
+func (s *Store) CountUsers() (int, error) {
+	var n int
+	err := s.db.QueryRow("SELECT count(*) FROM users").Scan(&n)
+	return n, err
+}
+
+// CreateUser adds an account. The first one takes the watched marks kept in the edits and the positions kept
+// in the resume table, in the same transaction.
+func (s *Store) CreateUser(u *domain.User, passwordHash string) error {
+	s.libMu.Lock() // the edits change too
+	defer s.libMu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM users").Scan(&n); err != nil {
+		return err
+	}
+	res, err := tx.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created)
+	if err != nil {
+		return err
+	}
+	if u.ID, err = res.LastInsertId(); err != nil {
+		return err
+	}
+	if n == 0 {
+		if err := claimOldData(tx, u.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.dropUserDiscCache()
+	return nil
+}
+
+// claimOldData gives a user the positions and watched marks kept before there were accounts.
+func claimOldData(tx *sql.Tx, uid int64) error {
+	res, err := tx.Exec("INSERT INTO user_discs (user_id, fp, resume) SELECT ?, fp, data FROM resume", uid)
+	if err != nil {
+		return err
+	}
+	positions, _ := res.RowsAffected()
+	if _, err := tx.Exec("DELETE FROM resume"); err != nil {
+		return err
+	}
+	rows, err := tx.Query("SELECT fp, data FROM disc_edits")
+	if err != nil {
+		return err
+	}
+	edits := map[string]map[string]any{}
+	for rows.Next() {
+		var fp, data string
+		if err := rows.Scan(&fp, &data); err != nil {
+			rows.Close()
+			return err
+		}
+		if v, err := compat.DecodeJSON([]byte(data)); err == nil {
+			if rec, ok := v.(map[string]any); ok {
+				if _, has := rec["watched"]; has {
+					edits[fp] = rec
+				}
+			}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	watched := 0
+	for fp, rec := range edits {
+		if compat.Truthy(rec["watched"]) {
+			watched++
+			if _, err := tx.Exec(`INSERT INTO user_discs (user_id, fp, watched) VALUES (?, ?, 1)
+				ON CONFLICT (user_id, fp) DO UPDATE SET watched = 1`, uid, fp); err != nil {
+				return err
+			}
+		}
+		delete(rec, "watched")
+		if len(rec) == 0 {
+			_, err = tx.Exec("DELETE FROM disc_edits WHERE fp = ?", fp)
+		} else {
+			_, err = tx.Exec("UPDATE disc_edits SET data = ? WHERE fp = ?", string(compat.MarshalJSON(rec, "")), fp)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if positions > 0 || watched > 0 {
+		log.Printf("The first account takes %d saved positions and %d discs marked watched", positions, watched)
+	}
+	return nil
+}
+
+func (s *Store) UserByID(id int64) (*domain.User, error) {
+	return scanUser(s.db.QueryRow("SELECT "+userCols+" FROM users WHERE id = ?", id))
+}
+
+func (s *Store) UserByName(name string) (*domain.User, string, error) {
+	var hash string
+	u, err := scanUser(s.db.QueryRow("SELECT "+userCols+", password FROM users WHERE name = ?", name), &hash)
+	return u, hash, err
+}
+
+func (s *Store) ListUsers() ([]domain.User, error) {
+	rows, err := s.db.Query("SELECT " + userCols + " FROM users ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.User{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateUser(u *domain.User) error {
+	_, err := s.db.Exec("UPDATE users SET name = ?, admin = ?, can_edit = ?, kinds = ?, lang = ? WHERE id = ?",
+		u.Name, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.ID)
+	return err
+}
+
+func (s *Store) SetPasswordHash(id int64, hash string) error {
+	_, err := s.db.Exec("UPDATE users SET password = ? WHERE id = ?", hash, id)
+	return err
+}
+
+// DeleteUser removes an account, with its sessions and what was its own (ON DELETE CASCADE).
+func (s *Store) DeleteUser(id int64) error {
+	_, err := s.db.Exec("DELETE FROM users WHERE id = ?", id)
+	s.dropUserDiscCache()
+	return err
+}
+
+func (s *Store) FirstAdmin() (*domain.User, error) {
+	return scanUser(s.db.QueryRow("SELECT " + userCols + " FROM users WHERE admin = 1 ORDER BY id LIMIT 1"))
+}
+
+// ---------------------------------------------------------------------------------- sessions
+
+func (s *Store) CreateSession(hash string, uid int64, device string, now int64) error {
+	_, err := s.db.Exec("INSERT INTO sessions (token, user_id, device, created, seen) VALUES (?, ?, ?, ?, ?)", hash, uid, device, now, now)
+	return err
+}
+
+// SessionUser marks the session used now only once a minute, so the status poll does not write every second.
+func (s *Store) SessionUser(hash string, now, notBefore int64) (*domain.User, error) {
+	var seen int64
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, s.seen "+
+		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), &seen)
+	if err != nil || u == nil {
+		return nil, err
+	}
+	if seen < notBefore {
+		_, _ = s.db.Exec("DELETE FROM sessions WHERE token = ?", hash)
+		return nil, nil
+	}
+	if now-seen >= 60 {
+		_, _ = s.db.Exec("UPDATE sessions SET seen = ? WHERE token = ?", now, hash)
+	}
+	return u, nil
+}
+
+func (s *Store) DeleteSession(hash string) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE token = ?", hash)
+	return err
+}
+
+func (s *Store) DeleteUserSessions(uid int64, except string) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE user_id = ? AND token != ?", uid, except)
+	return err
+}
+
+// ---------------------------------------------------------------------------------- each user's discs
+
+// UserDiscs is the ports.UserDiscs of this store. It is cached: the status poll asks for positions every second.
+func (s *Store) UserDiscs() *UserDiscs { return (*UserDiscs)(s) }
+
+type UserDiscs Store
+
+type userDisc struct {
+	watched bool
+	resume  map[string]any
+}
+
+func (s *Store) dropUserDiscCache() {
+	s.udMu.Lock()
+	s.udCache = nil
+	s.udMu.Unlock()
+}
+
+// userLocked is the user's discs, read on first use.
+func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
+	if d.udCache == nil {
+		d.udCache = map[int64]map[string]*userDisc{}
+	}
+	if m, ok := d.udCache[uid]; ok {
+		return m
+	}
+	m := map[string]*userDisc{}
+	rows, err := d.db.Query("SELECT fp, watched, resume FROM user_discs WHERE user_id = ?", uid)
+	if err != nil {
+		log.Printf("WARNING: Could not read a user's discs: %v", err)
+		return m // not cached: read again next time
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var fp string
+		var watched bool
+		var resume sql.NullString
+		if err := rows.Scan(&fp, &watched, &resume); err != nil {
+			log.Printf("WARNING: Could not read a user's discs: %v", err)
+			return m
+		}
+		e := &userDisc{watched: watched}
+		if resume.Valid {
+			if v, err := compat.DecodeJSON([]byte(resume.String)); err == nil {
+				e.resume, _ = v.(map[string]any)
+			}
+		}
+		m[fp] = e
+	}
+	d.udCache[uid] = m
+	return m
+}
+
+func (d *UserDiscs) Resume(uid int64, fp string) map[string]any {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	if e := d.userLocked(uid)[fp]; e != nil && e.resume != nil {
+		return compat.CopyMap(e.resume)
+	}
+	return nil
+}
+
+func (d *UserDiscs) SetResume(uid int64, fp string, entry map[string]any) {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	m := d.userLocked(uid)
+	e := m[fp]
+	if entry == nil && (e == nil || e.resume == nil) {
+		return
+	}
+	var data any
+	if entry != nil {
+		data = string(compat.MarshalJSON(entry, ""))
+	}
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, resume) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET resume = excluded.resume`, uid, fp, data)
+	if err != nil {
+		log.Printf("WARNING: Could not save the resume position: %v", err)
+		return
+	}
+	if e == nil {
+		e = &userDisc{}
+		m[fp] = e
+	}
+	e.resume = entry
+}
+
+func (d *UserDiscs) Watched(uid int64) map[string]bool {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	out := map[string]bool{}
+	for fp, e := range d.userLocked(uid) {
+		if e.watched {
+			out[fp] = true
+		}
+	}
+	return out
+}
+
+func (d *UserDiscs) SetWatched(uid int64, fp string, watched bool) error {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	m := d.userLocked(uid)
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, watched) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET watched = excluded.watched`, uid, fp, watched)
+	if err != nil {
+		return err
+	}
+	if m[fp] == nil {
+		m[fp] = &userDisc{}
+	}
+	m[fp].watched = watched
+	return nil
+}

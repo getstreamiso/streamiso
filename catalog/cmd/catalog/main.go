@@ -60,8 +60,12 @@ func main() {
 		movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
 	// DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), after each scan
 	catalog.OnScan = metadata.EnrichAll
-	library := app.NewLibrary(db.Library(), store.Metadata(), db.Resume(), store.Covers(), store.State(), catalog, metadata)
-	playback := app.NewPlayback(player, store.State(), db.Resume(), store.Covers(), video, catalog, library)
+	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
+	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
+	accounts := app.NewAccounts(db)
+	if accounts.SetupNeeded() {
+		log.Printf("No account yet: open StreamISO in a browser to set it up")
+	}
 	if bw, bh, ok := playerapi.ParseSize(cfg.BlurayResolution); ok {
 		if dw, dh, ok := playerapi.ParseSize(cfg.StreamResolution); ok {
 			playback.UseScreen(video, [2]int{dw, dh}, [2]int{bw, bh})
@@ -73,9 +77,9 @@ func main() {
 	}
 	playback.UseDVDMenus(&media.DVDReader{MenuLanguage: cfg.DVDMenuLanguage})
 
-	api := httpapi.New(cfg, catalog, library, metadata, playback)
+	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts)
 	if cfg.APIKey == "" {
-		log.Printf("No API_KEY: the API only answers this server's own pages and native apps, not the TV apps")
+		log.Printf("No API_KEY: the TV apps cannot call the API (the browser and the Android app log in)")
 	}
 	addr := "0.0.0.0:" + cfg.Port
 	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)

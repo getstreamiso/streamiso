@@ -16,6 +16,13 @@ export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
   } catch {
     /* no JSON body */
   }
+  if (r.status === 401 && data && (data.code === "login_required" || data.code === "setup_required")) {
+    // the session ended (or there is no account yet): to the login, then back here
+    window.location.href = data.code === "setup_required"
+      ? "/setup"
+      : "/login?next=" + encodeURIComponent(window.location.pathname + window.location.search);
+    return new Promise<T>(() => {}); // the page is leaving
+  }
   if (!r.ok) throw new ApiError((data && data.error) || "HTTP " + r.status, (data && data.code) || "", (data && data.params) || {});
   return data as T;
 }
