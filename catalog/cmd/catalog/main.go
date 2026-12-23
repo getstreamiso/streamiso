@@ -42,14 +42,11 @@ func main() {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		log.Fatalf("The data folder %s: %v", cfg.DataDir, err)
 	}
-	db, err := sqlitestore.Open(sqlitestore.Files{DB: cfg.DBFile, Library: cfg.LibFile, Resume: cfg.ResumeFile})
+	db, err := sqlitestore.Open(cfg.DBFile)
 	if err != nil {
 		log.Fatalf("The database: %v", err)
 	}
 	defer db.Close()
-	if err := db.DropSeriesEdits(); err != nil { // the field is ignored anyway
-		log.Printf("WARNING: Could not clean up the disc edits: %v", err)
-	}
 	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
 	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: cfg.TMDBKey}
 	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: cfg.MBContact}

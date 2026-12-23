@@ -15,8 +15,7 @@ import (
 func authServer(t *testing.T, cfg config.Config) http.Handler {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := sqlitestore.Open(sqlitestore.Files{DB: filepath.Join(dir, "s.db"), Library: filepath.Join(dir, "l.json"),
-		Resume: filepath.Join(dir, "r.json")})
+	db, err := sqlitestore.Open(filepath.Join(dir, "s.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

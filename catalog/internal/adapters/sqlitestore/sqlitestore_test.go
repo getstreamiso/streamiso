@@ -1,7 +1,6 @@
 package sqlitestore
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
@@ -11,18 +10,11 @@ import (
 	"streamiso/internal/domain"
 )
 
-func files(t *testing.T) Files {
-	dir := t.TempDir()
-	return Files{
-		DB:      filepath.Join(dir, "streamiso.db"),
-		Library: filepath.Join(dir, "library.json"),
-		Resume:  filepath.Join(dir, "resume.json"),
-	}
-}
+func files(t *testing.T) string { return filepath.Join(t.TempDir(), "streamiso.db") }
 
-func open(t *testing.T, f Files) *Store {
+func open(t *testing.T, path string) *Store {
 	t.Helper()
-	s, err := Open(f)
+	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,74 +22,8 @@ func open(t *testing.T, f Files) *Store {
 	return s
 }
 
-func write(t *testing.T, path, data string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
 // The JSON as the catalog writes it, to compare records without caring how Go holds the numbers.
 func asJSON(v any) string { return string(compat.MarshalJSON(v, "")) }
-
-func TestImportsTheOldFilesOnce(t *testing.T) {
-	f := files(t)
-	write(t, f.Library, `{"fp1": {"title": "Matrix", "year": 1999, "watched": true}, "fp2": {"season": 2, "disc": 1}}`)
-	write(t, f.Resume, `{"fp1": {"time": 1234, "length": 8160.5, "title": 1, "updated": 1790000000.25}}`)
-
-	s := open(t, f)
-	lib := s.Library().Load()
-	if got, want := asJSON(lib["fp1"]), `{"title":"Matrix","watched":true,"year":1999}`; got != want {
-		t.Errorf("fp1 = %s, want %s", got, want)
-	}
-	if got, want := asJSON(lib["fp2"]), `{"disc":1,"season":2}`; got != want {
-		t.Errorf("fp2 = %s, want %s", got, want)
-	}
-	// Numbers keep how they were written: 8160.5 stays a fraction, 1234 an integer.
-	if got, want := rawResume(t, s, "fp1"), `{"length":8160.5,"time":1234,"title":1,"updated":1790000000.25}`; got != want {
-		t.Errorf("resume fp1 = %s, want %s", got, want)
-	}
-
-	for _, p := range []string{f.Library, f.Resume} {
-		if exists(p) || !exists(p+".migrated") {
-			t.Errorf("%s was not renamed to .migrated", p)
-		}
-	}
-
-	// A library.json that appears again later (restored by hand) is not imported over the database.
-	write(t, f.Library, `{"fp9": {"title": "Other"}}`)
-	s.Close()
-	s2 := open(t, f)
-	if _, ok := s2.Library().Load()["fp9"]; ok {
-		t.Error("library.json was imported a second time")
-	}
-}
-
-func TestNoOldFiles(t *testing.T) {
-	f := files(t)
-	s := open(t, f)
-	if n := len(s.Library().Load()); n != 0 {
-		t.Errorf("library has %d records, want none", n)
-	}
-	if got := rawResume(t, s, "fp1"); got != "" {
-		t.Errorf("resume has %s, want nothing", got)
-	}
-}
-
-// rawResume is a position kept before there were accounts, or "".
-func rawResume(t *testing.T, s *Store, fp string) string {
-	t.Helper()
-	var data string
-	if err := s.db.QueryRow("SELECT data FROM resume WHERE fp = ?", fp).Scan(&data); err != nil {
-		return ""
-	}
-	return data
-}
 
 // testHash is "secret", hashed once: a hash takes a while on purpose.
 var testHash = sync.OnceValue(func() string { return domain.HashPassword("secret") })
@@ -150,18 +76,6 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 }
 
-func TestBrokenFileIsLeftAlone(t *testing.T) {
-	f := files(t)
-	write(t, f.Library, `{"fp1": {"title": "half`)
-	s := open(t, f)
-	if n := len(s.Library().Load()); n != 0 {
-		t.Errorf("library has %d records, want none", n)
-	}
-	if !exists(f.Library) || exists(f.Library+".migrated") {
-		t.Error("a library.json that is not JSON was renamed")
-	}
-}
-
 func TestSaveReplacesTheEdits(t *testing.T) {
 	f := files(t)
 	s := open(t, f)
@@ -205,18 +119,6 @@ func TestResumeSurvivesReopening(t *testing.T) {
 	}
 	if r.Resume(uid, "b") != nil || !r.Watched(uid)["b"] {
 		t.Error("b after reopening: want no position, but watched")
-	}
-}
-
-func TestDropSeriesEdits(t *testing.T) {
-	f := files(t)
-	write(t, f.Library, `{"fp1": {"series": "Show"}, "fp2": {"series": "Show", "season": 2}, "fp3": {"title": "Film"}}`)
-	s := open(t, f)
-	if err := s.DropSeriesEdits(); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := asJSON(s.Library().Load()), `{"fp2":{"season":2},"fp3":{"title":"Film"}}`; got != want {
-		t.Errorf("edits = %s, want %s", got, want)
 	}
 }
 

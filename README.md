@@ -167,7 +167,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Path | Content |
 |---|---|
-| `data/streamiso.db` | SQLite: your edits (title, year, genres, season, watched, ...) and saved playback positions, keyed by disc fingerprint. On its first start it imports `library.json` and `resume.json` of earlier versions and renames them `*.migrated` |
+| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, and each user's watched marks and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |

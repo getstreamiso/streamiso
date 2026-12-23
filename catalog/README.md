@@ -9,9 +9,9 @@ container). It is written in Go with the standard library and one package, [mode
 which it serves at `/` and `/player` and under `/static/`.
 
 The first version was written in Python. This one gives the same answers, so nothing changed for the web page, the TV
-apps or the Android app. It read and wrote the same files too, until the edits and resume positions moved from
-`library.json` and `resume.json` into the database, which imports them on its first start. The Python code is in the
-repository's history.
+apps or the Android app. It read and wrote the same files too, until the edits and resume positions moved into the
+database. The catalog does not read those files (`library.json`, `resume.json`); `tools/import-0.7.sh` brings them in
+from outside. The Python code is in the repository's history.
 
 ## Architecture
 
@@ -84,8 +84,9 @@ It formats the imports, then runs `go vet` and `go test`. [`internal/golden`](in
 (titles, seasons, search queries, placeholder covers, edits, rounding, text wrapping) against
 [`testdata/golden.json`](testdata/golden.json): the answers the first version gave for the same inputs, which the
 service must keep giving. [`internal/httpapi`](internal/httpapi) checks which callers may use the API (same
-origin, no origin, `API_KEY`), [`internal/adapters/sqlitestore`](internal/adapters/sqlitestore) checks the database
-(the import of the older files, saving and reopening, a schema from a newer version), and the media and player API
+origin, no origin, `API_KEY`) and the accounts (setup, login, rights, the API key's user, the login throttle),
+[`internal/adapters/sqlitestore`](internal/adapters/sqlitestore) checks the database (accounts and sessions, saving
+and reopening, a schema from a newer version), and the media and player API
 adapters check Blu-ray detection, disc labels and screen sizes.
 
 ## Tools
@@ -93,4 +94,4 @@ adapters check Blu-ray detection, disc labels and screen sizes.
 | Script | What it does |
 |---|---|
 | [`tools/check.sh`](tools/check.sh) | The checks above |
-| [`tools/claim-old-data.sh`](tools/claim-old-data.sh) | Gives one account the watched marks and saved positions kept before StreamISO had accounts (0.7). The catalog never does it on its own: a new account starts with nothing. Run it once, with the catalog stopped: `docker compose stop catalog`, then `catalog/tools/claim-old-data.sh "<name>"` from the repository's folder, then `docker compose start catalog` |
+| [`tools/import-0.7.sh`](tools/import-0.7.sh) | Brings the data of StreamISO 0.7 (`library.json`, `resume.json`) into the database: the discs' edits for everyone, and the watched marks and positions for one account. The catalog never reads those files: a new install starts empty. Run it once, after the setup, with the catalog stopped: `docker compose stop catalog`, then `catalog/tools/import-0.7.sh "<name>"` from the repository's folder, then `docker compose start catalog` |

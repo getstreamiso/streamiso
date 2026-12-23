@@ -37,9 +37,7 @@ type Config struct {
 	CoverDir       string // covers downloaded from TMDB or the Cover Art Archive
 	CustomCoverDir string // covers uploaded by the user
 	MetaDir        string // what the lookups found
-	DBFile         string // the database: the user's edits, where each disc was left
-	LibFile        string // the user's edits before the database (imported once, then renamed *.migrated)
-	ResumeFile     string // where each disc was left, before the database (the same)
+	DBFile         string // the database: the edits, the accounts, what each user watched and where they stopped
 }
 
 func env(key, def string) string {
@@ -114,7 +112,5 @@ func Load() (Config, error) {
 	c.CustomCoverDir = filepath.Join(c.DataDir, "covers_custom")
 	c.MetaDir = filepath.Join(c.DataDir, "meta")
 	c.DBFile = filepath.Join(c.DataDir, "streamiso.db")
-	c.LibFile = filepath.Join(c.DataDir, "library.json")
-	c.ResumeFile = filepath.Join(c.DataDir, "resume.json")
 	return c, nil
 }
