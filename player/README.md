@@ -39,7 +39,7 @@ Neko's WebSocket, and now posts its offer to `POST /api/webrtc/offer` first:
 | `src/Program.cs` | Puts the pieces together |
 | `src/Settings.cs` | The settings, from the environment |
 | `src/Vlc.cs` | libVLC with memory output: pictures, sound, the display aspect |
-| `src/AudioClock.cs` | A steady 20 ms of sound (silence when there is none), and the volume |
+| `src/AudioClock.cs` | A steady 20 ms of sound (silence when there is none), each sample at its time, so it keeps with the picture; and the volume |
 | `src/VideoEncoder.cs` | ffmpeg with x264, one encoded picture at a time |
 | `src/AudioEncoder.cs` | Opus |
 | `src/Broadcaster.cs` | The frame pump and the WebRTC viewers |
