@@ -12,8 +12,13 @@ import (
 	"strings"
 )
 
-// ValueError is a bad value in a command (answered with 400).
-type ValueError struct{ Msg string }
+// ValueError is a bad value in a command (answered with 400): a code the pages translate (docs/API.md), the
+// values the translation needs, and the message in English.
+type ValueError struct {
+	Code   string
+	Msg    string
+	Params map[string]any
+}
 
 // ---------------------------------------------------------------------------------- edits
 var intTextRE = regexp.MustCompile(`^[+-]?\d+$`)
@@ -25,7 +30,12 @@ func intOrNone(v any, lo, hi int64, what string) (any, error) {
 	if s, ok := v.(string); ok && s == "" {
 		return nil, nil
 	}
-	bad := &ValueError{what + ": not a valid number"}
+	field := strings.ToLower(what)
+	bad := &ValueError{Code: "not_a_number", Msg: what + ": not a valid number", Params: map[string]any{"field": field}}
+	outOfRange := func() error {
+		return &ValueError{Code: "out_of_range", Msg: fmt.Sprintf("%s: use a value between %d and %d", what, lo, hi),
+			Params: map[string]any{"field": field, "min": lo, "max": hi}}
+	}
 	var n int64
 	switch x := v.(type) {
 	case bool:
@@ -49,12 +59,12 @@ func intOrNone(v any, lo, hi int64, what string) (any, error) {
 		}
 		f = math.Trunc(f)
 		if f < float64(lo) || f > float64(hi) {
-			return nil, &ValueError{fmt.Sprintf("%s: use a value between %d and %d", what, lo, hi)}
+			return nil, outOfRange()
 		}
 		n = int64(f)
 	}
 	if n < lo || n > hi {
-		return nil, &ValueError{fmt.Sprintf("%s: use a value between %d and %d", what, lo, hi)}
+		return nil, outOfRange()
 	}
 	return n, nil
 }

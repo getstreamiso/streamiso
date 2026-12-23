@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc } from "../shared/types";
 import { api, errorText, json } from "../shared/api";
 import { formatSize } from "../shared/format";
-import { cap, cmpText, DEFAULT_GENRES, genreTag, groupSiblings, seasonOf, seenWord } from "./catalog";
+import { t } from "../shared/i18n";
+import { cmpText, DEFAULT_GENRES, genreTag, groupSiblings, seasonOf, seenLabel } from "./catalog";
 import { Modal } from "./Modal";
 import { PosterPicker } from "./PosterPicker";
 
@@ -124,19 +125,19 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
       await applyCoverChange();
       onClose(true);
     } catch (err) {
-      setError(errorText(err, "Could not save."));
+      setError(errorText(err, t("ed.saveFailed")));
       setSaving(false);
     }
   }
 
   async function reset() {
-    if (!window.confirm("Remove all edits for this disc (including watched status and custom cover)?")) return;
+    if (!window.confirm(t("ed.confirmClear"))) return;
     try {
       await api("/api/disc/" + d.id + "/meta", json("PUT", {}));
       await api("/api/disc/" + d.id + "/cover", { method: "DELETE" });
       onClose(true);
     } catch (err) {
-      setError(errorText(err, "Could not save."));
+      setError(errorText(err, t("ed.saveFailed")));
     }
   }
 
@@ -147,20 +148,15 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
     try {
       const res = await api<{ found: boolean; cover: boolean }>("/api/disc/" + d.id + "/lookup", json("POST", { query: query.trim() }));
       await reload();
-      setLookupNote(!res.found
-        ? "Nothing found. Try the name of the series or album alone."
-        : !res.cover
-          ? "Found the album and its details, but no cover art exists for it online. You can upload one with “Change cover”."
-          : "Found. The cover and details were updated (your own edits still take priority).");
+      setLookupNote(t(!res.found ? "ed.lookupNone" : !res.cover ? "ed.lookupNoCover" : "ed.lookupFound"));
     } catch (err) {
-      setError(errorText(err, "Could not save."));
+      setError(errorText(err, t("ed.saveFailed")));
     }
     setSearching(false);
   }
 
   const coverUrl = "/api/cover/" + d.id + "?v=" + d.cover_v;
-  const coverNote = pendingFile ? "The new cover will be applied when you save."
-    : removeCover ? "The custom cover will be removed when you save." : "";
+  const coverNote = pendingFile ? t("ed.coverPending") : removeCover ? t("ed.coverRemoving") : "";
   const siblings = groupSiblings(all, d);
   const s = seasonOf(d);
 
@@ -168,14 +164,14 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
     <>
       <Modal id="editor" labelledBy="ed-heading" open={true} onClose={() => onClose(false)}>
         <form id="ed-form" class="panel" autocomplete="off" onSubmit={save}>
-          <h2 id="ed-heading">{"Edit: " + d.title}</h2>
-          <p id="ed-info" class="muted small">{d.rel + (d.label ? " · label: " + d.label : "") + " · " + formatSize(d.size)}</p>
+          <h2 id="ed-heading">{t("ed.heading", { title: d.title })}</h2>
+          <p id="ed-info" class="muted small">{d.rel + (d.label ? " · " + t("ed.label", { label: d.label }) : "") + " · " + formatSize(d.size)}</p>
 
           <div class="ed-grid">
             <div class={"ed-cover" + (d.kind === "cd" ? " cd" : "")}>
-              <img id="ed-cover" alt="Current cover" class={(fill ? "fill" : "") + (removeCover && !pendingFile ? " faded" : "")} src={pendingUrl || coverUrl} />
-              <label class="check fill-check"><input id="ed-fill" type="checkbox" checked={fill} onChange={(e) => setFill((e.target as HTMLInputElement).checked)} /> Fill the space</label>
-              <label class="btn" for="ed-cover-file">Change cover</label>
+              <img id="ed-cover" alt={t("ed.currentCover")} class={(fill ? "fill" : "") + (removeCover && !pendingFile ? " faded" : "")} src={pendingUrl || coverUrl} />
+              <label class="check fill-check"><input id="ed-fill" type="checkbox" checked={fill} onChange={(e) => setFill((e.target as HTMLInputElement).checked)} /> {t("ed.fill")}</label>
+              <label class="btn" for="ed-cover-file">{t("ed.changeCover")}</label>
               <input
                 id="ed-cover-file"
                 ref={fileRef}
@@ -189,7 +185,7 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
                   setRemoveCover(false);
                 }}
               />
-              <button type="button" id="ed-posters" ref={postersRef} hidden={d.kind === "cd" || !tmdbOn} onClick={() => setPicker(true)}>Choose online poster</button>
+              <button type="button" id="ed-posters" ref={postersRef} hidden={d.kind === "cd" || !tmdbOn} onClick={() => setPicker(true)}>{t("ed.onlinePoster")}</button>
               <button
                 type="button"
                 id="ed-cover-remove"
@@ -200,30 +196,30 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
                     if (fileRef.current) fileRef.current.value = "";
                   } else if (d.custom_cover) setRemoveCover(true);
                 }}
-              >Remove custom cover</button>
+              >{t("ed.removeCover")}</button>
               <p id="ed-cover-note" class="muted small" hidden={!coverNote}>{coverNote}</p>
             </div>
 
             <div class="ed-fields">
-              <label>Title
+              <label>{t("ed.title")}
                 <input id="ed-title" ref={titleRef} type="text" maxLength={200} value={title} placeholder={a.title || ""} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
               </label>
-              <label>Sort as <span class="muted small">(empty: by the title)</span>
+              <label>{t("ed.sortAs")} <span class="muted small">{t("ed.sortHint")}</span>
                 {/* an empty sort title sorts by the title: show which one */}
                 <input id="ed-sort" type="text" maxLength={200} value={sortTitle} placeholder={title.trim() || a.title || ""} onInput={(e) => setSortTitle((e.target as HTMLInputElement).value)} />
               </label>
               <div class="row">
-                <label>Year
+                <label>{t("ed.year")}
                   <input id="ed-year" type="number" min="1888" max="2100" value={year} placeholder={valueOf(a.year)} onInput={(e) => setYear((e.target as HTMLInputElement).value)} />
                 </label>
-                <label>Season
+                <label>{t("ed.season")}
                   <input id="ed-season" type="number" min="0" max="999" value={season} placeholder={valueOf(a.season)} onInput={(e) => setSeason((e.target as HTMLInputElement).value)} />
                 </label>
-                <label>Disc
+                <label>{t("ed.disc")}
                   <input id="ed-disc" type="number" min="1" max="999" value={discNo} placeholder={valueOf(a.disc)} onInput={(e) => setDiscNo((e.target as HTMLInputElement).value)} />
                 </label>
               </div>
-              <label>Genres <span class="muted small">(comma-separated, or click below)</span>
+              <label>{t("ed.genres")} <span class="muted small">{t("ed.genresHint")}</span>
                 <input id="ed-genres" type="text" value={genres} placeholder={(a.genres || []).join(", ")} onInput={(e) => setGenres((e.target as HTMLInputElement).value)} />
               </label>
               <div id="ed-chips" class="chips">
@@ -231,26 +227,26 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
                   <button key={g} type="button" class="chip" aria-pressed={chosen.indexOf(g.toLowerCase()) !== -1 ? "true" : "false"} onClick={() => toggleChip(g)}>{g}</button>
                 ))}
               </div>
-              <label>Synopsis
+              <label>{t("ed.synopsis")}
                 <textarea id="ed-synopsis" rows={5} maxLength={4000} value={synopsis} placeholder={a.synopsis || ""} onInput={(e) => setSynopsis((e.target as HTMLTextAreaElement).value)} />
               </label>
               <div class="lookup">
-                <label class="grow">Search online as
-                  <input id="ed-query" type="text" maxLength={200} placeholder="Name of the series, film or album" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
+                <label class="grow">{t("ed.searchAs")}
+                  <input id="ed-query" type="text" maxLength={200} placeholder={t("ed.queryPlaceholder")} value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
                 </label>
-                <button type="button" id="ed-lookup" disabled={searching} onClick={lookup}>{searching ? "Searching…" : "Search again"}</button>
+                <button type="button" id="ed-lookup" disabled={searching} onClick={lookup}>{searching ? t("searching") : t("ed.searchAgain")}</button>
               </div>
               <p id="ed-lookup-note" class="muted small" hidden={!lookupNote}>{lookupNote}</p>
-              <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{cap(seenWord(d))}</span></label>
+              <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{seenLabel(d)}</span></label>
             </div>
           </div>
 
           <p id="ed-error" class="error" hidden={!error}>{error}</p>
           <div class="actions">
-            <button type="button" id="ed-reset" class="danger" onClick={reset}>Clear edits</button>
+            <button type="button" id="ed-reset" class="danger" onClick={reset}>{t("ed.clear")}</button>
             <div class="spacer" />
-            <button type="button" id="ed-cancel" onClick={() => onClose(false)}>Cancel</button>
-            <button type="submit" id="ed-save" class="primary" disabled={saving}>Save</button>
+            <button type="button" id="ed-cancel" onClick={() => onClose(false)}>{t("cancel")}</button>
+            <button type="submit" id="ed-save" class="primary" disabled={saving}>{t("save")}</button>
           </div>
         </form>
       </Modal>
@@ -261,9 +257,7 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
           groupWord={s && s.season === null ? "film" : "season"}
           initialQuery={query.trim()}
           reload={reload}
-          onSaved={(covered) => setLookupNote(covered
-            ? "Poster saved, but this disc’s own cover is still shown first. Remove it to see the poster."
-            : "Poster saved.")}
+          onSaved={(covered) => setLookupNote(t(covered ? "ed.posterCovered" : "ed.posterSaved"))}
           onClose={closePicker}
         />
       )}

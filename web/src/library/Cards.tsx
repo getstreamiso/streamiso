@@ -2,7 +2,8 @@
 import type { Disc } from "../shared/types";
 import { formatSize } from "../shared/format";
 import type { Group } from "./catalog";
-import { cap, discTags, groupHeading, resumeText, seasonOf, seenWord, subText } from "./catalog";
+import { t, tn } from "../shared/i18n";
+import { discTags, groupHeading, resumeText, seasonOf, seenLabel, seenWord, subText } from "./catalog";
 
 export interface DiscActions {
   play(d: Disc, resume: boolean): void;
@@ -37,7 +38,7 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
       <button
         type="button"
         class="card"
-        title={d.title + (d.synopsis ? "\n\n" + d.synopsis.slice(0, 300) : "") + "\n\n" + formatSize(d.size) + " · E: edit · W: " + seenWord(d)}
+        title={d.title + (d.synopsis ? "\n\n" + d.synopsis.slice(0, 300) : "") + "\n\n" + formatSize(d.size) + " · " + t("card.keys", { seen: seenWord(d) })}
         onClick={() => actions.play(d, !!d.resume)}
       >
         <Cover id={d.id} v={d.cover_v} fill={d.cover_fill}>
@@ -46,7 +47,7 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
           )}
           <span class="badges">
             <span class="kindtag">{d.kind === "cd" ? "🎵 CD" : d.format === "bluray" ? "💿 Blu-ray" : "🎞️ DVD"}</span>
-            <span class="ribbon">{"✓ " + cap(seenWord(d))}</span>
+            <span class="ribbon">{"✓ " + seenLabel(d)}</span>
           </span>
         </Cover>
         <span class="title">{d.title}</span>
@@ -56,24 +57,24 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
       </button>
       <div class="tools">
         {d.resume && (
-          <button type="button" class="tool" title="Start over" onClick={stop(() => actions.play(d, false))}>{"↺"}</button>
+          <button type="button" class="tool" title={t("card.startOver")} onClick={stop(() => actions.play(d, false))}>{"↺"}</button>
         )}
         {inProgress && (
           <button
             type="button"
             class="tool"
-            title={"Remove from Continue " + (d.kind === "cd" ? "listening" : "watching") + " (starts over next time)"}
+            title={t(d.kind === "cd" ? "card.leaveContinue.cd" : "card.leaveContinue.dvd")}
             onClick={stop(() => actions.forgetResume(d))}
           >{"✕"}</button>
         )}
         <button
           type="button"
           class="tool"
-          title={d.watched ? "Mark as not " + seenWord(d) : "Mark as " + seenWord(d)}
+          title={t(d.kind === "cd" ? (d.watched ? "card.unmark.cd" : "card.mark.cd") : (d.watched ? "card.unmark.dvd" : "card.mark.dvd"))}
           aria-pressed={d.watched ? "true" : "false"}
           onClick={stop(() => actions.toggleWatched(d))}
         >✓</button>
-        <button type="button" class="tool" title="Edit details" onClick={stop(() => actions.edit(d))}>✎</button>
+        <button type="button" class="tool" title={t("card.edit")} onClick={stop(() => actions.edit(d))}>✎</button>
       </div>
     </div>
   );
@@ -90,24 +91,24 @@ export function GroupItem({ g, aliases, open }: { g: Group; aliases: Record<stri
       <button
         type="button"
         class="card"
-        title={groupHeading(g) + " · " + g.discs.length + " discs" + (first.synopsis ? "\n\n" + first.synopsis.slice(0, 300) : "")}
+        title={groupHeading(g) + " · " + tn("discs", g.discs.length) + (first.synopsis ? "\n\n" + first.synopsis.slice(0, 300) : "")}
         onClick={() => open(g.key)}
       >
         <Cover id={first.id} v={first.cover_v} fill={first.cover_fill}>
           <span class="badges">
-            <span class="kindtag">{"📀 " + g.discs.length + " discs"}</span>
-            <span class="ribbon">{"✓ Watched"}</span>
+            <span class="kindtag">{"📀 " + tn("discs", g.discs.length)}</span>
+            <span class="ribbon">{"✓ " + t("watched.dvd")}</span>
           </span>
         </Cover>
         <span class="title">{g.name}</span>
         <span class="sub">
           {(first.year ? first.year + " · " : "") +
-            (g.season === null ? g.discs.length + " discs" : "Season " + g.season) +
-            (seen && !watched ? " · " + seen + "/" + g.discs.length + " watched" : "")}
+            (g.season === null ? tn("discs", g.discs.length) : t("season", { n: g.season })) +
+            (seen && !watched ? " · " + t("group.seenOf", { seen, total: g.discs.length }) : "")}
         </span>
         {first.genres.length > 0 && <span class="genres">{discTags(aliases, first).slice(0, 3).join(" · ")}</span>}
         {resumed && (
-          <span class="resume">{"▶ Continue" + (rs && rs.disc !== null && rs.disc !== undefined ? " disc " + rs.disc : "")}</span>
+          <span class="resume">{"▶ " + (rs && rs.disc !== null && rs.disc !== undefined ? t("group.continueDisc", { n: rs.disc }) : t("group.continue"))}</span>
         )}
       </button>
     </div>

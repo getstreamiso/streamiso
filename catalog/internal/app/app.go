@@ -14,15 +14,33 @@ import (
 	"streamiso/internal/ports"
 )
 
-// Failure is a use case that could not be done, with the HTTP status and message the API answers.
+// Failure is a use case that could not be done, with what the API answers: the HTTP status, a code the pages
+// translate (docs/API.md), the values the translation needs, and the message in English.
 type Failure struct {
 	Status int
+	Code   string
 	Msg    string
+	Params map[string]any
 }
 
 func (f *Failure) Error() string { return f.Msg }
 
-func fail(status int, msg string) error { return &Failure{Status: status, Msg: msg} }
+func fail(status int, code, msg string) error { return &Failure{Status: status, Code: code, Msg: msg} }
+
+// failDetail is a failure whose message ends with the cause (an outside service's error), also given as
+// the "detail" value.
+func failDetail(status int, code, msg, detail string) error {
+	return &Failure{Status: status, Code: code, Msg: msg + detail, Params: map[string]any{"detail": detail}}
+}
+
+// valueFailure answers a bad value with 400, keeping its code ("invalid_value" when it has none).
+func valueFailure(ve *domain.ValueError) error {
+	code := ve.Code
+	if code == "" {
+		code = "invalid_value"
+	}
+	return &Failure{Status: 400, Code: code, Msg: ve.Msg, Params: ve.Params}
+}
 
 // ErrText describes an error for the user, naming the status of an outside service's error answer.
 func ErrText(err error) string {

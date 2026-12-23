@@ -97,14 +97,14 @@ func (p *Playback) openMenu(d *domain.Disc, id string) error {
 	}
 	n, known := domain.MenuSeekpoint[id]
 	if !known {
-		return &domain.ValueError{Msg: "Unknown menu"}
+		return &domain.ValueError{Code: "unknown_menu", Msg: "Unknown menu"}
 	}
 	t, err := p.player.Status()
 	if err != nil {
 		return err
 	}
 	if menus := p.dvdMenus(d, t["title"]); !domain.HasMenu(menus, id) {
-		return &domain.ValueError{Msg: "This part of the disc has no such menu"}
+		return &domain.ValueError{Code: "no_such_menu", Msg: "This part of the disc has no such menu"}
 	}
 	return p.state.Signal(fmt.Sprintf("menu-%d", n))
 }
@@ -257,11 +257,11 @@ func (p *Playback) cdStatus(d *domain.Disc) (map[string]any, error) {
 func intField(payload map[string]any, key string, lo, hi int64) (int64, error) {
 	v := payload[key]
 	if _, isBool := v.(bool); isBool {
-		return 0, &domain.ValueError{Msg: fmt.Sprintf("'%s' must be a number", key)}
+		return 0, &domain.ValueError{Code: "not_a_number", Msg: fmt.Sprintf("'%s' must be a number", key), Params: map[string]any{"field": key}}
 	}
 	f, ok := compat.ToFloat(v)
 	if !ok {
-		return 0, &domain.ValueError{Msg: fmt.Sprintf("'%s' must be a number", key)}
+		return 0, &domain.ValueError{Code: "not_a_number", Msg: fmt.Sprintf("'%s' must be a number", key), Params: map[string]any{"field": key}}
 	}
 	f = math.Max(float64(lo), math.Min(float64(hi), math.Trunc(f)))
 	return int64(f), nil
@@ -290,7 +290,7 @@ func (p *Playback) cdCommand(d *domain.Disc, action any, payload map[string]any)
 		}
 		idx := domain.Locate(spans, timeOr0(t))
 		if idx+1 >= len(spans) {
-			return true, &domain.ValueError{Msg: "This is the last track"}
+			return true, &domain.ValueError{Code: "last_track", Msg: "This is the last track"}
 		}
 		return true, p.player.SeekTo(int64(spans[idx+1].Start))
 	case "track_prev", "chapter_prev":
@@ -490,10 +490,10 @@ func (p *Playback) Status() (map[string]any, error) {
 // Command runs a player command ({"action": ..., "value": ...}, see docs/API.md).
 func (p *Playback) Command(payload map[string]any) error {
 	if p.state.Read() == "" {
-		return fail(409, "Nothing is playing")
+		return fail(409, "nothing_playing", "Nothing is playing")
 	}
 	if payload == nil {
-		return fail(400, "Invalid JSON")
+		return fail(400, "invalid_json", "Invalid JSON")
 	}
 	action := payload["action"]
 	d := p.Playing()
@@ -542,7 +542,7 @@ func (p *Playback) Command(payload map[string]any) error {
 				// the default) and the main menu (Top menu), which the player calls as for a DVD (openMenu).
 				// VLC's remote-control port has neither, so they go through the state folder.
 				if action == "return" {
-					return &domain.ValueError{Msg: "Use the menu button: on a Blu-ray it opens the disc's pop-up menu"}
+					return &domain.ValueError{Code: "bluray_use_menu", Msg: "Use the menu button: on a Blu-ray it opens the disc's pop-up menu"}
 				}
 				switch id, _ := payload["value"].(string); id {
 				case "", domain.MenuPopup:
@@ -550,7 +550,7 @@ func (p *Playback) Command(payload map[string]any) error {
 				case domain.MenuTitle:
 					return p.state.Signal("menu-title")
 				}
-				return &domain.ValueError{Msg: "Unknown menu"}
+				return &domain.ValueError{Code: "unknown_menu", Msg: "Unknown menu"}
 			}
 			if action == "menu" {
 				id, _ := payload["value"].(string)
@@ -558,15 +558,15 @@ func (p *Playback) Command(payload map[string]any) error {
 			}
 			return p.player.PartMenu()
 		}
-		return fail(400, "Unknown action")
+		return fail(400, "unknown_action", "Unknown action")
 	}()
 	var ve *domain.ValueError
 	var u *ports.Unavailable
 	switch {
 	case errors.As(err, &ve):
-		return fail(400, ve.Msg)
+		return valueFailure(ve)
 	case errors.As(err, &u):
-		return fail(503, "Player not ready")
+		return fail(503, "player_not_ready", "Player not ready")
 	}
 	return err
 }
@@ -574,14 +574,14 @@ func (p *Playback) Command(payload map[string]any) error {
 // StartPlainVideo starts the plain video (HLS) if needed and gives its URL once it can be played.
 func (p *Playback) StartPlainVideo() (string, error) {
 	if !p.video.Available() {
-		return "", fail(501, "Plain video is not set up on this server: see HLS in the README")
+		return "", fail(501, "hls_not_set", "Plain video is not set up on this server: see HLS in the README")
 	}
 	if err := p.video.Start(); err != nil {
 		log.Printf("WARNING: Plain video: %v", err)
-		return "", fail(502, err.Error())
+		return "", fail(502, "hls_failed", err.Error())
 	}
 	if !p.video.WaitReady(10 * time.Second) {
-		return "", fail(504, "The plain video did not start")
+		return "", fail(504, "hls_timeout", "The plain video did not start")
 	}
 	return "/api/hls/index.m3u8", nil
 }

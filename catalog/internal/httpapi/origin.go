@@ -63,8 +63,8 @@ func (s *Server) checkHost(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	log.Printf("Refused a request for host %q: add it to ALLOWED_HOSTS in .env if this server is reached by that name", HostName(r.Host))
-	jsonError(w, http.StatusForbidden, "This server is not reached by the name "+HostName(r.Host)+
-		": add it to ALLOWED_HOSTS in the server's .env")
+	jsonErrorParams(w, http.StatusForbidden, "unknown_host", "This server is not reached by the name "+HostName(r.Host)+
+		": add it to ALLOWED_HOSTS in the server's .env", map[string]any{"host": HostName(r.Host)})
 	return false
 }
 
@@ -120,10 +120,10 @@ func (s *Server) guard(w http.ResponseWriter, r *http.Request) bool {
 	if s.keyOK(r) {
 		return true
 	}
-	msg := "This server does not accept calls from other websites or apps (set API_KEY in its .env for the TV apps)"
+	code, msg := "foreign_origin", "This server does not accept calls from other websites or apps (set API_KEY in its .env for the TV apps)"
 	if s.cfg.APIKey != "" {
-		msg = "Missing or wrong API key (API_KEY in the server's .env)"
+		code, msg = "bad_api_key", "Missing or wrong API key (API_KEY in the server's .env)"
 	}
-	jsonError(w, http.StatusForbidden, msg)
+	jsonError(w, http.StatusForbidden, code, msg)
 	return false
 }

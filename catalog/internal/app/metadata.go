@@ -552,13 +552,13 @@ func (m *Metadata) acquire(timeout time.Duration) bool {
 
 func (m *Metadata) release() { <-m.enrichSem }
 
-var errBusy = fail(503, "A background lookup is still running, try again in a minute")
+var errBusy = fail(503, "lookup_busy", "A background lookup is still running, try again in a minute")
 
 // Lookup looks a disc up again, by its own title or by query. It gives whether something was found
 // and, for a CD, whether a cover was.
 func (m *Metadata) Lookup(d *domain.Disc, query string) (found, cover bool, err error) {
 	if d.Kind != "cd" && m.cfg.TMDBKey == "" {
-		return false, false, fail(400, "Set TMDB_API_KEY in the .env file to search for DVDs")
+		return false, false, fail(400, "tmdb_not_set", "Set TMDB_API_KEY in the .env file to search for DVDs")
 	}
 	if !m.acquire(60 * time.Second) {
 		return false, false, errBusy
@@ -566,7 +566,7 @@ func (m *Metadata) Lookup(d *domain.Disc, query string) (found, cover bool, err 
 	found, err = m.lookup(d, query)
 	m.release()
 	if err != nil {
-		return false, false, fail(502, "Lookup failed: "+ErrText(err))
+		return false, false, failDetail(502, "lookup_failed", "Lookup failed: ", ErrText(err))
 	}
 	cover = true
 	if found {
@@ -580,10 +580,10 @@ func (m *Metadata) Lookup(d *domain.Disc, query string) (found, cover bool, err 
 // CheckPosters fails for a disc that cannot have TMDB posters (a CD, or no TMDB key).
 func (m *Metadata) CheckPosters(d *domain.Disc) error {
 	if d.Kind == "cd" {
-		return fail(400, "Posters come from TMDB, which only has films and series")
+		return fail(400, "posters_need_video", "Posters come from TMDB, which only has films and series")
 	}
 	if m.cfg.TMDBKey == "" {
-		return fail(400, "Set TMDB_API_KEY in the .env file to search for DVDs")
+		return fail(400, "tmdb_not_set", "Set TMDB_API_KEY in the .env file to search for DVDs")
 	}
 	return nil
 }
@@ -599,7 +599,7 @@ func (m *Metadata) TitlePosters(d *domain.Disc, kind string, id int64) ([]any, e
 	}
 	posters, err := m.tmdbPosters(kind, id, season)
 	if err != nil {
-		return nil, fail(502, "Search failed: "+ErrText(err))
+		return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
 	}
 	return posters, nil
 }
@@ -614,7 +614,7 @@ func (m *Metadata) PosterChoices(d *domain.Disc, query string) (map[string]any, 
 	terms := m.SearchTerms(d, query)
 	matches, err := m.tmdbCandidates(terms)
 	if err != nil {
-		return nil, fail(502, "Search failed: "+ErrText(err))
+		return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
 	}
 	var current any
 	mk, _ := meta["tmdb_kind"].(string)
@@ -625,7 +625,7 @@ func (m *Metadata) PosterChoices(d *domain.Disc, query string) (map[string]any, 
 		}
 		posters, err := m.tmdbPosters(mk, meta["tmdb_id"], season)
 		if err != nil {
-			return nil, fail(502, "Search failed: "+ErrText(err))
+			return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
 		}
 		current = map[string]any{
 			"tmdb_kind":   mk,
@@ -660,7 +660,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 		idValid = f > 0
 	}
 	if !pathOK || !posterPathRE.MatchString(pathV) || (kind != "tv" && kind != "movie") || !idValid {
-		return fail(400, "Invalid poster")
+		return fail(400, "invalid_poster", "Invalid poster")
 	}
 	if !m.acquire(60 * time.Second) {
 		return errBusy
@@ -672,7 +672,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 		if !compat.Equal(meta["tmdb_kind"], kind) || !compat.Equal(meta["tmdb_id"], tmdbID) {
 			details, err := m.tmdbDetails(kind, tmdbID)
 			if err != nil {
-				return nil, terms, fail(502, "Could not get the poster: "+ErrText(err))
+				return nil, terms, failDetail(502, "poster_failed", "Could not get the poster: ", ErrText(err))
 			}
 			meta = details
 			meta["season"] = nil
@@ -684,10 +684,10 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 		}
 		got, err := m.downloadPoster(d, pathV)
 		if err != nil {
-			return nil, terms, fail(502, "Could not get the poster: "+ErrText(err))
+			return nil, terms, failDetail(502, "poster_failed", "Could not get the poster: ", ErrText(err))
 		}
 		if !got {
-			return nil, terms, fail(502, "TMDB could not send that poster")
+			return nil, terms, fail(502, "poster_unavailable", "TMDB could not send that poster")
 		}
 		return meta, terms, nil
 	}()

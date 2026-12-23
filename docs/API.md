@@ -30,6 +30,51 @@ an IP address, `localhost`, a name without dots (`nas`), a home-network name (`.
 stops DNS rebinding, where a website points its own name at the server's address, so that its pages pass for the
 server's own origin.
 
+## Errors
+
+An error answer is JSON with the message in English, a `code` that stays the same, and `params` when the message
+names values:
+
+```json
+{"error": "Year: use a value between 1888 and 2100", "code": "out_of_range", "params": {"field": "year", "min": 1888, "max": 2100}}
+```
+
+Apps can show `error` as it is, or translate by `code` (the web page does, in `web/src/shared/locales`). A code an
+app does not know may come from a newer server: it shows `error` then. A 404, 405 or 413 is an HTML page, as before.
+
+| Code | Status | Params | When |
+|---|---|---|---|
+| `invalid_json` | 400 | | The body is not a JSON object |
+| `invalid_value` | 400 | | A bad value, with no code of its own |
+| `not_a_number` | 400 | `field` | A number field holds something else (`year`, `season`, `disc`, `value`) |
+| `out_of_range` | 400 | `field`, `min`, `max` | A number outside its range |
+| `missing_cover` | 400 | | `POST /api/disc/<id>/cover` without a `cover` file |
+| `image_too_large` | 413 | | A cover over 8 MB |
+| `unsupported_image` | 400 | | A cover that is not JPG, PNG or WebP |
+| `invalid_title` | 400 | | Bad `tmdb_kind` / `tmdb_id` in the posters query |
+| `invalid_poster` | 400 | | Bad poster in `POST /api/disc/<id>/poster` |
+| `tmdb_not_set` | 400 | | DVD lookups need `TMDB_API_KEY` |
+| `posters_need_video` | 400 | | Posters asked for an audio CD |
+| `lookup_busy` | 503 | | A background lookup is still running |
+| `lookup_failed` | 502 | `detail` | The lookup's service failed |
+| `search_failed` | 502 | `detail` | TMDB's search failed |
+| `poster_failed` | 502 | `detail` | The poster could not be fetched |
+| `poster_unavailable` | 502 | | TMDB did not send the poster |
+| `nothing_playing` | 409 | | A player command with nothing open |
+| `player_not_ready` | 503 | | The player does not answer yet |
+| `unknown_action` | 400 | | A player command it does not know |
+| `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
+| `unknown_menu` | 400 | | A menu id it does not know |
+| `no_such_menu` | 400 | | The part of the disc playing has no such menu |
+| `bluray_use_menu` | 400 | | `return` on a Blu-ray, which has only the pop-up menu |
+| `last_track` | 400 | | `track_next` on a CD's last track |
+| `hls_not_set` | 501 | | Plain video is not set up |
+| `hls_failed` | 502 | | Plain video could not start |
+| `hls_timeout` | 504 | | Plain video did not start in time |
+| `unknown_host` | 403 | `host` | The server is reached by a name it does not know (above) |
+| `foreign_origin` | 403 | | Another website's call, and no `API_KEY` is set |
+| `bad_api_key` | 403 | | Another origin's call without the right `API_KEY` |
+
 ## The playback flow
 
 1. `GET /api/discs` to list the library.

@@ -1,3 +1,5 @@
+import { decimal } from "./i18n";
+
 /** 75 -> "1:15", 3725 -> "1:02:05". */
 export function fmtTime(sec: number | null | undefined): string {
   const s0 = Math.max(0, Math.floor(sec || 0));
@@ -8,7 +10,7 @@ export function fmtTime(sec: number | null | undefined): string {
 }
 
 export function formatSize(bytes: number): string {
-  return (bytes / 1073741824).toFixed(1) + " GB";
+  return decimal(bytes / 1073741824) + " GB";
 }
 
 /** Focuses without scrolling, where the browser allows it. */

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Disc } from "../shared/types";
 import { collapse, discTags, isGroup, layout, parseFilmDisc, parseTitle, resumeText, seasonOf, seenLabels, sorters, subText, visibleList } from "./catalog";
 import type { Prefs } from "./catalog";
+import { setLang } from "../shared/i18n";
+
+setLang("en"); // the texts below are the English ones, whatever the language of the machine
 
 let n = 0;
 function disc(over: Partial<Disc>): Disc {
