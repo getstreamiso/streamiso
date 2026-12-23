@@ -14,7 +14,7 @@ type MediaScanner interface {
 	Scan() *domain.Catalog
 }
 
-// Library holds the user's edits (library.json), keyed by the disc's fingerprint. Lock around a
+// Library holds the user's edits, keyed by the disc's fingerprint. Lock around a
 // load-change-save, so two edits at once do not undo each other.
 type Library interface {
 	Load() map[string]any

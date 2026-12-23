@@ -1,5 +1,5 @@
 // The user's edits of a disc (title, year, genres, synopsis, season and disc, watched), as checked
-// before they are saved in library.json.
+// before they are saved.
 
 package domain
 

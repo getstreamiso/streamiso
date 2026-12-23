@@ -1,13 +1,17 @@
 # StreamISO catalog
 
 The catalog service: it scans the media folders, serves the web page and the HTTP API
-([`../docs/API.md`](../docs/API.md)), keeps the user's edits, resume positions and covers in `data/`, looks discs up on
-TMDB and MusicBrainz, and drives the player (libVLC in the player container). It is written in Go with the standard
-library only, and runs as the `catalog` service of [`../docker-compose.yml`](../docker-compose.yml). Its image also
-holds the web page, built from [`../web`](../web), which it serves at `/` and `/player` and under `/static/`.
+([`../docs/API.md`](../docs/API.md)), keeps the user's edits and resume positions in a database (`data/streamiso.db`)
+and the covers in `data/`, looks discs up on TMDB and MusicBrainz, and drives the player (libVLC in the player
+container). It is written in Go with the standard library and one package, [modernc.org/sqlite](https://gitlab.com/cznic/sqlite)
+(SQLite in pure Go, so it builds without cgo), and runs as the `catalog` service of
+[`../docker-compose.yml`](../docker-compose.yml). Its image also holds the web page, built from [`../web`](../web),
+which it serves at `/` and `/player` and under `/static/`.
 
-The first version was written in Python. This one gives the same answers and reads and writes the same files, so
-nothing changed for the web page, the TV apps or the Android app. The Python code is in the repository's history.
+The first version was written in Python. This one gives the same answers, so nothing changed for the web page, the TV
+apps or the Android app. It read and wrote the same files too, until the edits and resume positions moved from
+`library.json` and `resume.json` into the database, which imports them on its first start. The Python code is in the
+repository's history.
 
 ## Architecture
 
@@ -35,7 +39,8 @@ only point inwards.
                          └─────────────────────┘        └───────────────▲────────────────┘
                                                                         │ implemented by
                          ┌──────────────────────── internal/adapters ───┴──────────────────┐
-                         │  fsstore      library.json, meta/, resume.json, covers, state     │
+                         │  sqlitestore  streamiso.db: the edits and the resume positions    │
+                         │  fsstore      meta/, covers, the state file the player watches    │
                          │  media        reads DVD_DIR (ISO) and CD_DIR (BIN/CUE)            │
                          │  vlc          the player's remote-control port (VLC's commands)   │
                          │  tmdb         The Movie Database's API                            │
@@ -79,4 +84,6 @@ It formats the imports, then runs `go vet` and `go test`. [`internal/golden`](in
 (titles, seasons, search queries, placeholder covers, edits, rounding, text wrapping) against
 [`testdata/golden.json`](testdata/golden.json): the answers the first version gave for the same inputs, which the
 service must keep giving. [`internal/httpapi`](internal/httpapi) checks which callers may use the API (same
-origin, no origin, `API_KEY`), and the media and player API adapters check Blu-ray detection, disc labels and screen sizes.
+origin, no origin, `API_KEY`), [`internal/adapters/sqlitestore`](internal/adapters/sqlitestore) checks the database
+(the import of the older files, saving and reopening, a schema from a newer version), and the media and player API
+adapters check Blu-ray detection, disc labels and screen sizes.

@@ -2,8 +2,8 @@
 //
 // Scans a folder for DVD images (.iso) and one for audio CD images (.cue + .bin), builds the library with
 // covers (custom cover > image next to the disc > TMDB or the Cover Art Archive > generated placeholder),
-// and stores the user's edits in DATA_DIR/library.json, tied to a fingerprint of each image so renaming
-// or moving a file does not lose them.
+// and stores the user's edits in DATA_DIR/streamiso.db (SQLite), tied to a fingerprint of each image so
+// renaming or moving a file does not lose them.
 //
 // To play a disc it writes the image's path to a state file that the player container (libVLC, with no
 // window) watches, and drives it through its VLC-style remote-control port. The player streams the picture
@@ -23,6 +23,7 @@ import (
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
 	"streamiso/internal/adapters/playerapi"
+	"streamiso/internal/adapters/sqlitestore"
 	"streamiso/internal/adapters/tmdb"
 	"streamiso/internal/adapters/vlc"
 	"streamiso/internal/app"
@@ -38,8 +39,16 @@ func main() {
 	}
 
 	store := fsstore.New(cfg)
-	if err := store.DropSeriesEdits(); err != nil { // read-only or missing data folder: the field is ignored anyway
-		log.Printf("WARNING: Could not clean up library.json: %v", err)
+	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+		log.Fatalf("The data folder %s: %v", cfg.DataDir, err)
+	}
+	db, err := sqlitestore.Open(sqlitestore.Files{DB: cfg.DBFile, Library: cfg.LibFile, Resume: cfg.ResumeFile})
+	if err != nil {
+		log.Fatalf("The database: %v", err)
+	}
+	defer db.Close()
+	if err := db.DropSeriesEdits(); err != nil { // the field is ignored anyway
+		log.Printf("WARNING: Could not clean up the disc edits: %v", err)
 	}
 	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
 	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: cfg.TMDBKey}
@@ -48,11 +57,11 @@ func main() {
 
 	catalog := app.NewCatalog(media.New(cfg.DVDDir, cfg.CDDir, cfg.BlurayDir))
 	metadata := app.NewMetadata(app.MetadataConfig{TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage},
-		movies, music, store.Metadata(), store.Library(), store.Covers(), catalog)
+		movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
 	// DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), after each scan
 	catalog.OnScan = metadata.EnrichAll
-	library := app.NewLibrary(store.Library(), store.Metadata(), store.Resume(), store.Covers(), store.State(), catalog, metadata)
-	playback := app.NewPlayback(player, store.State(), store.Resume(), store.Covers(), video, catalog, library)
+	library := app.NewLibrary(db.Library(), store.Metadata(), db.Resume(), store.Covers(), store.State(), catalog, metadata)
+	playback := app.NewPlayback(player, store.State(), db.Resume(), store.Covers(), video, catalog, library)
 	if bw, bh, ok := playerapi.ParseSize(cfg.BlurayResolution); ok {
 		if dw, dh, ok := playerapi.ParseSize(cfg.StreamResolution); ok {
 			playback.UseScreen(video, [2]int{dw, dh}, [2]int{bw, bh})
