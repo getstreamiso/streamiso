@@ -85,5 +85,8 @@ jobs:
         run: |
           docker run -d --name catalog -p 8080:8080 streamiso-catalog
           for i in $(seq 1 20); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
-          curl -sf http://localhost:8080/ | grep -q '<div id="app"' || { docker logs catalog; exit 1; }
+          curl -sfL http://localhost:8080/ | grep -q '<div id="app"' || { docker logs catalog; exit 1; }
           [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example.com' http://localhost:8080/api/player)" = 403 ]
+          # no account yet: the pages lead to the setup, and the API wants one
+          [ "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/)" = http://localhost:8080/setup ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/discs)" = 401 ]
