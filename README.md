@@ -123,9 +123,9 @@ Some of the decisions behind the code, for anyone reading or contributing:
 - **Audio CDs as one continuous raw stream.** A BIN image is played with VLC's `rawaud` demuxer as a single 44.1 kHz stereo stream, and a track is just a time offset taken from the cue sheet (`catalog/internal/adapters/media/cue.go`). That gives gapless playback and cheap seeking.
 - **Discs open paused.** The browser's audio and video connect a moment after VLC starts, so the first seconds used to be lost. VLC now starts paused and is released once the browser is connected (CDs) or the viewer clicks the big play button (DVDs).
 - **Resume by position, not by file.** Positions are saved from the player's status poll and keyed by the image fingerprint, so they survive renames. A DVD is resumed by jumping to the saved title and time through rc while still paused.
-- **Plain files, no database.** The catalog is rebuilt in memory from a folder scan. User edits live in `data/library.json`, covers and lookup results in `data/`, and the "what is playing" state in a single file shared with the launcher.
+- **SQLite for your data, files for the rest.** The catalog is rebuilt in memory from a folder scan. Your edits and saved positions live in `data/streamiso.db` (SQLite, through a driver written in Go, so the catalog still builds without a C compiler); covers and lookup results are files in `data/`, and the "what is playing" state is a single file shared with the launcher.
 - **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It is built inside the catalog's Docker image, so nothing needs to be installed, and it makes no external requests. See [`web/README.md`](web/README.md).
-- **Ports and adapters.** The catalog's rules and use cases talk to files, the player, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers and keeps the same files (the Python code is in the history).
+- **Ports and adapters.** The catalog's rules and use cases talk to files, the player, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers, and kept the same files until the database came (the Python code is in the history).
 
 ## Technical overview
 
@@ -146,7 +146,7 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 | Tool | Role |
 |---|---|
-| Go's standard library | The whole catalog service: HTTP server, JSON, the clients for the player, TMDB and MusicBrainz. No other package |
+| Go's standard library, and [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) | The whole catalog service: HTTP server, JSON, the clients for the player, TMDB and MusicBrainz; SQLite in pure Go for the database |
 | libVLC 3 (Debian 13), through LibVLCSharp | Plays the discs with no window. `dvdnav://` for DVD menus, `bluray://` for Blu-ray, the `rawaud` demuxer for raw CD images |
 | FFmpeg with x264, SIPSorcery, Concentus | Encode the picture (H.264) and the sound (Opus), stream them over WebRTC, and write the plain video (HLS) |
 | Docker Compose | Two services, `player` and `catalog`, sharing a read-only media mount and a `state/` folder |
@@ -167,8 +167,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Path | Content |
 |---|---|
-| `data/library.json` | Your edits (title, year, genres, season, watched, ...), keyed by disc fingerprint |
-| `data/resume.json` | Saved playback positions, keyed by disc fingerprint |
+| `data/streamiso.db` | SQLite: your edits (title, year, genres, season, watched, ...) and saved playback positions, keyed by disc fingerprint. On its first start it imports `library.json` and `resume.json` of earlier versions and renames them `*.migrated` |
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
@@ -394,7 +393,8 @@ A film on several discs works the same way without a season: name the files `Tit
 `Titanic Disc 2.iso` (also `DVD 2`, `D2`, `CD 2` or `Disco 2 de 2`), or give each disc the same **Title** and fill in
 **Disc**. The discs form one card, and TMDB is searched for the film's name without the disc number.
 
-Edits are stored in `data/library.json` and `data/covers_custom/`. **Back up the `data/` folder.** They are tied to a
+Edits are stored in `data/streamiso.db` and `data/covers_custom/`. **Back up the `data/` folder**, with the catalog
+stopped (`docker compose stop catalog`), so the copy of the database is not taken in the middle of a write. Edits are tied to a
 fingerprint of the ISO (volume label, creation date, size), not its path, so renaming or moving a file keeps them.
 A re-ripped image of the same disc counts as a different disc.
 
@@ -416,7 +416,7 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 
 Discs open paused. Audio CDs start by themselves as soon as the browser's audio is connected (or after 8 seconds at most). DVDs show a big **play button**: clicking it starts the disc, allows sound in the browser and hands the keyboard focus to the video, so the arrow keys and Enter of a remote go to the DVD menu.
 
-StreamISO remembers where you stopped, for DVDs and for audio CDs (for CDs, the track and the time in it). Discs with a saved position show a thin progress bar and a line like *Continue at 1:23:10*; clicking the disc continues from there (5 seconds earlier). The **↺** button on a disc starts it over. Positions are saved while the player page is open, in `data/resume.json`, and cleared when a disc reaches its end. DVDs shorter than 5 minutes and the first 30 seconds (10 for CDs) are not saved.
+StreamISO remembers where you stopped, for DVDs and for audio CDs (for CDs, the track and the time in it). Discs with a saved position show a thin progress bar and a line like *Continue at 1:23:10*; clicking the disc continues from there (5 seconds earlier). The **↺** button on a disc starts it over. Positions are saved while the player page is open, in `data/streamiso.db`, and cleared when a disc reaches its end. DVDs shorter than 5 minutes and the first 30 seconds (10 for CDs) are not saved.
 
 ## Audio CDs (BIN/CUE)
 

@@ -1,15 +1,13 @@
-// Package fsstore keeps the catalog's data in files: library.json (the user's edits), meta/<id>.json
-// (what the lookups found), resume.json (where each disc was left), the covers, and the state file the
-// player container watches. It implements ports.Library, Metadata, Resume, Covers and PlayerState.
+// Package fsstore keeps the catalog's files: meta/<id>.json (what the lookups found), the covers, and the state
+// file the player container watches. It implements ports.Metadata, Covers and PlayerState. The user's own data
+// (the edits, where each disc was left) is in the database (sqlitestore).
 package fsstore
 
 import (
 	"encoding/json"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"time"
 
 	"streamiso/internal/compat"
@@ -19,11 +17,6 @@ import (
 
 type Store struct {
 	cfg config.Config
-
-	libMu sync.Mutex
-
-	resumeMu    sync.Mutex
-	resumeCache map[string]any
 }
 
 func New(cfg config.Config) *Store { return &Store{cfg: cfg} }
@@ -61,57 +54,6 @@ func isFile(p string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
-// ---------------------------------------------------------------------------------- library.json
-
-// Library is the ports.Library of this store.
-func (s *Store) Library() *Library { return (*Library)(s) }
-
-type Library Store
-
-func (l *Library) Lock()   { l.libMu.Lock() }
-func (l *Library) Unlock() { l.libMu.Unlock() }
-
-func (l *Library) Load() map[string]any {
-	if m, ok := readJSONObject(l.cfg.LibFile); ok {
-		return m
-	}
-	return map[string]any{}
-}
-
-func (l *Library) Save(lib map[string]any) error {
-	return writeFile(l.cfg.LibFile, compat.MarshalJSON(lib, " "))
-}
-
-// DropSeriesEdits removes the old "series" edit field: the title now names the series of a season disc.
-func (s *Store) DropSeriesEdits() error {
-	l := s.Library()
-	l.Lock()
-	defer l.Unlock()
-	lib := l.Load()
-	changed := 0
-	for _, v := range lib {
-		if rec, ok := v.(map[string]any); ok {
-			if _, has := rec["series"]; has {
-				delete(rec, "series")
-				changed++
-			}
-		}
-	}
-	if changed == 0 {
-		return nil
-	}
-	for fp, v := range lib {
-		if rec, ok := v.(map[string]any); ok && len(rec) == 0 {
-			delete(lib, fp) // an edit that held only a series name
-		}
-	}
-	if err := l.Save(lib); err != nil {
-		return err
-	}
-	log.Printf("Removed the series field from %d edited discs", changed)
-	return nil
-}
-
 // ---------------------------------------------------------------------------------- meta/<id>.json
 
 // Metadata is the ports.Metadata of this store.
@@ -138,55 +80,6 @@ func (m *Metadata) Store(id string, meta map[string]any) error {
 func (m *Metadata) Has(id string) bool {
 	_, err := os.Stat(m.path(id))
 	return err == nil
-}
-
-// ---------------------------------------------------------------------------------- resume.json
-
-// Resume is the ports.Resume of this store.
-func (s *Store) Resume() *Resume { return (*Resume)(s) }
-
-type Resume Store
-
-func (r *Resume) loadLocked() {
-	if r.resumeCache == nil {
-		if m, ok := readJSONObject(r.cfg.ResumeFile); ok {
-			r.resumeCache = m
-		} else {
-			r.resumeCache = map[string]any{}
-		}
-	}
-}
-
-// All is a copy of every saved position.
-func (r *Resume) All() map[string]any {
-	r.resumeMu.Lock()
-	defer r.resumeMu.Unlock()
-	r.loadLocked()
-	return compat.CopyMap(r.resumeCache)
-}
-
-func (r *Resume) Get(fp string) map[string]any {
-	e, _ := r.All()[fp].(map[string]any)
-	return e
-}
-
-// Set saves (or with nil forgets) where a disc was left.
-func (r *Resume) Set(fp string, entry map[string]any) {
-	r.resumeMu.Lock()
-	defer r.resumeMu.Unlock()
-	r.loadLocked()
-	if entry == nil {
-		if v, ok := r.resumeCache[fp]; !ok || v == nil {
-			delete(r.resumeCache, fp)
-			return
-		}
-		delete(r.resumeCache, fp)
-	} else {
-		r.resumeCache[fp] = entry
-	}
-	if err := writeFile(r.cfg.ResumeFile, compat.MarshalJSON(r.resumeCache, " ")); err != nil {
-		log.Printf("WARNING: Could not save resume.json: %v", err)
-	}
 }
 
 // ---------------------------------------------------------------------------------- state file

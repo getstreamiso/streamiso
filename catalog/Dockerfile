@@ -11,7 +11,8 @@ RUN npx tsc --noEmit && npx vite build
 # The service
 FROM golang:1.26-alpine AS build
 WORKDIR /src
-COPY catalog/go.mod ./
+COPY catalog/go.mod catalog/go.sum ./
+RUN go mod download
 COPY catalog/cmd ./cmd
 COPY catalog/internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /catalog ./cmd/catalog
