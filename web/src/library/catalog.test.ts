@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Disc } from "../shared/types";
-import { collapse, discTags, isGroup, layout, parseFilmDisc, parseTitle, resumeText, seasonOf, seenLabels, sorters, subText, visibleList } from "./catalog";
-import type { Prefs } from "./catalog";
+import { collapse, discTags, isGroup, layout, parseFilmDisc, parseTitle, resumeText, seasonOf, sorters, subText, tabDiscs, visibleList } from "./catalog";
+import type { Prefs, Tab } from "./catalog";
 import { setLang } from "../shared/i18n";
 
 setLang("en"); // the texts below are the English ones, whatever the language of the machine
@@ -11,13 +11,15 @@ function disc(over: Partial<Disc>): Disc {
   n++;
   return {
     id: "d" + n, kind: "dvd", artist: "", track_count: 0, duration: null, title: "Film " + n, sort_title: "Film " + n,
-    year: null, genres: [], synopsis: "", watched: false, cover_fill: true, resume: null, tmdb_series: null,
+    year: null, genres: [], synopsis: "", watched: false, favorite: false, libraries: ["Movies"], cover_fill: true, resume: null, tmdb_series: null,
     season: null, disc: null, rating: null, label: "", size: 4.7e9, rel: "film" + n + ".iso", added: n, cover_v: 0,
     custom_cover: false, custom: {}, auto: { title: "", year: null, genres: [], synopsis: "" }, ...over,
   };
 }
 
-const prefs: Prefs = { sort: "title", genre: "", kind: "", hideSeen: false };
+const prefs: Prefs = { sort: "title" };
+const movies: Tab = { library: "Movies" };
+const favorites: Tab = { favorites: true };
 
 describe("titles", () => {
   it("reads seasons and discs", () => {
@@ -70,12 +72,13 @@ describe("sorting and filtering", () => {
     const list = [disc({ title: "Film 10", sort_title: "Film 10" }), disc({ title: "Film 9", sort_title: "Film 9" }), disc({ title: "B", sort_title: "A" })];
     expect(list.sort(sorters.title).map((d) => d.title)).toEqual(["B", "Film 9", "Film 10"]);
   });
-  it("filters by genre tag, also for a genre stored in English", () => {
+  it("tags a genre stored in English in the app's language, and finds it by either name", () => {
     const aliases = { Comedy: "Comédia" };
     const a = disc({ genres: ["Comedy"] });
     const b = disc({ genres: ["Drama"] });
     expect(discTags(aliases, a)).toEqual(["Comédia"]);
-    expect(visibleList([a, b], { ...prefs, genre: "Comédia" }, "", aliases)).toEqual([a]);
+    expect(visibleList([a, b], prefs, "comédia", aliases)).toEqual([a]);
+    expect(visibleList([a, b], prefs, "comedy", aliases)).toEqual([a]);
   });
   it("searches titles, artists and genres", () => {
     const a = disc({ kind: "cd", artist: "Nina Simone", title: "Pastel Blues" });
@@ -84,21 +87,33 @@ describe("sorting and filtering", () => {
 });
 
 describe("layout", () => {
-  it("puts discs in progress first and counts the shown ones", () => {
+  it("puts discs in progress first, and shows the watched ones too", () => {
     const going = disc({ title: "Going", resume: { time: 100, pct: 5 } });
     const seen = disc({ title: "Seen", watched: true });
-    const l = layout([going, seen, disc({ title: "New" })], { ...prefs, hideSeen: true }, "", {});
+    const l = layout([going, seen, disc({ title: "New" })], movies, prefs, "", {});
     expect(l.sections.map((s) => s.title)).toEqual(["Continue watching", "DVDs"]);
-    expect(l.count).toBe("2 of 3");
+    expect(l.sections[1].items.map((d) => (d as { title: string }).title).sort()).toEqual(["New", "Seen"]);
+    expect(l.count).toBe("3 discs");
+  });
+  it("shows a tab's discs: a library's, or the favorites", () => {
+    const a = disc({ title: "A", libraries: ["Movies", "Kids"] });
+    const b = disc({ title: "B", libraries: ["Kids"], favorite: true });
+    const c = disc({ kind: "cd", title: "C", libraries: ["Music"], favorite: true });
+    expect(tabDiscs([a, b, c], { library: "Kids" })).toEqual([a, b]);
+    expect(tabDiscs([a, b, c], favorites)).toEqual([b, c]);
+    expect(layout([a, b, c], favorites, prefs, "", {}).sections.map((s) => s.title)).toEqual(["DVDs", "Music CDs"]);
+  });
+  it("searches every library, whatever the tab", () => {
+    const a = disc({ title: "Alien", libraries: ["Movies"] });
+    const b = disc({ kind: "cd", title: "Alien Ant Farm", libraries: ["Music"], resume: { time: 9, pct: 1 } });
+    const l = layout([a, b, disc({ title: "Other" })], favorites, prefs, "alien", {});
+    expect(l.sections.map((s) => s.items.length)).toEqual([1, 1]); // and no "Continue" section
+    expect(l.count).toBe("2 discs");
   });
   it("says why nothing shows", () => {
-    expect(layout([], prefs, "", {}).empty).toBe("none");
-    expect(layout([disc({})], prefs, "zzz", {}).empty).toBe("no-match");
-    expect(layout([disc({ watched: true })], { ...prefs, hideSeen: true }, "", {}).empty).toBe("all-seen");
-  });
-  it("names the eye button by what the library holds", () => {
-    expect(seenLabels([disc({})], { ...prefs, hideSeen: true }).text).toBe("Hide watched");
-    expect(seenLabels([disc({}), disc({ kind: "cd" })], prefs).text).toBe("Show played");
+    expect(layout([], movies, prefs, "", {}).empty).toBe("none");
+    expect(layout([disc({})], favorites, prefs, "", {}).empty).toBe("no-favorites");
+    expect(layout([disc({})], movies, prefs, "zzz", {}).empty).toBe("no-match");
   });
 });
 

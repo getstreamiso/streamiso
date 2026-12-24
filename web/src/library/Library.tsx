@@ -1,4 +1,5 @@
-// The library page: the discs as cards, the filters on top, and the windows (a season's discs, the editor).
+// The library page: a tab for the favorites and one for each library, the discs as cards with a menu each, and
+// the windows (a season's discs, the editor).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json, SESSION } from "../shared/api";
@@ -7,11 +8,13 @@ import { DiscSplash } from "../shared/DiscSplash";
 import { focusQuietly } from "../shared/format";
 import { t, tParts } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
-import { DiscItem, GroupItem } from "./Cards";
-import type { Prefs } from "./catalog";
-import { byDiscNumber, discCount, isGroup, layout, seasonOf, seenLabels, visibleList } from "./catalog";
+import { DiscItem, discMenu, GroupItem } from "./Cards";
+import type { Prefs, SortKey, Tab } from "./catalog";
+import { byDiscNumber, discCount, isGroup, layout, seasonOf, tabDiscs, visibleList } from "./catalog";
 import { Editor } from "./Editor";
 import { Header } from "./Header";
+import type { MenuEntry, OpenMenu } from "./Menu";
+import { Menu } from "./Menu";
 import { focusCard, focusGroup, move } from "./navigation";
 import { loadPrefs, markPlaying, savePrefs, stopIfWeStartedIt } from "./prefs";
 import { SeasonDialog } from "./SeasonDialog";
@@ -22,8 +25,26 @@ interface Data {
   genres: string[];
   aliases: Record<string, string>;
   folders: string[];
+  libraries: LibraryAnswer["libraries"];
   tmdb: boolean;
 }
+
+const FAVORITES = "favorites";
+const LIBRARY = "library=";
+
+/** The tab in the address (#favorites, #library=Movies), so a reload or the Back button keeps it. */
+function tabInAddress(): string {
+  return decodeURIComponent(window.location.hash.replace(/^#/, ""));
+}
+
+function tabOf(key: string): Tab {
+  return key === FAVORITES ? { favorites: true } : { library: key.slice(LIBRARY.length) };
+}
+
+const SORTS: SortKey[] = ["title", "year-desc", "year-asc", "added", "series"];
+const SORT_LABEL: Record<SortKey, "sort.title" | "sort.yearDesc" | "sort.yearAsc" | "sort.added" | "sort.series"> = {
+  title: "sort.title", "year-desc": "sort.yearDesc", "year-asc": "sort.yearAsc", added: "sort.added", series: "sort.series",
+};
 
 declare global {
   interface Window {
@@ -37,6 +58,9 @@ export function Library({ me }: { me: Me }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [filter, setFilter] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [tabKey, setTabKey] = useState(tabInAddress);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [seasonKey, setSeasonKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -60,16 +84,11 @@ export function Library({ me }: { me: Me }) {
     try {
       const res = await api<LibraryAnswer>("/api/discs");
       setLoadFailed(false);
-      setData({ discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, folders: res.folders || [], tmdb: !!res.tmdb });
-      hideAppSplash();
-      setPrefs((p) => {
-        if (p.genre && res.genres.indexOf(p.genre) === -1) {
-          const next = { ...p, genre: "" }; // the filtered genre no longer exists
-          savePrefs(next);
-          return next;
-        }
-        return p;
+      setData({
+        discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, folders: res.folders || [],
+        libraries: res.libraries || [], tmdb: !!res.tmdb,
       });
+      hideAppSplash();
     } catch {
       setLoadFailed(true);
       hideAppSplash();
@@ -84,9 +103,29 @@ export function Library({ me }: { me: Me }) {
       setOpening(null);
       stopIfWeStartedIt();
     };
+    const onHash = () => setTabKey(tabInAddress());
     window.addEventListener("pageshow", onShow);
-    return () => window.removeEventListener("pageshow", onShow);
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener("pageshow", onShow);
+      window.removeEventListener("hashchange", onHash);
+    };
   }, []);
+
+  // The tabs: the favorites, then the libraries in the order of the settings. One that is gone (renamed,
+  // removed) gives way to the first library.
+  const tabs = [{ key: FAVORITES, label: t("tabs.favorites") }].concat(
+    (data ? data.libraries : []).map((l) => ({ key: LIBRARY + l.name, label: l.name })));
+  const fallback = tabs.length > 1 ? tabs[1].key : FAVORITES;
+  const activeKey = tabs.some((x) => x.key === tabKey) ? tabKey : fallback;
+  const tab = tabOf(activeKey);
+  const tabLabel = (tabs.find((x) => x.key === activeKey) || tabs[0]).label;
+
+  function chooseTab(key: string) {
+    setTabKey(key);
+    history.replaceState(null, "", "#" + encodeURIComponent(key).replace(/%3D/g, "="));
+    window.scrollTo(0, 0);
+  }
 
   function changePrefs(change: Partial<Prefs>) {
     setPrefs((p) => {
@@ -97,14 +136,15 @@ export function Library({ me }: { me: Me }) {
   }
 
   // ------------------------------------------------------------------ what is shown
-  const view = useMemo(() => layout(discs, prefs, filter, aliases), [discs, prefs, filter, aliases]);
+  const searching = filter.trim() !== "";
+  const view = useMemo(() => layout(discs, tab, prefs, filter, aliases), [discs, activeKey, prefs, filter, aliases]);
   const seasonDiscs = useMemo(() => {
     if (!seasonKey) return [];
-    return visibleList(discs, prefs, filter, aliases).filter((d) => {
+    return visibleList(searching ? discs : tabDiscs(discs, tab), prefs, filter, aliases).filter((d) => {
       const s = seasonOf(d);
       return s && s.key === seasonKey;
     }).sort(byDiscNumber);
-  }, [seasonKey, discs, prefs, filter, aliases]);
+  }, [seasonKey, discs, activeKey, prefs, filter, aliases]);
   const seasonOpen = seasonKey !== null && seasonDiscs.length > 0;
 
   // A season with no disc left (filtered out, or all edited away) closes.
@@ -161,7 +201,18 @@ export function Library({ me }: { me: Me }) {
         alert(t("saveFailedRetry"));
       });
     },
+    toggleFavorite(d) {
+      const want = !d.favorite;
+      updateDisc(d.id, { favorite: want });
+      api("/api/disc/" + d.id + "/favorite", json("POST", { favorite: want })).then(null, () => {
+        updateDisc(d.id, { favorite: !want });
+        alert(t("saveFailedRetry"));
+      });
+    },
     edit: me.can_edit ? (d) => setEditingId(d.id) : null,
+    menu(d, anchor, inProgress, back) {
+      setMenu({ anchor, back, heading: d.title, entries: discMenu(d, actions, inProgress) });
+    },
     // Forgets where the disc was left: it leaves "Continue watching" and next time starts over.
     forgetResume(d) {
       updateDisc(d.id, { resume: null });
@@ -192,14 +243,36 @@ export function Library({ me }: { me: Me }) {
     api("/api/rescan", { method: "POST" }).then(load).then(() => setRescanning(false), () => setRescanning(false));
   }
 
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.replace("/login");
+  }
+
+  function userMenu(anchor: HTMLElement) {
+    const entries: MenuEntry[] = [{ label: t("user.account"), run: () => { window.location.href = "/account"; } }];
+    if (me.admin) entries.push({ label: t("user.settings"), run: () => { window.location.href = "/account#settings"; } });
+    entries.push({ label: rescanning ? t("user.refreshing") : t("refresh"), divided: true, run: () => { if (!rescanning) rescan(); } });
+    if (onServer) entries.push({ label: t("server"), run: onServer });
+    entries.push({ label: t("acc.logout"), divided: true, run: logout });
+    setMenu({ anchor, heading: me.name, entries });
+  }
+
+  function sortMenu(anchor: HTMLElement) {
+    setMenu({
+      anchor,
+      heading: t("sortBy"),
+      entries: SORTS.map((s) => ({ label: t(SORT_LABEL[s]), checked: prefs.sort === s, run: () => changePrefs({ sort: s }) })),
+    });
+  }
+
   // ------------------------------------------------------------------ keyboard (TV remote)
-  const latest = useRef({ editing, seasonOpen, discs, actions, closeSeason });
-  latest.current = { editing, seasonOpen, discs, actions, closeSeason };
+  const latest = useRef({ editing, seasonOpen, discs, actions, closeSeason, menu });
+  latest.current = { editing, seasonOpen, discs, actions, closeSeason, menu };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const st = latest.current;
-      if (st.editing) return; // the editor handles its own keys
+      if (st.editing || st.menu) return; // the editor and the menus handle their own keys
       if (st.seasonOpen && e.key === "Escape") {
         e.preventDefault();
         st.closeSeason();
@@ -214,6 +287,17 @@ export function Library({ me }: { me: Me }) {
         }
         return;
       }
+      // The bar on top: left and right through its tabs and buttons, down to the cards.
+      const bar = t && t.closest ? t.closest(".topbar, .tab-head") : null;
+      if (bar && !st.seasonOpen && e.key && e.key.indexOf("Arrow") === 0) {
+        e.preventDefault();
+        const navs = Array.from(document.querySelectorAll<HTMLElement>(".topbar .nav, .tab-head .nav"));
+        const i = navs.indexOf(t as HTMLElement);
+        if (e.key === "ArrowRight" && i < navs.length - 1) navs[i + 1].focus();
+        else if (e.key === "ArrowLeft" && i > 0) navs[i - 1].focus();
+        else if (e.key === "ArrowDown") gridRef.current?.querySelector<HTMLElement>(".card")?.focus();
+        return;
+      }
       const itemEl = t && t.closest ? (t.closest(".item") as HTMLElement | null) : null;
       const disc = itemEl && itemEl.dataset.id ? st.discs.find((d) => d.id === itemEl.dataset.id) : undefined;
       if (itemEl && (e.key === "e" || e.key === "E")) {
@@ -226,6 +310,20 @@ export function Library({ me }: { me: Me }) {
         if (disc) st.actions.toggleWatched(disc);
         return;
       }
+      if (itemEl && (e.key === "f" || e.key === "F")) {
+        e.preventDefault();
+        if (disc) st.actions.toggleFavorite(disc);
+        return;
+      }
+      // the menu key, or M: the focused disc's menu
+      if (itemEl && (e.key === "ContextMenu" || e.key === "m" || e.key === "M")) {
+        const more = itemEl.querySelector<HTMLElement>(".more");
+        if (disc && more) {
+          e.preventDefault();
+          st.actions.menu(disc, more, !!itemEl.closest(".group.progress"), t as HTMLElement);
+        }
+        return;
+      }
       if (e.key && e.key.indexOf("Arrow") === 0) {
         e.preventDefault();
         const key = e.key as "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
@@ -233,8 +331,10 @@ export function Library({ me }: { me: Me }) {
           // top row of the season window: go up to its close button
           if (seasonCardsRef.current && !move(seasonCardsRef.current, key) && key === "ArrowUp" && itemEl) seasonCloseRef.current?.focus();
         } else if (gridRef.current) {
-          // top of the grid: go up to the filter box
-          if (!move(gridRef.current, key) && key === "ArrowUp" && itemEl) focusQuietly(filterRef.current);
+          // top of the grid: go up to the tab shown (or the search box)
+          if (!move(gridRef.current, key) && key === "ArrowUp" && itemEl) {
+            focusQuietly(filterRef.current || document.querySelector<HTMLElement>('.topbar .tab[aria-selected="true"]'));
+          }
         }
       }
     }
@@ -248,7 +348,8 @@ export function Library({ me }: { me: Me }) {
   // ------------------------------------------------------------------ page
   let emptyMessage: any = null;
   if (loadFailed) emptyMessage = t("empty.loadFailed");
-  else if (view.empty === "none" && data && !data.folders.length) emptyMessage = t("empty.noLibrary");
+  else if (data && !data.libraries.length) emptyMessage = t("empty.noLibrary");
+  else if (view.empty === "no-favorites") emptyMessage = t("empty.noFavorites");
   else if (view.empty === "none" && data) {
     emptyMessage = tParts("empty.none", {
       iso: <code>.iso</code>,
@@ -257,26 +358,44 @@ export function Library({ me }: { me: Me }) {
       dirs: <>{data.folders.map((f, i) => <span key={f}>{i ? ", " : ""}<code>{f}</code></span>)}</>,
     });
   } else if (view.empty === "no-match") emptyMessage = t("empty.noMatch");
-  else if (view.empty === "all-seen") emptyMessage = t("empty.allSeen");
 
   return (
     <>
       <Header
-        count={view.count}
-        prefs={prefs}
-        genres={data ? data.genres : []}
-        seen={seenLabels(discs, prefs)}
+        tabs={tabs}
+        active={activeKey}
+        onTab={chooseTab}
+        searchOpen={searchOpen}
         filter={filter}
         filterRef={filterRef}
-        rescanning={rescanning}
         onFilter={setFilter}
-        onPrefs={changePrefs}
-        onRescan={rescan}
-        onServer={onServer}
+        onSearch={(open) => {
+          setSearchOpen(open);
+          if (open) setTimeout(() => filterRef.current?.focus(), 0);
+        }}
+        onUser={userMenu}
         me={me}
       />
 
       <main>
+        {data && data.libraries.length > 0 && (
+          <div class="tab-head">
+            <h2>{searching ? t("search.results", { text: filter.trim() }) : tabLabel}</h2>
+            {view.count && <span class="count muted">{view.count}</span>}
+            <div class="spacer" />
+            <button
+              id="sort"
+              type="button"
+              class="icon nav"
+              aria-haspopup="menu"
+              title={t("sortBy") + ": " + t(SORT_LABEL[prefs.sort] || "sort.title")}
+              aria-label={t("sortBy")}
+              onClick={(e) => sortMenu(e.currentTarget as HTMLElement)}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z" /></svg>
+            </button>
+          </div>
+        )}
         <div id="grid" ref={gridRef}>
           {view.sections.map((sec) => (
             <section key={sec.progress ? "progress" : "kind:" + (isGroup(sec.items[0]) ? "dvd" : sec.items[0].kind)} class={"group" + (sec.progress ? " progress" : "")}>
@@ -322,6 +441,8 @@ export function Library({ me }: { me: Me }) {
           onPicker={setPickerOpen}
         />
       )}
+
+      {menu && <Menu anchor={menu.anchor} back={menu.back} heading={menu.heading} entries={menu.entries} onClose={() => setMenu(null)} />}
     </>
   );
 }

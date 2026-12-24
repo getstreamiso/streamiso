@@ -69,8 +69,9 @@ The server does the work that an old DVD player would do, and any screen with a 
 ## Features
 
 **Library**
-- Poster grid with search, sorting and filters (genre, type), separate **DVDs** and **Music CDs** sections
-- Discs already watched or listened to are hidden while the **Hide watched** switch (eye button) is on, as it is at first; turn it off to show them (a season or film on several discs stays until all its discs are)
+- A bar on top with a tab for your **Favorites** and one for each library, a search across all of them, and your user button (account, settings, refresh, log out)
+- Poster grid per library, with "Continue watching" first and a sort button (title, year, recently added, series)
+- Each disc's options in one menu (**⋮**): play or continue, start over, mark watched, add to favorites, edit metadata
 - Automatic covers, synopses, years and genres: **TMDB** for DVDs (free API key), **MusicBrainz + Cover Art Archive** for CDs (no key)
 - Smart matching for long file names (falls back to shorter names, down to the series name), plus a **Search again** button in the editor for manual searches
 - Season discs get the poster of their own season (`Show S02 D1.iso`, or a season set in the editor)
@@ -167,7 +168,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Path | Content |
 |---|---|
-| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, the settings, and each user's watched marks and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
+| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, the settings, and each user's watched marks, favorites and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
@@ -427,8 +428,9 @@ Movies/                 (a folder of a DVDs and Blu-rays library)
 
 ### Editing details
 
-Hover a disc (or focus it) to see two buttons: **✓** toggles watched (listened, for audio CDs), **✎** opens the editor.
-Keyboard: **E** edits, **W** toggles watched.
+Hover a disc (or focus it) to see its **⋮** button: its menu marks it watched (listened, for audio CDs), adds it to your
+favorites and opens the editor (**Edit metadata**). Keyboard: **M** (or the menu key) opens the menu, **E** edits,
+**W** toggles watched, **F** toggles favorite.
 
 Editable fields: title, sort title, year, genres, synopsis, season, disc number, watched, cover (and whether it fills its space).
 Your edits override TMDB; an empty field falls back to the automatic value. **Clear edits** resets a disc.

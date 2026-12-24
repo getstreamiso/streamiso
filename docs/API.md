@@ -19,8 +19,8 @@ key**, for scripts, is sent the same way and never lapses. Every route below nee
 
 What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
 were given (`dvd`, `bluray`, `cd`; a disc they may not see answers `404`), and edits the discs' details, covers
-and posters only with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks and their
-own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
+and posters only with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks, their own
+**favorites** and their own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
 user who opened it. A new account starts with none.
 
 **Jellyfin accounts.** When the settings allow it (`jellyfin_url`, `jellyfin_login`), a name that is not a
@@ -63,7 +63,7 @@ A user, as these routes give it:
 | `GET /api/users` | administrator | `{"users": [...]}`, by name |
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
-| `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks and positions; not oneself (`409 own_account`) |
+| `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
 | `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 | `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
@@ -279,13 +279,15 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "genres": ["Animation", "Comedy"],
   "genre_aliases": { "Documentary": "Documentário" },
   "folders": ["/media/Movies", "/media/Music"],
+  "libraries": [{ "name": "Movies", "kind": "video" }, { "name": "Music", "kind": "music" }],
   "tmdb": true,
   "playing": "3dca5f54c298",
   "media_token": "1.1798113020.Xc3..."
 }
 ```
 
-`folders` are the libraries' folders, empty while there is no library. `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
+`folders` are the libraries' folders, empty while there is no library. `libraries` are the libraries in the order of
+the settings (the web page shows a tab for each, after the favorites). `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
 video's URLs (see [Apps](#apps)).
 
 A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
@@ -305,6 +307,8 @@ A disc:
 | `sort_title` | What the disc sorts by: the sort title set in the editor, or else `title`. `discs` come in this order |
 | `artist`, `track_count`, `duration` | Audio CDs only (`duration` in seconds) |
 | `watched` | Watched (DVD) or listened (CD) flag |
+| `favorite` | One of the user's favorites |
+| `libraries` | The names of the libraries whose folders hold the disc (of its kind: video for DVDs and Blu-rays, music for CDs); several when their folders overlap |
 | `resume` | `null`, or where it was left: `{ "time": seconds, "pct": 0-100 or null }`. For CDs it also has `track` (1-based) and `track_time` (seconds into that track) |
 | `season`, `disc` | Grouping fields: discs with the same series name and season form one season. The user's edits, else what the title, file name or volume label says (`S02 D1`, `Disc 2`), also in `auto.season` / `auto.disc`. `title` then holds the name alone: "Friends S02 D1" comes as "Friends", season 2, disc 1 |
 | `tmdb_series` | TMDB id of the TV series the disc was matched to, or `null`. Discs of a season are grouped by it when set, so same-named series (a revival) stay apart |
@@ -327,6 +331,7 @@ the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from an
 |---|---|---|
 | `PUT /api/disc/<id>/meta` | `{title, sort_title, year, genres[], synopsis, season, disc, watched, cover_fill}` | Replaces all edits. Empty fields fall back to the automatic value; `cover_fill` is `true` unless sent as `false`. `400` on invalid values |
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
+| `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
 | `POST /api/disc/<id>/lookup` | `{"query": "optional search text"}` | Searches TMDB (DVD, needs a TMDB key) or MusicBrainz (CD) again. Returns `{found, cover, disc}` |
 | `GET /api/disc/<id>/posters?query=` | none | DVD, needs a TMDB key. The posters to choose from: `{query, current, matches[], thumb_url, covered}`. `current` is the matched film or series `{tmdb_kind, tmdb_id, title, year, season, poster_path, posters[]}` (or `null`), `matches` the titles the search finds `{tmdb_kind, tmdb_id, title, year, poster_path}`. `query` defaults to what the disc is searched as. Image URLs are `thumb_url` + a poster path. `covered` is true when an uploaded cover or an image next to the ISO is shown instead. Posters in every language are listed, those in the TMDB language first. With `?tmdb_kind=movie&tmdb_id=597` instead, only that title's posters: `{posters[], thumb_url}` |

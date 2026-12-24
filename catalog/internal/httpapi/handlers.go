@@ -27,8 +27,13 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 			folders = append(folders, f)
 		}
 	}
+	libraries := []map[string]string{}
+	for _, l := range set.Libraries {
+		libraries = append(libraries, map[string]string{"name": l.Name, "kind": l.Kind})
+	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
-		"tmdb": s.metadata.TMDB(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
+		"libraries": libraries,
+		"tmdb":      s.metadata.TMDB(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
@@ -90,6 +95,22 @@ func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 		panic(err)
 	}
 	writeJSON(w, 200, map[string]any{"watched": watched})
+}
+
+func (s *Server) handleFavorite(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	favorite := payload != nil && compat.Truthy(payload["favorite"])
+	if err := s.library.SetFavorite(d, userOf(r).ID, favorite); err != nil {
+		panic(err)
+	}
+	writeJSON(w, 200, map[string]any{"favorite": favorite})
 }
 
 func (s *Server) handleResumeClear(w http.ResponseWriter, r *http.Request) {

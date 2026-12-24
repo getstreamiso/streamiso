@@ -131,9 +131,17 @@ func (l *Library) Shown(d *domain.Disc) map[string]any {
 		"cover_fill": fill}
 }
 
+// Own is what is a user's own about the discs: the ones they watched and their favorites, by fingerprint.
+type Own struct{ Watched, Favorites map[string]bool }
+
+// own reads a user's Own.
+func (l *Library) own(uid int64) Own {
+	return Own{Watched: l.resume.Watched(uid), Favorites: l.resume.Favorites(uid)}
+}
+
 // DiscView is a disc as a user sees it: the edits layered over the automatic values, and whether that user
-// watched it and where they left it (watched: the user's, from UserDiscs.Watched).
-func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, watched map[string]bool) map[string]any {
+// watched it, holds it as a favorite and where they left it (own: the user's).
+func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Own) map[string]any {
 	meta := l.meta.Read(d.ID)
 	ov := libRec(lib, d.FP)
 	var genres any = compat.GetOr(meta, "genres", []any{})
@@ -186,7 +194,9 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, watche
 		"year":        year,
 		"genres":      compat.FirstTruthy(auto["genres"], domain.GenreTags(ov["genres"], aliases)),
 		"synopsis":    compat.FirstTruthy(auto["synopsis"], ov["synopsis"]),
-		"watched":     watched[d.FP],
+		"watched":     own.Watched[d.FP],
+		"favorite":    own.Favorites[d.FP],
+		"libraries":   append([]string{}, d.Libraries...),
 		"cover_fill":  coverFill,
 		"resume":      l.resumeView(d, uid),
 		// the TV series found on TMDB: groups the discs of a season apart from a same-named series
@@ -207,20 +217,20 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, watche
 
 // View is DiscView with the library read now.
 func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
-	return l.DiscView(d, l.lib.Load(), uid, l.resume.Watched(uid))
+	return l.DiscView(d, l.lib.Load(), uid, l.own(uid))
 }
 
 // Discs is the library a user may see, sorted by sort title, with every genre tag in use and the disc that is
 // open.
 func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string, aliases map[string]string, playing any) {
 	lib := l.lib.Load()
-	watched := l.resume.Watched(u.ID)
+	own := l.own(u.ID)
 	cat := l.catalog.Get(false)
 	playingPath := l.state.Read()
 	discs = make([]map[string]any, 0, cat.Len())
 	for _, d := range cat.Values() {
 		if u.CanSee(d) {
-			discs = append(discs, l.DiscView(d, lib, u.ID, watched))
+			discs = append(discs, l.DiscView(d, lib, u.ID, own))
 		}
 	}
 	// by sort title, the order of clients that do not sort themselves (the TV app)
@@ -313,7 +323,12 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any, uid int64) (
 	if l.metadata.TMDB() && d.Kind != "cd" {
 		go l.metadata.EnrichAll() // a new season fetches its poster
 	}
-	return l.DiscView(d, lib, uid, l.resume.Watched(uid)), nil
+	return l.DiscView(d, lib, uid, l.own(uid)), nil
+}
+
+// SetFavorite makes a disc one of a user's favorites, or not.
+func (l *Library) SetFavorite(d *domain.Disc, uid int64, favorite bool) error {
+	return l.resume.SetFavorite(uid, d.FP, favorite)
 }
 
 // SetWatched marks a disc watched (or listened to) by a user, or not.

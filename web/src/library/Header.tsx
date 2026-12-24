@@ -1,82 +1,86 @@
-// The bar on top: logo and count, filter, sort, genre and type, the eye button, Refresh, and the server
-// button of the Android app.
+// The bar on top: the logo, a tab for the favorites and one for each library, the search, and the user's
+// button, whose menu holds the account, the settings, Refresh and the rest.
 import type { Ref } from "preact";
 import { t } from "../shared/i18n";
-import type { Prefs, SortKey } from "./catalog";
 import type { Me } from "../shared/session";
 
+export interface TabEntry {
+  key: string;
+  label: string;
+}
+
 interface Props {
-  count: string;
-  prefs: Prefs;
-  genres: string[];
-  seen: { text: string; title: string; aria: string };
+  tabs: TabEntry[];
+  active: string;
+  onTab(key: string): void;
+  /** The search box shows while open, or while it holds a text. */
+  searchOpen: boolean;
   filter: string;
   filterRef: Ref<HTMLInputElement>;
-  rescanning: boolean;
   onFilter(text: string): void;
-  onPrefs(change: Partial<Prefs>): void;
-  onRescan(): void;
-  /** The Android app's "switch server", when the page runs inside it. */
-  onServer: (() => void) | null;
+  onSearch(open: boolean): void;
+  /** Opens the user's menu under the button. */
+  onUser(anchor: HTMLElement): void;
   me: Me;
 }
 
 export function Header(p: Props) {
+  const searching = p.searchOpen || p.filter !== "";
   return (
-    <header>
+    <header class="topbar">
       <h1 class="brand"><img src="/static/logo.svg" alt="StreamISO" class="logo" /></h1>
-      <span id="count" class="muted">{p.count}</span>
+      <nav class="tabs" role="tablist" aria-label={t("tabs.label")}>
+        {p.tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            class="tab nav"
+            aria-selected={!searching && tab.key === p.active ? "true" : "false"}
+            onClick={() => {
+              p.onFilter("");
+              p.onSearch(false);
+              p.onTab(tab.key);
+            }}
+          >{tab.label}</button>
+        ))}
+      </nav>
       <div class="spacer" />
-      <input
-        id="filter"
-        ref={p.filterRef}
-        type="search"
-        placeholder={t("filter")}
-        autocomplete="off"
-        value={p.filter}
-        onInput={(e) => p.onFilter((e.target as HTMLInputElement).value)}
-      />
-      <select id="sort" aria-label={t("sortBy")} value={p.prefs.sort} onChange={(e) => p.onPrefs({ sort: (e.target as HTMLSelectElement).value as SortKey })}>
-        <option value="title">{t("sort.title")}</option>
-        <option value="year-desc">{t("sort.yearDesc")}</option>
-        <option value="year-asc">{t("sort.yearAsc")}</option>
-        <option value="added">{t("sort.added")}</option>
-        <option value="series">{t("sort.series")}</option>
-      </select>
-      <select id="genre" aria-label={t("genre")} value={p.prefs.genre} onChange={(e) => p.onPrefs({ genre: (e.target as HTMLSelectElement).value })}>
-        <option value="">{t("allGenres")}</option>
-        {p.genres.map((g) => <option key={g} value={g}>{g}</option>)}
-      </select>
-      <select id="kind" aria-label={t("type")} value={p.prefs.kind} onChange={(e) => p.onPrefs({ kind: (e.target as HTMLSelectElement).value as Prefs["kind"] })}>
-        <option value="">{t("allTypes")}</option>
-        <option value="dvd">{t("dvds")}</option>
-        <option value="cd">{t("musicCds")}</option>
-      </select>
-      {/* Shows or hides the discs already watched (DVDs) or listened to (CDs); hidden at first. */}
+      {searching ? (
+        <input
+          id="filter"
+          class="nav"
+          ref={p.filterRef}
+          type="search"
+          placeholder={t("filter")}
+          aria-label={t("search")}
+          autocomplete="off"
+          value={p.filter}
+          onInput={(e) => p.onFilter((e.target as HTMLInputElement).value)}
+          onBlur={() => { if (!p.filter) p.onSearch(false); }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              p.onFilter("");
+              p.onSearch(false);
+            }
+          }}
+        />
+      ) : (
+        <button id="search" type="button" class="icon nav" title={t("search")} aria-label={t("search")} onClick={() => p.onSearch(true)}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" /></svg>
+        </button>
+      )}
       <button
-        id="seen"
+        id="user"
         type="button"
-        aria-pressed={p.prefs.hideSeen ? "true" : "false"}
-        title={p.seen.title}
-        aria-label={p.seen.aria}
-        onClick={() => p.onPrefs({ hideSeen: !p.prefs.hideSeen })}
+        class="icon nav"
+        aria-haspopup="menu"
+        title={p.me.name}
+        aria-label={t("header.user", { name: p.me.name })}
+        onClick={(e) => p.onUser(e.currentTarget as HTMLElement)}
       >
-        <svg class="eye" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.3 8.6 1 12c1.3 3.4 5.5 7 11 7s9.7-3.6 11-7c-1.3-3.4-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg>
-        <svg class="eye-off" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M2.3 3.7 3.7 2.3l18 18-1.4 1.4-3.4-3.4A12 12 0 0 1 12 19c-5.5 0-9.7-3.6-11-7a12.6 12.6 0 0 1 4.2-5.3L2.3 3.7zM12 5c5.5 0 9.7 3.6 11 7a12.4 12.4 0 0 1-3.3 4.6l-3.3-3.3A4.5 4.5 0 0 0 10.7 7.6L8.3 5.2C9.5 5.1 10.7 5 12 5zm-4.4 4.1A4.5 4.5 0 0 0 14.9 15.4l-1.5-1.5a2.5 2.5 0 0 1-3.3-3.3L7.6 9.1z" /></svg>
-        <span class="lbl">{p.seen.text}</span>
-      </button>
-      <button id="rescan" type="button" title={t("refreshTitle")} aria-label={t("refresh")} disabled={p.rescanning} onClick={p.onRescan}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" /></svg>
-        <span class="lbl">{t("refresh")}</span>
-      </button>
-      <a id="account" class="btn" href="/account" title={t("header.account")} aria-label={t("header.account") + ": " + p.me.name}>
         <span class="avatar" aria-hidden="true">{p.me.name.charAt(0).toUpperCase()}</span>
-        <span class="lbl">{p.me.name}</span>
-      </a>
-      {/* Only shown inside the Android app, which can switch to another StreamISO server. */}
-      <button id="server" type="button" title={t("serverTitle")} aria-label={t("server")} hidden={!p.onServer} onClick={() => p.onServer && p.onServer()}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm0 10h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zm3-7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" /></svg>
-        <span class="lbl">{t("server")}</span>
       </button>
     </header>
   );

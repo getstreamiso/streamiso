@@ -202,8 +202,8 @@ func (s *Store) UserDiscs() *UserDiscs { return (*UserDiscs)(s) }
 type UserDiscs Store
 
 type userDisc struct {
-	watched bool
-	resume  map[string]any
+	watched, favorite bool
+	resume            map[string]any
 }
 
 func (s *Store) dropUserDiscCache() {
@@ -221,7 +221,7 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 		return m
 	}
 	m := map[string]*userDisc{}
-	rows, err := d.db.Query("SELECT fp, watched, resume FROM user_discs WHERE user_id = ?", uid)
+	rows, err := d.db.Query("SELECT fp, watched, favorite, resume FROM user_discs WHERE user_id = ?", uid)
 	if err != nil {
 		log.Printf("WARNING: Could not read a user's discs: %v", err)
 		return m // not cached: read again next time
@@ -229,13 +229,13 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 	defer rows.Close()
 	for rows.Next() {
 		var fp string
-		var watched bool
+		var watched, favorite bool
 		var resume sql.NullString
-		if err := rows.Scan(&fp, &watched, &resume); err != nil {
+		if err := rows.Scan(&fp, &watched, &favorite, &resume); err != nil {
 			log.Printf("WARNING: Could not read a user's discs: %v", err)
 			return m
 		}
-		e := &userDisc{watched: watched}
+		e := &userDisc{watched: watched, favorite: favorite}
 		if resume.Valid {
 			if v, err := compat.DecodeJSON([]byte(resume.String)); err == nil {
 				e.resume, _ = v.(map[string]any)
@@ -291,6 +291,34 @@ func (d *UserDiscs) Watched(uid int64) map[string]bool {
 		}
 	}
 	return out
+}
+
+func (d *UserDiscs) Favorites(uid int64) map[string]bool {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	out := map[string]bool{}
+	for fp, e := range d.userLocked(uid) {
+		if e.favorite {
+			out[fp] = true
+		}
+	}
+	return out
+}
+
+func (d *UserDiscs) SetFavorite(uid int64, fp string, favorite bool) error {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	m := d.userLocked(uid)
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, favorite) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET favorite = excluded.favorite`, uid, fp, favorite)
+	if err != nil {
+		return err
+	}
+	if m[fp] == nil {
+		m[fp] = &userDisc{}
+	}
+	m[fp].favorite = favorite
+	return nil
 }
 
 func (d *UserDiscs) SetWatched(uid int64, fp string, watched bool) error {
