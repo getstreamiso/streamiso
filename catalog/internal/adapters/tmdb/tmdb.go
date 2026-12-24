@@ -14,7 +14,8 @@ import (
 )
 
 type Client struct {
-	API, ImageURL, Key string
+	API, ImageURL string
+	Key           func() string // read on each call: the settings screen changes it
 }
 
 func (c *Client) headers() map[string]string {
@@ -27,7 +28,7 @@ func (c *Client) Get(path string, params ...[2]string) (map[string]any, error) {
 	for _, p := range params {
 		q = append(q, url.QueryEscape(p[0])+"="+url.QueryEscape(p[1]))
 	}
-	q = append(q, "api_key="+url.QueryEscape(c.Key))
+	q = append(q, "api_key="+url.QueryEscape(c.Key()))
 	body, err := httpx.Get(c.API+path+"?"+strings.Join(q, "&"), c.headers(), 15*time.Second, 0)
 	if err != nil {
 		return nil, err

@@ -60,6 +60,19 @@ type Users interface {
 	DeleteUserSessions(uid int64, except string) error // all of a user's sessions but one ("" for none)
 }
 
+// SettingsStore keeps the settings of the settings screen.
+type SettingsStore interface {
+	// LoadSettings reads what was stored over into (the defaults); saved is false when nothing was.
+	LoadSettings(into *domain.Settings) (saved bool, err error)
+	SaveSettings(s domain.Settings) error
+}
+
+// PlayerSettings hands the player its settings (state/settings.json, see domain.Settings.ForPlayer). The
+// player reads them each time it opens a disc.
+type PlayerSettings interface {
+	WriteSettings(v map[string]any) error
+}
+
 // PlayerState is what the player opens: an image path, or "" for nothing. The player container watches it.
 type PlayerState interface {
 	Read() string
@@ -140,7 +153,7 @@ type PlainVideo interface {
 	File(name string) string // the playlist or a segment, or ""; counts as watching
 }
 
-// Screen is the largest picture the player sends (see BLURAY_RESOLUTION in the README).
+// Screen is the largest picture the player sends (the video quality settings).
 type Screen interface {
 	SetScreenSize(width, height int) error
 }

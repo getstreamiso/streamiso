@@ -1,24 +1,6 @@
 package playerapi
 
-import (
-	"fmt"
-	"strconv"
-	"strings"
-)
-
-// ParseSize reads "1920x1080" (as STREAM_RESOLUTION and BLURAY_RESOLUTION are written); ok is false otherwise.
-func ParseSize(s string) (width, height int, ok bool) {
-	w, h, found := strings.Cut(strings.ToLower(strings.TrimSpace(s)), "x")
-	if !found {
-		return 0, 0, false
-	}
-	width, err1 := strconv.Atoi(w)
-	height, err2 := strconv.Atoi(h)
-	if err1 != nil || err2 != nil || width <= 0 || height <= 0 {
-		return 0, 0, false
-	}
-	return width, height, true
-}
+import "fmt"
 
 // SetScreenSize sets the largest picture the player sends (it never scales a picture up); the player then
 // rebuilds its encoding for the new size. Nothing is done if it already has it.

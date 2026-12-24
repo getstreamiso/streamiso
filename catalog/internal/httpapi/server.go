@@ -29,17 +29,19 @@ type Server struct {
 	metadata *app.Metadata
 	playback *app.Playback
 	accounts *app.Accounts
+	settings *app.Settings
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback,
-	accounts *app.Accounts) *Server {
+	accounts *app.Accounts, settings *app.Settings) *Server {
 	for ext, typ := range map[string]string{
 		".ico": "image/vnd.microsoft.icon", ".webmanifest": "application/manifest+json",
 		".svg": "image/svg+xml", ".webp": "image/webp", ".js": "text/javascript; charset=utf-8",
 	} {
 		_ = mime.AddExtensionType(ext, typ)
 	}
-	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, playback: playback, accounts: accounts}
+	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, playback: playback,
+		accounts: accounts, settings: settings}
 }
 
 // ---------------------------------------------------------------------------------- responses
@@ -224,6 +226,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/users", s.need(administrator, s.handleUserCreate))
 	mux.HandleFunc("PUT /api/users/{uid}", s.need(administrator, s.handleUserUpdate))
 	mux.HandleFunc("DELETE /api/users/{uid}", s.need(administrator, s.handleUserDelete))
+	mux.HandleFunc("GET /api/settings", s.need(administrator, s.handleSettings))
+	mux.HandleFunc("PUT /api/settings", s.need(administrator, s.handleSettingsUpdate))
 
 	mux.HandleFunc("GET /api/discs", s.need(anyone, s.handleDiscs))
 	mux.HandleFunc("GET /api/cover/{id}", s.handleCover) // public: see auth.go

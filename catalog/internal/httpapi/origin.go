@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"streamiso/internal/domain"
 )
 
 // Which pages may use the API, before asking who the user is (auth.go). The session cookie is SameSite=Strict,
@@ -27,7 +29,7 @@ import (
 //
 // The Origin check trusts the Host header, and DNS rebinding defeats that: a website makes its own name resolve
 // to this server's address, so its pages become "same origin" with the catalog, and could read the player's
-// password. hostAllowed refuses every request whose Host is a public name that ALLOWED_HOSTS does not list.
+// password. hostAllowed refuses every request whose Host is a public name the settings do not list.
 
 const keyHeader = "X-StreamISO-Key"
 
@@ -35,7 +37,7 @@ const keyHeader = "X-StreamISO-Key"
 var localSuffixes = []string{".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"}
 
 // hostAllowed: the request names this server by an IP address, localhost, a name without dots (a machine on the
-// network, or the compose service), a home-network name, or one of the names in ALLOWED_HOSTS.
+// network, or the compose service), a home-network name, or one of the server names in the settings.
 func hostAllowed(host string, allowed []string) bool {
 	name := HostName(host)
 	if name == "" || name == "localhost" || !strings.Contains(name, ".") || net.ParseIP(name) != nil {
@@ -50,22 +52,16 @@ func hostAllowed(host string, allowed []string) bool {
 }
 
 // HostName is a Host header without its port, in lower case and without a final dot ("[::1]:8080" gives "::1").
-func HostName(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	return strings.TrimSuffix(strings.Trim(host, "[]"), ".")
-}
+func HostName(host string) string { return domain.HostName(host) }
 
 // checkHost answers 403 to a request for a name the server does not know (see hostAllowed). false means it did.
 func (s *Server) checkHost(w http.ResponseWriter, r *http.Request) bool {
-	if hostAllowed(r.Host, s.cfg.AllowedHosts) {
+	if hostAllowed(r.Host, s.settings.Get().AllowedHosts) {
 		return true
 	}
-	log.Printf("Refused a request for host %q: add it to ALLOWED_HOSTS in .env if this server is reached by that name", HostName(r.Host))
+	log.Printf("Refused a request for host %q: add it to the server names in the settings if this server is reached by that name", HostName(r.Host))
 	jsonErrorParams(w, http.StatusForbidden, "unknown_host", "This server is not reached by the name "+HostName(r.Host)+
-		": add it to ALLOWED_HOSTS in the server's .env", map[string]any{"host": HostName(r.Host)})
+		": an administrator can add it to the server names in the settings", map[string]any{"host": HostName(r.Host)})
 	return false
 }
 

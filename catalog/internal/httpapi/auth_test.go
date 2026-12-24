@@ -10,6 +10,7 @@ import (
 	"streamiso/internal/adapters/sqlitestore"
 	"streamiso/internal/app"
 	"streamiso/internal/config"
+	"streamiso/internal/domain"
 )
 
 func authServer(t *testing.T, cfg config.Config) http.Handler {
@@ -20,7 +21,11 @@ func authServer(t *testing.T, cfg config.Config) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return (&Server{cfg: cfg, accounts: app.NewAccounts(db)}).Handler()
+	settings, err := app.NewSettings(db, &playerFile{}, domain.DefaultSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return (&Server{cfg: cfg, accounts: app.NewAccounts(db), settings: settings}).Handler()
 }
 
 // call sends a request as a page of the server would (same origin), with the cookie if given; it gives the

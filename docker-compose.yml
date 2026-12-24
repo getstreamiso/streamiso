@@ -1,6 +1,7 @@
 name: streamiso
 
-# Settings come from .env (copy .env.example). The values there are the defaults.
+# Settings come from .env (copy .env.example). Video quality, the DVD options, TMDB, MusicBrainz and the server's
+# public names are set on the settings screen; .env gives them only on the first start.
 
 services:
   # Player: libVLC with disc menus and no window, streamed over WebRTC by the player itself (see player/README.md)
@@ -18,21 +19,8 @@ services:
       RTC_PORTS: "52000-52100"
       NEKO_PASSWORD: "${NEKO_PASSWORD}"
       NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
-      DVD_DEINTERLACE: "${DVD_DEINTERLACE}"
-      DVD_MENU_LANGUAGE: "${DVD_MENU_LANGUAGE}"
-      DVD_AUDIO_LANGUAGE: "${DVD_AUDIO_LANGUAGE}"
-      DVD_SUBTITLE_LANGUAGE: "${DVD_SUBTITLE_LANGUAGE}"
-
-      # Video: H.264 (x264). Bit rate is BLURAY_BITRATE when the picture is taller than 720 lines, STREAM_BITRATE
-      # otherwise. STREAM_KEYINT (frames between keyframes) and STREAM_H264_PROFILE are experiments; empty keeps
-      # 1 s and constrained baseline. The HLS for TVs without working WebRTC (webOS 3) carries the same H.264.
-      STREAM_RESOLUTION: "${STREAM_RESOLUTION}"
-      STREAM_FPS: "${STREAM_FPS}"
-      STREAM_BITRATE: "${STREAM_BITRATE}"
-      BLURAY_BITRATE: "${BLURAY_BITRATE}"
-      ENCODER_THREADS: "${ENCODER_THREADS:-4}"
-      STREAM_KEYINT: "${STREAM_KEYINT:-}"
-      STREAM_H264_PROFILE: "${STREAM_H264_PROFILE:-}"
+      # Video quality and the DVD options: state/settings.json, which the catalog writes from the settings screen
+      # and the player reads each time it opens a disc.
     volumes:
       - "${DVD_DIR:-./empty}:/media/dvds:ro"
       - "${CD_DIR:-./empty}:/media/cds:ro"
@@ -56,13 +44,23 @@ services:
       NEKO_PASSWORD: "${NEKO_PASSWORD}"
       NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
       API_KEY: "${API_KEY}"
+      # Only for the first start, from an older .env: the settings screen decides from then on.
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
-      STREAM_RESOLUTION: "${STREAM_RESOLUTION}"
-      BLURAY_RESOLUTION: "${BLURAY_RESOLUTION}"
-      DVD_MENU_LANGUAGE: "${DVD_MENU_LANGUAGE}"
-      TMDB_API_KEY: "${TMDB_API_KEY}"
-      TMDB_LANGUAGE: "${TMDB_LANGUAGE}"
-      MUSICBRAINZ_CONTACT: "${MUSICBRAINZ_CONTACT}"
+      TMDB_API_KEY: "${TMDB_API_KEY:-}"
+      TMDB_LANGUAGE: "${TMDB_LANGUAGE:-}"
+      MUSICBRAINZ_CONTACT: "${MUSICBRAINZ_CONTACT:-}"
+      STREAM_RESOLUTION: "${STREAM_RESOLUTION:-}"
+      BLURAY_RESOLUTION: "${BLURAY_RESOLUTION:-}"
+      STREAM_FPS: "${STREAM_FPS:-}"
+      STREAM_BITRATE: "${STREAM_BITRATE:-}"
+      BLURAY_BITRATE: "${BLURAY_BITRATE:-}"
+      ENCODER_THREADS: "${ENCODER_THREADS:-}"
+      STREAM_KEYINT: "${STREAM_KEYINT:-}"
+      STREAM_H264_PROFILE: "${STREAM_H264_PROFILE:-}"
+      DVD_DEINTERLACE: "${DVD_DEINTERLACE:-}"
+      DVD_MENU_LANGUAGE: "${DVD_MENU_LANGUAGE:-}"
+      DVD_AUDIO_LANGUAGE: "${DVD_AUDIO_LANGUAGE:-}"
+      DVD_SUBTITLE_LANGUAGE: "${DVD_SUBTITLE_LANGUAGE:-}"
     volumes:
       - "${DVD_DIR:-./empty}:/media/dvds:ro"
       - "${CD_DIR:-./empty}:/media/cds:ro"

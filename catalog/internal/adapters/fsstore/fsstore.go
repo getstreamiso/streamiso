@@ -117,6 +117,15 @@ func (st *State) BlurayTracks(iso string) (audio, subtitles []string, ok bool) {
 	return v.Audio, v.Subtitles, true
 }
 
+// WriteSettings writes settings.json next to the state file, for the player (ports.PlayerSettings).
+func (st *State) WriteSettings(v map[string]any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(filepath.Dir(st.cfg.StateFile), "settings.json"), append(data, '\n'))
+}
+
 // Signal writes "<sequence> <command>" to the file "command" next to the state file. The sequence (the time
 // in nanoseconds) makes each request new, so the player runs it once even if the same command repeats.
 func (st *State) Signal(command string) error {

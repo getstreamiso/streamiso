@@ -26,3 +26,16 @@
 .acc-users button { padding: 6px 12px; font-size: 14px; background: var(--panel-2); }
 .acc-kinds { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
 .panel .acc-kinds label.check { margin-top: 0; }
+
+/* The settings */
+.acc-page h4 { margin: 28px 0 4px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.set-field { margin-top: 14px; }
+.set-field > label { display: block; }
+.set-field input, .set-field select, .set-field textarea { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
+.set-field textarea { resize: vertical; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid transparent; border-radius: var(--radius); padding: 10px 12px; }
+.set-field p { margin: 6px 0 0; line-height: 1.4; }
+.set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+.set-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.set-grid-3 > p { grid-column: 1 / -1; margin: 8px 0 0; }
+@media (max-width: 640px) { .set-grid, .set-grid-3 { grid-template-columns: minmax(0, 1fr); } }
+.acc-panel .set-field input { background: var(--panel-2); }

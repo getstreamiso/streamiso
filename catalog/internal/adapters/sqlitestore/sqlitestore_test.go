@@ -134,3 +134,33 @@ func TestRefusesANewerSchema(t *testing.T) {
 		t.Fatal("a database from a newer StreamISO was opened")
 	}
 }
+
+func TestSettingsSurviveReopening(t *testing.T) {
+	path := files(t)
+	s := open(t, path)
+	def := domain.DefaultSettings()
+	got := def
+	if saved, err := s.LoadSettings(&got); err != nil || saved {
+		t.Fatalf("a new database has settings: %v %v", saved, err)
+	}
+	want := def
+	want.TMDBKey, want.StreamFPS, want.AllowedHosts = "abc", 25, []string{"movies.example.com"}
+	if err := s.SaveSettings(want); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s = open(t, path)
+	// a setting stored by hand with the wrong type keeps its default; one this version does not know is skipped
+	if _, err := s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('stream_bitrate', '"fast"'), ('future', '1')`); err != nil {
+		t.Fatal(err)
+	}
+	got = def
+	if saved, err := s.LoadSettings(&got); err != nil || !saved {
+		t.Fatalf("after reopening: %v %v", saved, err)
+	}
+	if got.TMDBKey != "abc" || got.StreamFPS != 25 || got.StreamBitrate != def.StreamBitrate ||
+		len(got.AllowedHosts) != 1 || got.AllowedHosts[0] != "movies.example.com" {
+		t.Errorf("got %+v", got)
+	}
+}

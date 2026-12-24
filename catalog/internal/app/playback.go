@@ -28,9 +28,10 @@ type Playback struct {
 	catalog *Catalog
 	library *Library
 
-	// The screen VLC draws on: a Blu-ray gets its own size (BLURAY_RESOLUTION), the other discs the usual one.
-	screen           ports.Screen
-	discSize, bdSize [2]int
+	// The screen the player draws on: a Blu-ray gets its own size, the other discs the usual one (the video
+	// quality settings, read when a disc opens).
+	screen  ports.Screen
+	screens func() (disc, bluray [2]int)
 
 	// A DVD's menus (from its IFO files), and the title set of the last title played on the open disc: VLC
 	// reports title 0 in every menu, and the menus of a title set are the ones of the last set played.
@@ -61,10 +62,10 @@ func NewPlayback(player ports.Player, state ports.PlayerState, resume ports.User
 	return &Playback{player: player, state: state, resume: resume, covers: covers, video: video, catalog: catalog, library: library}
 }
 
-// UseScreen lets Play give a Blu-ray its own screen size (bluray, e.g. 1920x1080) and the other discs the usual
-// one (disc). With no bluray size, the screen is never changed.
-func (p *Playback) UseScreen(screen ports.Screen, disc, bluray [2]int) {
-	p.screen, p.discSize, p.bdSize = screen, disc, bluray
+// UseScreen lets Play set the screen size for each disc: screens gives the one for DVDs and CDs and the one for
+// Blu-rays (such as 1920x1080).
+func (p *Playback) UseScreen(screen ports.Screen, screens func() (disc, bluray [2]int)) {
+	p.screen, p.screens = screen, screens
 }
 
 // UseDVDMenus lets the player offer each menu a DVD has (see DVDMenus).
@@ -116,14 +117,17 @@ func (p *Playback) openMenu(d *domain.Disc, id string) error {
 
 // fitScreen sets the largest picture for the disc about to open. A Blu-ray is 1920x1080, so a bigger size keeps
 // detail; a DVD is at most 720x576 and is never scaled up. The player rebuilds its encoding for the new size,
-// and the bit rate follows the picture's height (BLURAY_BITRATE above 720 lines).
+// and the bit rate follows the picture's height (the Blu-ray bit rate above 720 lines).
 func (p *Playback) fitScreen(d *domain.Disc) {
-	if p.screen == nil || p.bdSize[0] == 0 || p.discSize[0] == 0 {
+	if p.screen == nil {
 		return
 	}
-	size := p.discSize
+	size, bd := p.screens()
 	if d.Format == "bluray" {
-		size = p.bdSize
+		size = bd
+	}
+	if size[0] == 0 {
+		return
 	}
 	if err := p.screen.SetScreenSize(size[0], size[1]); err != nil {
 		log.Printf("WARNING: Screen size %dx%d: %v", size[0], size[1], err)

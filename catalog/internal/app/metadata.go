@@ -1,7 +1,7 @@
 package app
 
 // Metadata: covers and details from TMDB for DVDs (needs a key) and from MusicBrainz for CDs, the genre
-// names in TMDB_LANGUAGE, and the lookups of new discs in the background.
+// names in the TMDB language, and the lookups of new discs in the background.
 
 import (
 	"errors"
@@ -27,7 +27,7 @@ type MetadataConfig struct {
 }
 
 type Metadata struct {
-	cfg     MetadataConfig
+	cfg     func() MetadataConfig // read on each use: the settings screen changes it
 	movies  ports.MovieDB
 	music   ports.MusicDB
 	meta    ports.Metadata
@@ -45,14 +45,24 @@ type Metadata struct {
 	enrichSem chan struct{} // one lookup at a time, background or asked for
 }
 
-func NewMetadata(cfg MetadataConfig, movies ports.MovieDB, music ports.MusicDB, meta ports.Metadata,
+func NewMetadata(cfg func() MetadataConfig, movies ports.MovieDB, music ports.MusicDB, meta ports.Metadata,
 	lib ports.Library, covers ports.Covers, catalog *Catalog) *Metadata {
 	return &Metadata{cfg: cfg, movies: movies, music: music, meta: meta, lib: lib, covers: covers, catalog: catalog,
 		genreCache: map[string]map[string]string{}, genreAliasDB: map[string]string{}, enrichSem: make(chan struct{}, 1)}
 }
 
+// Forget drops what was fetched in the old TMDB language (the genre names), when the settings change it.
+func (m *Metadata) Forget() {
+	m.genreMu.Lock()
+	m.genreCache = map[string]map[string]string{}
+	m.genreMu.Unlock()
+	m.aliasMu.Lock()
+	m.genreAliasDB, m.aliasLoaded = map[string]string{}, false
+	m.aliasMu.Unlock()
+}
+
 // TMDB tells whether DVDs can be looked up (a TMDB key is set).
-func (m *Metadata) TMDB() bool { return m.cfg.TMDBKey != "" }
+func (m *Metadata) TMDB() bool { return m.cfg().TMDBKey != "" }
 
 func lang(l string) [2]string { return [2]string{"language", l} }
 
@@ -78,7 +88,7 @@ func (m *Metadata) tmdbGenreMap(kind string) (map[string]string, error) {
 	if g, ok := m.genreCache[kind]; ok {
 		return g, nil
 	}
-	data, err := m.movies.Get("/genre/"+kind+"/list", lang(m.cfg.TMDBLanguage))
+	data, err := m.movies.Get("/genre/"+kind+"/list", lang(m.cfg().TMDBLanguage))
 	if err != nil {
 		return nil, err
 	}
@@ -97,13 +107,13 @@ func (m *Metadata) tmdbGenreMap(kind string) (map[string]string, error) {
 	return g, nil
 }
 
-// loadGenreAliases fetches the English name of each TMDB genre and its name in TMDB_LANGUAGE
+// loadGenreAliases fetches the English name of each TMDB genre and its name in the TMDB language
 // ("Documentary" and "Documentário"), so the genre tags show one of them. Once, in the background.
 func (m *Metadata) loadGenreAliases() error {
 	m.aliasMu.Lock()
 	done := m.aliasLoaded
 	m.aliasMu.Unlock()
-	if done || m.cfg.TMDBKey == "" || m.cfg.TMDBLanguage == fallbackLanguage {
+	if done || m.cfg().TMDBKey == "" || m.cfg().TMDBLanguage == fallbackLanguage {
 		return nil
 	}
 	aliases := map[string]string{}
@@ -138,13 +148,13 @@ func (m *Metadata) loadGenreAliases() error {
 	return nil
 }
 
-// GenreAliases maps an English genre name to its name in TMDB_LANGUAGE, for the genre tags.
+// GenreAliases maps an English genre name to its name in the TMDB language, for the genre tags.
 func (m *Metadata) GenreAliases() map[string]string {
-	if m.cfg.TMDBLanguage == fallbackLanguage {
+	if m.cfg().TMDBLanguage == fallbackLanguage {
 		return map[string]string{}
 	}
 	out := map[string]string{}
-	for k, v := range domain.LocalGenreNames[strings.SplitN(m.cfg.TMDBLanguage, "-", 2)[0]] {
+	for k, v := range domain.LocalGenreNames[strings.SplitN(m.cfg().TMDBLanguage, "-", 2)[0]] {
 		out[k] = v
 	}
 	m.aliasMu.Lock()
@@ -198,7 +208,7 @@ func (m *Metadata) tmdbLookup(title string, year any, preferTV bool, tvYear any)
 	for _, v := range domain.TitleVariants(title) {
 		want := domain.WordSet(v.Query)
 		for _, kind := range kinds {
-			params := [][2]string{{"query", v.Query}, lang(m.cfg.TMDBLanguage), {"include_adult", "false"}}
+			params := [][2]string{{"query", v.Query}, lang(m.cfg().TMDBLanguage), {"include_adult", "false"}}
 			if compat.Truthy(year) && kind == "movie" {
 				params = append(params, [2]string{"year", compat.Str(year)})
 			}
@@ -254,10 +264,10 @@ func (m *Metadata) tmdbLookup(title string, year any, preferTV bool, tvYear any)
 	return nil, nil
 }
 
-// tmdbOverview is the synopsis in TMDB_LANGUAGE, or else in English: TMDB sends an empty one for
+// tmdbOverview is the synopsis in the TMDB language, or else in English: TMDB sends an empty one for
 // a language the title has no translation in.
 func (m *Metadata) tmdbOverview(kind string, id any, overview any) (any, error) {
-	if compat.Truthy(overview) || m.cfg.TMDBLanguage == fallbackLanguage {
+	if compat.Truthy(overview) || m.cfg().TMDBLanguage == fallbackLanguage {
 		return overview, nil
 	}
 	data, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(fallbackLanguage))
@@ -295,7 +305,7 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 	poster := compat.Str(hit["poster_path"])
 	season := terms.Season
 	if season != nil && hit["tmdb_kind"] == "tv" {
-		data, err := m.movies.Get("/tv/"+compat.Str(hit["tmdb_id"])+"/season/"+compat.Str(season), lang(m.cfg.TMDBLanguage))
+		data, err := m.movies.Get("/tv/"+compat.Str(hit["tmdb_id"])+"/season/"+compat.Str(season), lang(m.cfg().TMDBLanguage))
 		if err != nil {
 			h, ok := isHTTPError(err)
 			if !ok {
@@ -320,7 +330,7 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 		return false, err
 	}
 	meta["overview"] = ov
-	meta["language"] = m.cfg.TMDBLanguage // the details are fetched again when it changes (see EnrichAll)
+	meta["language"] = m.cfg().TMDBLanguage // the details are fetched again when it changes (see EnrichAll)
 	// found by the whole name searched for, not by a shorter part of it: the TMDB title can replace it
 	meta["whole"] = !domain.IsPartOf(compat.Str(hit["matched"]), terms.Title)
 	meta["season"] = season                   // the season whose posters the poster picker shows first
@@ -342,7 +352,7 @@ func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
 	for _, v := range domain.TitleVariants(terms.Title) {
 		want := domain.WordSet(v.Query)
 		for _, kind := range kinds {
-			params := [][2]string{{"query", v.Query}, lang(m.cfg.TMDBLanguage), {"include_adult", "false"}}
+			params := [][2]string{{"query", v.Query}, lang(m.cfg().TMDBLanguage), {"include_adult", "false"}}
 			if compat.Truthy(terms.Year) && kind == "movie" {
 				params = append(params, [2]string{"year", compat.Str(terms.Year)})
 			}
@@ -388,7 +398,7 @@ func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
 func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 	const none = "\x00none"
 	order := []string{}
-	for _, l := range []string{strings.SplitN(m.cfg.TMDBLanguage, "-", 2)[0], "en", none} {
+	for _, l := range []string{strings.SplitN(m.cfg().TMDBLanguage, "-", 2)[0], "en", none} {
 		dup := false
 		for _, o := range order {
 			dup = dup || o == l
@@ -455,7 +465,7 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 
 // tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand.
 func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
-	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(m.cfg.TMDBLanguage))
+	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(m.cfg().TMDBLanguage))
 	if err != nil {
 		return nil, err
 	}
@@ -474,7 +484,7 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		"tmdb_kind":  kind,
 		"tmdb_id":    id,
 		"overview":   ov,
-		"language":   m.cfg.TMDBLanguage,
+		"language":   m.cfg().TMDBLanguage,
 		"tmdb_title": compat.FirstTruthy("", r["title"], r["name"]),
 		"tmdb_year":  resultYear(r),
 		"rating":     r["vote_average"],
@@ -557,8 +567,8 @@ var errBusy = fail(503, "lookup_busy", "A background lookup is still running, tr
 // Lookup looks a disc up again, by its own title or by query. It gives whether something was found
 // and, for a CD, whether a cover was.
 func (m *Metadata) Lookup(d *domain.Disc, query string) (found, cover bool, err error) {
-	if d.Kind != "cd" && m.cfg.TMDBKey == "" {
-		return false, false, fail(400, "tmdb_not_set", "Set TMDB_API_KEY in the .env file to search for DVDs")
+	if d.Kind != "cd" && m.cfg().TMDBKey == "" {
+		return false, false, fail(400, "tmdb_not_set", "Add a TMDB key in the settings to search for DVDs")
 	}
 	if !m.acquire(60 * time.Second) {
 		return false, false, errBusy
@@ -582,8 +592,8 @@ func (m *Metadata) CheckPosters(d *domain.Disc) error {
 	if d.Kind == "cd" {
 		return fail(400, "posters_need_video", "Posters come from TMDB, which only has films and series")
 	}
-	if m.cfg.TMDBKey == "" {
-		return fail(400, "tmdb_not_set", "Set TMDB_API_KEY in the .env file to search for DVDs")
+	if m.cfg().TMDBKey == "" {
+		return fail(400, "tmdb_not_set", "Add a TMDB key in the settings to search for DVDs")
 	}
 	return nil
 }
@@ -704,7 +714,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 }
 
 // refreshDetails fetches the synopsis, genres, title and rating of the disc's TMDB match again,
-// in TMDB_LANGUAGE (the year stays as matched).
+// in the TMDB language (the year stays as matched).
 func (m *Metadata) refreshDetails(id string, meta map[string]any) error {
 	details, err := m.tmdbDetails(compat.Str(meta["tmdb_kind"]), meta["tmdb_id"])
 	if err != nil {
@@ -730,7 +740,7 @@ func (m *Metadata) EnrichAll() {
 	lib := m.lib.Load()
 	for _, d := range m.catalog.Current() {
 		isCD := d.Kind == "cd"
-		if !isCD && m.cfg.TMDBKey == "" {
+		if !isCD && m.cfg().TMDBKey == "" {
 			continue // DVDs need a TMDB key
 		}
 		if m.meta.Has(d.ID) {
@@ -748,8 +758,8 @@ func (m *Metadata) EnrichAll() {
 			}
 			if skip {
 				// Details fetched in another language (or before the language was kept) are
-				// fetched again in TMDB_LANGUAGE, keeping the match and the poster.
-				if !isCD && compat.Truthy(old["tmdb_id"]) && !compat.Equal(old["language"], m.cfg.TMDBLanguage) {
+				// fetched again in the TMDB language, keeping the match and the poster.
+				if !isCD && compat.Truthy(old["tmdb_id"]) && !compat.Equal(old["language"], m.cfg().TMDBLanguage) {
 					if err := m.refreshDetails(d.ID, old); err != nil {
 						log.Printf("WARNING: Details failed for '%s': %v", d.Title, err)
 						time.Sleep(2 * time.Second)

@@ -5,8 +5,7 @@
 #   make env KEY=value  use value as the default of that setting (e.g. SERVER_IP=10.0.0.5)
 #
 # Defaults, from first to last choice: KEY=value given to make, the value already in .env,
-# a value detected on this machine (IP, Tailscale, free ports, CPU cores, Intel GPU, locale,
-# time zone, media folders), the value in .env.example.
+# a value detected on this machine (IP, Tailscale, free ports, media folders), the value in .env.example.
 # Needs a POSIX shell: Linux, macOS, WSL, or Git Bash on Windows.
 
 SHELL := /bin/sh
@@ -101,26 +100,6 @@ free_port() {
   printf '%s' "$p"
 }
 
-cpus() { nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 0; }
-
-timezone() {
-  if [ -n "${TZ:-}" ]; then printf '%s' "${TZ#:}"
-  elif [ -f /etc/timezone ]; then cat /etc/timezone
-  else readlink /etc/localtime 2>/dev/null | sed 's|.*zoneinfo/||'
-  fi
-}
-
-# Locale as xx_YY or xx, e.g. pt_BR; fails for C/POSIX.
-locale_id() {
-  l=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
-  if [ -z "$l" ] && [ $darwin = 1 ]; then l=$(defaults read -g AppleLocale 2>/dev/null || true); fi
-  l=${l%%.*}; l=${l%%@*}
-  case $l in
-    [a-z][a-z]_[A-Z][A-Z]|[a-z][a-z]) printf '%s' "$l" ;;
-    *) return 1 ;;
-  esac
-}
-
 # --- Detected defaults: detect_KEY prints the value; failing means "use .env.example" ---
 
 detect_SERVER_IP() {
@@ -159,44 +138,10 @@ detect_NEKO_ADMIN_PASSWORD() { randpw 24; }
 detect_CATALOG_PORT() { free_port 8080; }
 detect_NEKO_PORT() { free_port 8081 "$chosen_CATALOG_PORT"; }
 
-# NTSC (30) in the Americas and East Asia, PAL (25) elsewhere.
-detect_STREAM_FPS() {
-  case $(timezone) in
-    America/Argentina/*|America/Buenos_Aires|America/Montevideo|America/Asuncion) printf 25 ;;
-    America/*|US/*|Canada/*|Brazil/*|Mexico/*|Asia/Tokyo|Japan|Asia/Seoul|ROK|Asia/Taipei|Asia/Manila|Pacific/Guam) printf 30 ;;
-    ?*) printf 25 ;;
-    *) return 1 ;;
-  esac
-}
-
-# 1080p costs far more CPU than 720p (see .env.example).
-detect_BLURAY_RESOLUTION() {
-  n=$(cpus)
-  if [ "$n" -ge 8 ]; then printf 1920x1080
-  elif [ "$n" -ge 4 ]; then note "$n CPU threads here: 1280x720 for Blu-ray"; printf 1280x720
-  else note "$n CPU threads here: Blu-ray kept at STREAM_RESOLUTION"; printf ''
-  fi
-}
-
-# x264 gains little past 4 threads at these sizes; fewer on a smaller CPU.
-detect_ENCODER_THREADS() {
-  n=$(cpus)
-  [ "$n" -ge 1 ] 2>/dev/null || return 1
-  if [ "$n" -lt 4 ]; then note "$n CPU threads here: the encoder gets $n"; printf '%s' "$n"; else printf 4; fi
-}
-
-detect_DVD_MENU_LANGUAGE() { l=$(locale_id) && printf '%s' "${l%%_*}"; }
-
-detect_TMDB_LANGUAGE() {
-  l=$(locale_id) || return 1
-  case $l in *_*) printf '%s-%s' "${l%%_*}" "${l#*_}" ;; *) return 1 ;; esac
-}
-
 # --- Checks --------------------------------------------------------------------
 
 bad() { printf '  %s%s%s\n' "$Y" "$*" "$R" >&2; return 1; }
 is_uint() { case $1 in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
-is_size() { case $1 in [1-9]*x[1-9]*) is_uint "${1%%x*}" && is_uint "${1#*x}" ;; *) return 1 ;; esac; }
 
 valid() {
   key=$1; val=$2
@@ -214,24 +159,6 @@ valid() {
       [ "$key" = CATALOG_PORT ] || [ "$val" != "$chosen_CATALOG_PORT" ] || { bad "must differ from CATALOG_PORT"; return 1; } ;;
     NEKO_PUBLIC_URL)
       case $val in ''|http://?*|https://?*) ;; *) bad "empty or an http(s):// URL"; return 1 ;; esac ;;
-    STREAM_RESOLUTION)
-      is_size "$val" || { bad "WIDTHxHEIGHT, e.g. 1024x576"; return 1; } ;;
-    BLURAY_RESOLUTION)
-      [ -z "$val" ] || is_size "$val" || { bad "empty or WIDTHxHEIGHT, e.g. 1920x1080"; return 1; } ;;
-    STREAM_FPS)
-      is_uint "$val" && [ "$val" -ge 1 ] && [ "$val" -le 120 ] || { bad "frames per second, e.g. 25 or 30"; return 1; } ;;
-    *_BITRATE)
-      is_uint "$val" && [ "$val" -gt 0 ] || { bad "kbit/s, a whole number"; return 1; } ;;
-    ENCODER_THREADS)
-      is_uint "$val" && [ "$val" -ge 1 ] && [ "$val" -le 64 ] || { bad "a number of threads, e.g. 4"; return 1; } ;;
-    STREAM_KEYINT)
-      [ -z "$val" ] || { is_uint "$val" && [ "$val" -ge 1 ]; } || { bad "empty or frames between keyframes, e.g. 60"; return 1; } ;;
-    STREAM_H264_PROFILE)
-      case $val in ''|constrained-baseline|main|high) ;; *) bad "empty, constrained-baseline, main or high"; return 1 ;; esac ;;
-    DVD_DEINTERLACE)
-      case $val in yadif|yadif2x|blend|bob|off) ;; *) bad "yadif, yadif2x, blend, bob or off"; return 1 ;; esac ;;
-    DVD_*_LANGUAGE)
-      case $val in ''|[a-z][a-z]) ;; *) bad "two lowercase letters (pt, en, es...) or empty"; return 1 ;; esac ;;
   esac
 }
 

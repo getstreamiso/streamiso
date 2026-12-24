@@ -19,9 +19,9 @@ const sectorSize = 2048
 
 // DVDReader reads the menus of DVD images, once per image (it implements ports.DVDMenus).
 type DVDReader struct {
-	// MenuLanguage is the player's menu language (DVD_MENU_LANGUAGE, such as "pt"). A disc may hold its menus
-	// once per language; like the player, the reader takes that language's, else the first.
-	MenuLanguage string
+	// MenuLanguage is the player's menu language (the DVD menu language setting, such as "pt"). A disc may hold
+	// its menus once per language; like the player, the reader takes that language's, else the first.
+	MenuLanguage func() string
 
 	mu    sync.Mutex
 	cache map[string]*domain.DVDLayout
@@ -32,13 +32,14 @@ func (r *DVDReader) Layout(path string) (*domain.DVDLayout, error) {
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	lang := r.MenuLanguage()
+	key := fmt.Sprintf("%s|%d|%d|%s", path, st.Size(), st.ModTime().UnixNano(), lang)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if l, ok := r.cache[key]; ok {
 		return l, nil
 	}
-	l, err := ReadDVDLayout(path, r.MenuLanguage)
+	l, err := ReadDVDLayout(path, lang)
 	if err != nil {
 		return nil, err
 	}
