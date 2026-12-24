@@ -2,16 +2,20 @@
 // the texts on the cards. Season and disc numbers must be read as the catalog reads them (ParseSeason and
 // ParseFilmDisc in catalog/internal/domain/titles.go).
 
-import type { Disc, Kind } from "../shared/types";
+import type { Disc } from "../shared/types";
 import { fmtTime } from "../shared/format";
 import { t, tn } from "../shared/i18n";
 
 export interface Prefs {
   sort: SortKey;
-  genre: string;
-  kind: "" | Kind;
-  /** Leave out the discs already watched / listened to (the "Hide watched" switch, on by default). */
-  hideSeen: boolean;
+}
+
+/** What the bar on top shows: the favorites, or one library (by its name). */
+export type Tab = { favorites: true } | { library: string };
+
+/** The discs of a tab. */
+export function tabDiscs(all: Disc[], tab: Tab): Disc[] {
+  return "favorites" in tab ? all.filter((d) => d.favorite) : all.filter((d) => d.libraries.indexOf(tab.library) !== -1);
 }
 
 export type SortKey = "title" | "year-desc" | "year-asc" | "added" | "series";
@@ -195,12 +199,10 @@ export function discTags(aliases: Record<string, string>, d: Disc): string[] {
   });
 }
 
-/** The discs that pass the filters, in the chosen order. */
+/** The discs that match the search, in the chosen order. */
 export function visibleList(discs: Disc[], prefs: Prefs, filter: string, aliases: Record<string, string>): Disc[] {
   const q = filter.trim().toLowerCase();
   const list = discs.filter((d) => {
-    if (prefs.genre && discTags(aliases, d).indexOf(prefs.genre) === -1) return false;
-    if (prefs.kind && d.kind !== prefs.kind) return false;
     if (q) {
       const hay = (d.title + " " + (d.sort_title || "") + " " + (d.artist || "") + " " +
         d.genres.concat(discTags(aliases, d)).join(" ")).toLowerCase();
@@ -213,11 +215,6 @@ export function visibleList(discs: Disc[], prefs: Prefs, filter: string, aliases
 }
 
 // ------------------------------------------------------------------------- texts
-
-/** "watched" for DVDs, "listened" for audio CDs. */
-export function seenWord(d: Disc): string {
-  return t(d.kind === "cd" ? "card.seen.cd" : "card.seen.dvd");
-}
 
 /** "Watched" for DVDs, "Listened" for audio CDs. */
 export function seenLabel(d: Disc): string {
@@ -250,12 +247,6 @@ export function subText(d: Disc): string {
   return parts.join(" · ");
 }
 
-/** Hidden by the eye button: a disc already watched / listened to, or a group whose discs all are. */
-export function seenHidden(item: Item, prefs: Prefs): boolean {
-  if (!prefs.hideSeen) return false;
-  return isGroup(item) ? item.discs.every((d) => d.watched) : !!item.watched;
-}
-
 /** Number of discs behind the cards (a group stands for several). */
 export function discCount(items: Item[]): number {
   return items.reduce((n, it) => n + (isGroup(it) ? it.discs.length : 1), 0);
@@ -279,22 +270,25 @@ export interface Section {
 
 export interface Layout {
   sections: Section[];
-  /** The count next to the logo. */
+  /** How many discs the tab (or the search) holds. */
   count: string;
   /** Shown when no card is: why. */
-  empty: "none" | "no-match" | "all-seen" | null;
+  empty: "none" | "no-favorites" | "no-match" | null;
 }
 
 /**
- * The library as shown: discs in progress first, in a section of their own (even when already watched; one
- * that belongs to a season also stays in its group's card), then one section per kind.
+ * A tab as shown: discs in progress first, in a section of their own (even when already watched; one that
+ * belongs to a season also stays in its group's card), then one section per kind. A search looks through
+ * every library, and leaves the discs in progress where they are.
  */
-export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Record<string, string>): Layout {
-  const list = visibleList(all, prefs, filter, aliases);
-  const progress = list.filter((d) => d.resume);
+export function layout(all: Disc[], tab: Tab, prefs: Prefs, filter: string, aliases: Record<string, string>): Layout {
+  const searching = filter.trim() !== "";
+  const pool = searching ? all : tabDiscs(all, tab);
+  const list = visibleList(pool, prefs, filter, aliases);
+  const progress = searching ? [] : list.filter((d) => d.resume);
   const grouped: Record<string, boolean> = {};
   for (const it of collapse(list)) if (isGroup(it)) for (const d of it.discs) grouped[d.id] = true;
-  const rest = list.filter((d) => !d.resume || grouped[d.id]);
+  const rest = list.filter((d) => searching || !d.resume || grouped[d.id]);
 
   const sections: Section[] = [];
   if (progress.length) {
@@ -305,37 +299,15 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   }
   // DVDs and CDs are not mixed. Headings only matter when both exist, or under the "Continue" section.
   const kinds: Record<string, boolean> = {};
-  for (const d of all) kinds[d.kind] = true;
+  for (const d of list) kinds[d.kind] = true;
   const showHeadings = !!(kinds.dvd && kinds.cd) || progress.length > 0;
-  let shown = progress.filter((d) => !grouped[d.id]).length; // the others count in their group
-  let hiddenSeen = 0;
   for (const [kind, heading] of [["dvd", t("dvds")], ["cd", t("musicCds")]] as const) {
     const items = collapse(rest.filter((d) => d.kind === kind));
-    const visible = items.filter((it) => !seenHidden(it, prefs));
-    hiddenSeen += discCount(items) - discCount(visible);
-    shown += discCount(visible);
-    if (visible.length) sections.push({ title: showHeadings ? heading : "", items: visible, progress: false });
+    if (items.length) sections.push({ title: showHeadings ? heading : "", items, progress: false });
   }
 
-  let count = "";
-  if (all.length) count = shown === all.length ? tn("discs", all.length) : t("count.of", { shown, total: all.length });
-
   let empty: Layout["empty"] = null;
-  if (!all.length) empty = "none";
-  else if (!list.length) empty = "no-match";
-  else if (!sections.length && hiddenSeen) empty = "all-seen";
-  return { sections, count, empty };
-}
-
-/** The eye button's texts: "watched" for DVDs, "listened" for CDs, "played" for a mix. */
-export function seenLabels(all: Disc[], prefs: Prefs): { text: string; title: string; aria: string } {
-  const hasCd = all.some((d) => d.kind === "cd");
-  const kind = prefs.kind === "cd" ? "listened" : prefs.kind === "dvd" || !hasCd ? "watched" : "played";
-  const word = t(kind === "listened" ? "seenWord.listened" : kind === "watched" ? "seenWord.watched" : "seenWord.played");
-  // says what is on screen: "Hide watched" (highlighted) while they are hidden, "Show watched" while shown
-  return {
-    text: t(prefs.hideSeen ? "seen.hide" : "seen.show", { word }),
-    title: t(prefs.hideSeen ? "seen.hiddenTitle" : "seen.shownTitle", { word }),
-    aria: t("seen.hide", { word }),
-  };
+  if (searching && !list.length) empty = "no-match";
+  else if (!pool.length) empty = "favorites" in tab ? "no-favorites" : "none";
+  return { sections, count: list.length ? tn("discs", list.length) : "", empty };
 }

@@ -157,6 +157,30 @@ func TestResumeSurvivesReopening(t *testing.T) {
 	}
 }
 
+func TestFavoritesSurviveReopening(t *testing.T) {
+	f := files(t)
+	s := open(t, f)
+	uid := addUser(t, s, "Ana", true).ID
+	other := addUser(t, s, "Bia", false).ID
+	r := s.UserDiscs()
+	_ = r.SetWatched(uid, "a", true)
+	_ = r.SetFavorite(uid, "a", true) // a favorite keeps the watched mark
+	_ = r.SetFavorite(uid, "b", true)
+	_ = r.SetFavorite(uid, "b", false)
+
+	s.Close()
+	r = open(t, f).UserDiscs()
+	if got := r.Favorites(uid); !reflect.DeepEqual(got, map[string]bool{"a": true}) {
+		t.Errorf("favorites after reopening: %v, want only a", got)
+	}
+	if !r.Watched(uid)["a"] {
+		t.Error("a: the watched mark went with the favorite")
+	}
+	if len(r.Favorites(other)) != 0 {
+		t.Error("another user sees the favorites")
+	}
+}
+
 func TestRefusesANewerSchema(t *testing.T) {
 	f := files(t)
 	s := open(t, f)

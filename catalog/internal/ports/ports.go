@@ -31,13 +31,15 @@ type Metadata interface {
 	Has(id string) bool
 }
 
-// UserDiscs holds what is each user's own about a disc, by user id and fingerprint: whether they watched it
-// and where they left it.
+// UserDiscs holds what is each user's own about a disc, by user id and fingerprint: whether they watched it,
+// whether it is one of their favorites, and where they left it.
 type UserDiscs interface {
 	Resume(uid int64, fp string) map[string]any
 	SetResume(uid int64, fp string, entry map[string]any) // nil forgets it
 	Watched(uid int64) map[string]bool                    // the discs the user watched (or listened to)
 	SetWatched(uid int64, fp string, watched bool) error
+	Favorites(uid int64) map[string]bool // the user's favorite discs
+	SetFavorite(uid int64, fp string, favorite bool) error
 }
 
 // Users holds the accounts and their login sessions. A session is found by the hash of its token

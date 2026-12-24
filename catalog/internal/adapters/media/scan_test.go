@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -116,6 +117,27 @@ func TestScanOnceWhenFoldersAreTheSame(t *testing.T) {
 	}
 	if n := New(libs).Scan().Len(); n != 2 {
 		t.Errorf("the same folder in several libraries: found %d discs, want 2", n)
+	}
+}
+
+func TestScanTellsTheLibrariesOfADisc(t *testing.T) {
+	media := t.TempDir()
+	writeImage(t, filepath.Join(media, "A.iso"), dvdImage("A"))
+	writeImage(t, filepath.Join(media, "Kids", "B.iso"), dvdImage("B"))
+	libs := func() []domain.Library {
+		return []domain.Library{
+			{Name: "Movies", Kind: domain.LibraryVideo, Folders: []string{media}},
+			{Name: "Kids", Kind: domain.LibraryVideo, Folders: []string{filepath.Join(media, "Kids")}},
+			{Name: "Music", Kind: domain.LibraryMusic, Folders: []string{media}},
+		}
+	}
+	got := map[string][]string{}
+	for _, d := range New(libs).Scan().Values() {
+		got[filepath.Base(d.Path)] = d.Libraries
+	}
+	want := map[string][]string{"A.iso": {"Movies"}, "B.iso": {"Movies", "Kids"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("libraries %v, want %v", got, want)
 	}
 }
 

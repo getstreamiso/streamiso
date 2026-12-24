@@ -154,7 +154,11 @@ export function Settings() {
   }
 
   useEffect(() => {
-    loadSettings().then(show, (err) => setNote({ text: errorText(err, t("set.loadFailed")), error: true }));
+    loadSettings().then((a) => {
+      show(a);
+      // opened from the library's "Settings" (/account#settings): to them, once they are on the page
+      if (window.location.hash === "#settings") setTimeout(() => document.getElementById("settings")?.scrollIntoView(), 0);
+    }, (err) => setNote({ text: errorText(err, t("set.loadFailed")), error: true }));
   }, []);
 
   if (!values || !answer) {

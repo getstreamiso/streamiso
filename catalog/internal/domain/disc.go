@@ -25,6 +25,7 @@ type Disc struct {
 	Tracks     []Span
 	GenresAuto []string
 	UserCover  string
+	Libraries  []string // the names of the libraries whose folders hold it
 
 	mu         sync.Mutex
 	coverFound *bool // set by a CD lookup, read once by the lookup's answer

@@ -407,6 +407,28 @@ func (s *Scanner) scanISO(root, p string, perDir map[string]int, next map[string
 	}
 }
 
+// librariesOf are the names of the libraries of the disc's kind with a folder that holds it.
+func librariesOf(libraries []domain.Library, d *domain.Disc) []string {
+	kind := domain.LibraryVideo
+	if d.Kind == "cd" {
+		kind = domain.LibraryMusic
+	}
+	p := filepath.ToSlash(d.Path)
+	out := []string{}
+	for _, l := range libraries {
+		if l.Kind != kind {
+			continue
+		}
+		for _, f := range l.Folders {
+			if domain.InFolder(filepath.ToSlash(filepath.Clean(f)), p) {
+				out = append(out, l.Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // found is a file a scan found, and the library folder it was found in.
 type found struct{ root, path string }
 
@@ -447,6 +469,9 @@ func (s *Scanner) Scan() *domain.Catalog {
 	next := map[string]isoHeader{}
 	for _, f := range isos {
 		cat.Put(s.scanISO(f.root, f.path, perDir, next))
+	}
+	for _, d := range cat.Values() {
+		d.Libraries = librariesOf(set.Libraries, d)
 	}
 	s.cacheMu.Lock()
 	s.cache = next // images that are gone leave the cache

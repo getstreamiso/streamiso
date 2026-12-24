@@ -52,6 +52,10 @@ export interface Disc {
   genres: string[];
   synopsis: string;
   watched: boolean;
+  /** One of the user's favorites. */
+  favorite: boolean;
+  /** The names of the libraries whose folders hold it. */
+  libraries: string[];
   cover_fill: boolean;
   resume: Resume | null;
   tmdb_series: number | null;
@@ -73,6 +77,8 @@ export interface LibraryAnswer {
   genres: string[];
   genre_aliases: Record<string, string>;
   folders: string[]; // the libraries' folders; none while no library is set
+  /** The libraries, in the order of the settings: a tab each. */
+  libraries: { name: string; kind: "video" | "music" }[];
   tmdb: boolean;
   playing: string | null;
 }
