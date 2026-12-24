@@ -1,7 +1,7 @@
 // The library page: the discs as cards, the filters on top, and the windows (a season's discs, the editor).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
-import { api, json } from "../shared/api";
+import { api, json, SESSION } from "../shared/api";
 import { focusQuietly } from "../shared/format";
 import { t, tParts } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
@@ -140,7 +140,7 @@ export function Library({ me }: { me: Me }) {
   const actions: DiscActions = {
     play(d, resume) {
       setOpening(d.title);
-      api<{ player_url: string }>("/api/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
+      api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
         markPlaying();
         // Give VLC a moment to start before opening the stream.
         setTimeout(() => { window.location.href = res.player_url; }, 1200);

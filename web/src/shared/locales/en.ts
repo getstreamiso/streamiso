@@ -392,6 +392,7 @@ export const en = {
   "err.bad_code": "No device is showing this code: check it, or ask the device for a new one",
   "err.no_such_request": "This code expired: ask for a new one",
   "err.quick_connect_busy": "Too many devices are waiting for Quick Connect: try again in a few minutes",
+  "err.no_such_session": "There is no such session",
   "err.bad_key_name": "Give the key a name",
   "err.own_admin": "You cannot take away your own administrator rights",
   "err.own_account": "You cannot delete your own account",

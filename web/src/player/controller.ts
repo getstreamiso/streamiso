@@ -2,7 +2,7 @@
 // talks to the stream page in the iframe (player/www/index.html), and decides when the controls show.
 // The view (Player.tsx) draws its state and calls its methods.
 
-import { answerText } from "../shared/api";
+import { answerText, SESSION } from "../shared/api";
 import { t } from "../shared/i18n";
 import type { PlayerInfo, PlayerStatus, Track, TrackChoice } from "../shared/types";
 
@@ -173,8 +173,8 @@ export class PlayerController {
       this.revealIfReady();
     }, 25000);
 
-    call<PlayerInfo>("/api/player").then((r) => {
-      const d = r.body;
+    call<{ player: PlayerInfo }>(SESSION).then((r) => {
+      const d = r.body.player ?? ({} as PlayerInfo);
       this.resumePending = !!d.resume;
       const change: Partial<State> = { resumeAt: d.resume_at || 0, frameSrc: d.url, bluray: d.format === "bluray" };
       if (d.kind === "cd") {
@@ -251,7 +251,7 @@ export class PlayerController {
   cmd(action: string, value?: unknown): Promise<unknown> {
     const body: Record<string, unknown> = { action };
     if (value !== undefined) body.value = value;
-    return call<{ error?: string; code?: string; params?: Record<string, string | number> }>("/api/player/cmd", body).then((r) => {
+    return call<{ error?: string; code?: string; params?: Record<string, string | number> }>(SESSION + "/command", body).then((r) => {
       if (!r.ok) this.showToast(answerText(r.body) || t("toast.commandFailed"));
       setTimeout(() => this.poll(), 250);
       return r;
@@ -398,7 +398,7 @@ export class PlayerController {
   poll(): void {
     if (this.polling || document.hidden) return;
     this.polling = true;
-    call<PlayerStatus>("/api/player/status").then((r) => {
+    call<PlayerStatus>(SESSION + "/status").then((r) => {
       this.polling = false;
       const st = r.body;
       if (st.state === "idle") {
@@ -543,7 +543,7 @@ export class PlayerController {
       /* ignore */
     }
     const go = () => location.replace("/");
-    fetch("/api/stop", { method: "POST" }).then(go, go);
+    fetch(SESSION + "/stop", { method: "POST" }).then(go, go);
   }
 
   // ------------------------------------------------------------------ keys
