@@ -38,7 +38,11 @@ services:
     restart: unless-stopped
     ports:
       - "${CATALOG_PORT}:8080"
+      # Apps find the server on the network by asking this UDP port
+      - "7360:7360/udp"
     environment:
+      PUBLIC_PORT: "${CATALOG_PORT}"
+      DISCOVERY_PORT: "${DISCOVERY_PORT:-}"
       NEKO_PORT: "${NEKO_PORT}"
       NEKO_PUBLIC_URL: "${NEKO_PUBLIC_URL}"
       NEKO_PASSWORD: "${NEKO_PASSWORD}"

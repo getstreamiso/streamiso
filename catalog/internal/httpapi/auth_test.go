@@ -181,6 +181,10 @@ func TestAppTokensAndDevices(t *testing.T) {
 
 	if code, body, cors := callApp(h, "GET", "/api/info", "", "null", "", ""); code != 200 || cors != "null" || field(t, body, "product") != "StreamISO" {
 		t.Errorf("/api/info from a TV app: %d %s (CORS %q)", code, body, cors)
+	} else if id, _ := field(t, body, "id").(string); len(id) != 32 || field(t, body, "name") != "StreamISO" {
+		t.Errorf("/api/info has no server id or name: %s", body)
+	} else if again := mustGet(t, h, "/api/info", ""); field(t, again, "id") != id {
+		t.Errorf("the server id changed: %s", again)
 	}
 
 	// a TV app logs in, from the origin "null", and keeps its token
