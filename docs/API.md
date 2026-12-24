@@ -14,7 +14,7 @@ A browser logs in with `POST /api/auth/login`, and is then known by a session co
 `SameSite=Strict`) that lasts 90 days after its last use. An app logs in with `POST /api/auth/token` and sends the
 token it gets as `Authorization: Bearer <token>`; it lasts a year after its last use. An administrator's **API
 key**, for scripts, is sent the same way and never lapses. Every route below needs a user, except: `/api/setup`,
-`/api/auth/*`, `/api/info` and `/healthz`. Without a user, the API answers `401` with the code
+`/api/auth/*`, `/api/info`, the two Quick Connect routes an app calls and `/healthz`. Without a user, the API answers `401` with the code
 `login_required`, or `setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
 
 What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
@@ -23,10 +23,18 @@ and posters only with `can_edit` (else `403`, `not_allowed`). Each user has thei
 own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
 user who opened it. A new account starts with none.
 
+**Jellyfin accounts.** When the settings allow it (`jellyfin_url`, `jellyfin_login`), a name that is not a
+StreamISO account's logs in with a Jellyfin server's user: the catalog checks the name and password with
+`POST /Users/AuthenticateByName` (and closes the session Jellyfin opens for it). The first login makes the account
+here, linked to the Jellyfin user by its id; `jellyfin` is true in it. Its password is never stored: it cannot be
+changed here (`409 jellyfin_account`). With `jellyfin_admins`, each login takes the administrator rights from
+Jellyfin. A Jellyfin user whose name a StreamISO account has cannot log in (`409 jellyfin_name_taken`, for an
+administrator to rename one of them); a StreamISO account's name always goes to its own password.
+
 A user, as these routes give it:
 
 ```json
-{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620}
+{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620, "jellyfin": false}
 ```
 
 `lang` is the interface's language (`en`, `pt-BR`), or `""` for the browser's.
@@ -38,7 +46,7 @@ A user, as these routes give it:
 | `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
 | `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
 | `POST /api/auth/logout` | anyone | Ends the session: the cookie's, or the bearer token's |
-| `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "setup_needed"}`, for an app to recognise the server |
+| `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "setup_needed", "jellyfin_login"}`, for an app to recognise the server (and to say that Jellyfin accounts work too) |
 | `POST /api/quickconnect` | anyone, any origin | `{"device"?}`: a Quick Connect code for an app to show, `{"code", "secret", "expires"}` (below) |
 | `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
@@ -58,6 +66,7 @@ A user, as these routes give it:
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks and positions; not oneself (`409 own_account`) |
 | `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
+| `POST /api/settings/jellyfin/test` | administrator | `{"url"}`: checks a Jellyfin server's address before it is saved, `{"name", "version"}` (`502 jellyfin_unreachable`) |
 
 Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
 random salt); sessions and keys as the SHA-256 of their token.
@@ -116,6 +125,8 @@ The settings live in the database. On the first start they come from `.env` (the
 | `deinterlace` | One of `choices.deinterlace` (`off` for none) |
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
 | `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
+| `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
+| `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
 
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
 library again.
@@ -205,6 +216,9 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_password` | 400 | | A password under 4 or over 256 characters |
 | `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
+| `jellyfin_unreachable` | 502 | | The Jellyfin server did not answer (a login with a Jellyfin account, or its test) |
+| `jellyfin_account` | 409 | | A Jellyfin account's password, which is changed in Jellyfin |
+| `jellyfin_name_taken` | 409 | `name` | A Jellyfin user logs in for the first time with a StreamISO account's name |
 | `no_such_device` | 404 | | No device or key with that id (or another user's) |
 | `bad_key_name` | 400 | | An API key without a name |
 | `bad_code` | 404 | | No device is showing that Quick Connect code (or it expired) |

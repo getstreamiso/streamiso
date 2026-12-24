@@ -12,14 +12,14 @@ import (
 
 // ---------------------------------------------------------------------------------- accounts
 
-const userCols = "id, name, admin, can_edit, kinds, lang, created"
+const userCols = "id, name, admin, can_edit, kinds, lang, created, jellyfin_id"
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanUser(row scanner, extra ...any) (*domain.User, error) {
 	var u domain.User
 	var kinds string
-	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created}, extra...)
+	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created, &u.JellyfinID}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -38,8 +38,8 @@ func (s *Store) CountUsers() (int, error) {
 
 // CreateUser adds an account and sets its ID.
 func (s *Store) CreateUser(u *domain.User, passwordHash string) error {
-	res, err := s.db.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created)
+	res, err := s.db.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created, jellyfin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created, u.JellyfinID)
 	if err != nil {
 		return err
 	}
@@ -55,6 +55,14 @@ func (s *Store) UserByName(name string) (*domain.User, string, error) {
 	var hash string
 	u, err := scanUser(s.db.QueryRow("SELECT "+userCols+", password FROM users WHERE name = ?", name), &hash)
 	return u, hash, err
+}
+
+// UserByJellyfinID is the account linked to that Jellyfin user, or nil.
+func (s *Store) UserByJellyfinID(id string) (*domain.User, error) {
+	if id == "" {
+		return nil, nil
+	}
+	return scanUser(s.db.QueryRow("SELECT "+userCols+" FROM users WHERE jellyfin_id = ?", id))
 }
 
 func (s *Store) ListUsers() ([]domain.User, error) {
@@ -113,7 +121,7 @@ func (s *Store) CreateSession(hash string, ss *domain.Session) error {
 
 func (s *Store) SessionByToken(hash string) (*domain.Session, *domain.User, error) {
 	var ss domain.Session
-	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, "+sessionCols+
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, u.jellyfin_id, "+sessionCols+
 		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), sessionDest(&ss)...)
 	if err != nil || u == nil {
 		return nil, nil, err

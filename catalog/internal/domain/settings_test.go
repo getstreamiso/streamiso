@@ -79,3 +79,25 @@ func TestScreens(t *testing.T) {
 		t.Errorf("Blu-ray: %v", bd)
 	}
 }
+
+func TestJellyfinSettings(t *testing.T) {
+	s := DefaultSettings()
+	s.JellyfinURL, s.JellyfinLogin = " http://192.168.0.10:8096/ ", true
+	if err := s.Clean(); err != nil || s.JellyfinURL != "http://192.168.0.10:8096" {
+		t.Errorf("a good address: %v, %q", err, s.JellyfinURL)
+	}
+	for _, bad := range []string{"192.168.0.10:8096", "ftp://nas", "http://", "http://user:pw@nas:8096", "http://nas/?a=1"} {
+		s := DefaultSettings()
+		s.JellyfinURL = bad
+		var ve *ValueError
+		if err := s.Clean(); !errors.As(err, &ve) || ve.Params["field"] != "jellyfin_url" {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	s = DefaultSettings()
+	s.JellyfinLogin = true
+	var ve *ValueError
+	if err := s.Clean(); !errors.As(err, &ve) || ve.Params["field"] != "jellyfin_login" {
+		t.Errorf("Jellyfin login without an address: %v", err)
+	}
+}

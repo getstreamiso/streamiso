@@ -105,6 +105,9 @@ var migrations = []string{
 	ALTER TABLE sessions_new RENAME TO sessions;
 	CREATE INDEX sessions_user ON sessions (user_id);
 	CREATE TABLE secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;`,
+	// 4: an account may be a Jellyfin user's, who logs in with Jellyfin's password (and has none here)
+	`ALTER TABLE users ADD COLUMN jellyfin_id TEXT NOT NULL DEFAULT '';
+	CREATE UNIQUE INDEX users_jellyfin ON users (jellyfin_id) WHERE jellyfin_id != '';`,
 }
 
 func (s *Store) migrate() error {

@@ -225,3 +225,30 @@ func TestMigrationKeepsSessions(t *testing.T) {
 		t.Fatalf("after the migration: %+v, %v, %v", ss, u, err)
 	}
 }
+
+func TestJellyfinUsers(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	u := &domain.User{Name: "Carla", Kinds: domain.AllKinds, JellyfinID: "id-carla", Created: 1}
+	if err := s.CreateUser(u, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.UserByJellyfinID("id-carla"); err != nil || got == nil || got.ID != u.ID || got.JellyfinID != "id-carla" {
+		t.Errorf("UserByJellyfinID: %+v, %v", got, err)
+	}
+	if got, _ := s.UserByJellyfinID(""); got != nil {
+		t.Errorf("an empty id found %+v", got)
+	}
+	other := &domain.User{Name: "Other", Kinds: domain.AllKinds, JellyfinID: "id-carla", Created: 1}
+	if err := s.CreateUser(other, ""); err == nil {
+		t.Error("two accounts linked to one Jellyfin user")
+	}
+	for _, name := range []string{"Ana", "Bia"} { // StreamISO's own accounts share the empty id
+		if err := s.CreateUser(&domain.User{Name: name, Kinds: domain.AllKinds, Created: 1}, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

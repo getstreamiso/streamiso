@@ -61,7 +61,7 @@ function Profile({ me, onChange }: { me: Me; onChange(me: Me): void }) {
   );
 }
 
-function Password() {
+function Password({ jellyfin }: { jellyfin: boolean }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -82,6 +82,15 @@ function Password() {
     } catch (err) {
       setNote({ text: errorText(err, t("ed.saveFailed")), error: true });
     }
+  }
+
+  if (jellyfin) {
+    return (
+      <section class="panel">
+        <h3>{t("acc.changePassword")}</h3>
+        <p class="muted">{t("acc.jellyfinPassword")}</p>
+      </section>
+    );
   }
 
   return (
@@ -147,10 +156,12 @@ function UserForm({ user, me, onDone }: { user: Me | null; me: Me; onDone(): voi
       <label>{t("acc.name")}
         <input type="text" required maxLength={64} value={name} onInput={(e) => setName(value(e))} />
       </label>
-      <label>{user ? t("acc.newPassword") : t("acc.password")}
-        <input type="password" autocomplete="new-password" required={!user} minLength={4} value={password}
-          onInput={(e) => setPassword(value(e))} />
-      </label>
+      {user?.jellyfin ? <p class="muted small">{t("acc.jellyfinUser")}</p> : (
+        <label>{user ? t("acc.newPassword") : t("acc.password")}
+          <input type="password" autocomplete="new-password" required={!user} minLength={4} value={password}
+            onInput={(e) => setPassword(value(e))} />
+        </label>
+      )}
       <label class="check"><input type="checkbox" checked={admin} disabled={self}
         onChange={(e) => setAdmin((e.target as HTMLInputElement).checked)} /> {t("acc.admin")}</label>
       <label class="check" hidden={admin}><input type="checkbox" checked={canEdit}
@@ -200,6 +211,7 @@ function Users({ me }: { me: Me }) {
                 <span class="avatar" aria-hidden="true">{u.name.charAt(0).toUpperCase()}</span>
                 <span>{u.name}{u.id === me.id ? " (" + t("acc.you") + ")" : ""}</span>
                 {u.admin && <span class="tag">{t("acc.admin")}</span>}
+                {u.jellyfin && <span class="tag tag-muted">Jellyfin</span>}
                 <div class="spacer" />
                 <button type="button" onClick={() => setEditing(u)}>{t("acc.edit")}</button>
               </li>
@@ -239,7 +251,7 @@ export function Account({ me: first }: { me: Me }) {
       <main class="acc-page">
         <h2>{t("acc.title")}</h2>
         <Profile me={me} onChange={setMe} />
-        <Password />
+        <Password jellyfin={!!me.jellyfin} />
         <QuickConnect onDone={() => setDevices((v) => v + 1)} />
         <Devices everyone={me.admin} version={devices} />
         {me.admin && <Users me={me} />}

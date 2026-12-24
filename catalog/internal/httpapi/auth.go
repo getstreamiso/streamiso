@@ -163,7 +163,7 @@ func userView(u *domain.User) map[string]any {
 		kinds[i] = k
 	}
 	return map[string]any{"id": u.ID, "name": u.Name, "admin": u.Admin, "can_edit": u.MayEdit(), "kinds": kinds,
-		"lang": u.Lang, "created": u.Created}
+		"lang": u.Lang, "created": u.Created, "jellyfin": u.JellyfinID != ""}
 }
 
 // secure: the browser reached the server over HTTPS (itself, or a reverse proxy that says so).
@@ -353,10 +353,12 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// handleInfo is what an app needs to know before it logs in. It is open to every origin.
+// handleInfo is what an app needs to know before it logs in (and whether Jellyfin's users may). It is open to
+// every origin.
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
+	set := s.settings.Get()
 	writeJSON(w, 200, map[string]any{"product": "StreamISO", "version": config.Version,
-		"setup_needed": s.accounts.SetupNeeded()})
+		"setup_needed": s.accounts.SetupNeeded(), "jellyfin_login": set.JellyfinLogin && set.JellyfinURL != ""})
 }
 
 // ---------------------------------------------------------------------------------- one's own account

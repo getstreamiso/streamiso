@@ -37,3 +37,17 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, settingsView(cur))
 }
+
+// handleJellyfinTest checks a Jellyfin server's address before it is saved: {"url"} gives {"name", "version"}.
+func (s *Server) handleJellyfinTest(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	name, version, err := s.accounts.TestJellyfin(str(payload, "url"))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"name": name, "version": version})
+}

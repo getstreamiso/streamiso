@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,6 +36,11 @@ type Settings struct {
 
 	// Access
 	AllowedHosts []string `json:"allowed_hosts"` // public names the server is reached by
+
+	// Jellyfin accounts: a name that is not a StreamISO account's may log in with a Jellyfin server's user
+	JellyfinURL    string `json:"jellyfin_url"`    // the server, such as http://192.168.0.10:8096; "" for none
+	JellyfinLogin  bool   `json:"jellyfin_login"`  // Jellyfin's users may log in
+	JellyfinAdmins bool   `json:"jellyfin_admins"` // and Jellyfin's administrators are StreamISO's
 }
 
 // The choices the settings screen offers.
@@ -158,6 +164,7 @@ func (s *Settings) Clean() error {
 		}
 	}
 	s.AllowedHosts = hosts
+	s.JellyfinURL = strings.TrimRight(strings.TrimSpace(s.JellyfinURL), "/")
 
 	switch {
 	case len(s.TMDBKey) > 200 || strings.ContainsAny(s.TMDBKey, " \t\r\n"):
@@ -206,6 +213,15 @@ func (s *Settings) Clean() error {
 		if len(h) > 253 || !hostNameRE.MatchString(h) {
 			return &ValueError{Code: "bad_host", Msg: "Not a host name: " + h, Params: map[string]any{"host": h}}
 		}
+	}
+	if s.JellyfinURL != "" {
+		u, err := url.Parse(s.JellyfinURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+			u.RawQuery != "" || u.Fragment != "" || len(s.JellyfinURL) > 500 {
+			return badSetting("jellyfin_url", "use an address such as http://192.168.0.10:8096")
+		}
+	} else if s.JellyfinLogin {
+		return badSetting("jellyfin_login", "Jellyfin login needs the Jellyfin server's address")
 	}
 	return nil
 }

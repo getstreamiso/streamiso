@@ -3,6 +3,7 @@
 package ports
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -47,6 +48,7 @@ type Users interface {
 	CreateUser(u *domain.User, passwordHash string) error
 	UserByID(id int64) (*domain.User, error)              // nil when there is none
 	UserByName(name string) (*domain.User, string, error) // and the password hash; nil when none
+	UserByJellyfinID(id string) (*domain.User, error)     // the account linked to that Jellyfin user; nil when none
 	ListUsers() ([]domain.User, error)                    // by name
 	UpdateUser(u *domain.User) error                      // name, rights, language
 	SetPasswordHash(id int64, hash string) error
@@ -65,6 +67,24 @@ type Users interface {
 	// Secret is the server's secret of that name, made by fresh the first time.
 	Secret(name string, fresh func() []byte) ([]byte, error)
 }
+
+// Jellyfin checks a name and password with a Jellyfin server (base is its address, such as
+// http://192.168.0.10:8096). A wrong name or password is ErrJellyfinLogin; a server that does not answer, or not
+// as Jellyfin does, another error.
+type Jellyfin interface {
+	Authenticate(base, name, password string) (*JellyfinUser, error)
+	// Info is the server's name and version, to check the address (GET /System/Info/Public).
+	Info(base string) (name, version string, err error)
+}
+
+// JellyfinUser is who a Jellyfin server says logged in.
+type JellyfinUser struct {
+	ID, Name string
+	Admin    bool
+}
+
+// ErrJellyfinLogin is a name and password that Jellyfin refused.
+var ErrJellyfinLogin = errors.New("Jellyfin refused the name or password")
 
 // SettingsStore keeps the settings of the settings screen.
 type SettingsStore interface {
