@@ -9,8 +9,48 @@
   <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0d0f1c">
+  <style>
+    /* The app's splash screen, while the library loads (shared/appSplash.ts takes it away). It is here, not in
+       the bundle, so that it shows before any script runs. */
+    #app-splash { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 26px; background: radial-gradient(ellipse at 50% 40%, #1b2140 0%, #0d0f1c 70%);
+      transition: opacity .35s ease; }
+    #app-splash.gone { opacity: 0; pointer-events: none; }
+    #app-splash svg { width: min(34vw, 180px); height: auto; animation: splash-pop .6s cubic-bezier(.2, .9, .3, 1.2) both; }
+    #app-splash .wave { animation: splash-wave 1.4s ease-in-out infinite; }
+    #app-splash .wave:nth-child(2) { animation-delay: .18s; }
+    #app-splash .wave:nth-child(3) { animation-delay: .36s; }
+    #app-splash .name { font: 700 clamp(24px, 4vw, 34px)/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      letter-spacing: .01em; color: #fff; animation: splash-rise .6s .15s ease-out both; }
+    #app-splash .name b { color: #f0b429; font-weight: 700; }
+    @keyframes splash-pop { from { opacity: 0; transform: scale(.85); } }
+    @keyframes splash-rise { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes splash-wave { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #app-splash * { animation: none !important; } }
+  </style>
 </head>
 <body>
+  <div id="app-splash" aria-hidden="true">
+    <svg viewBox="20 20 290 360" role="presentation">
+      <defs><linearGradient id="splash-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f0a020"/></linearGradient></defs>
+      <circle cx="132" cy="200" r="94.7" fill="#0d0f1c" stroke="url(#splash-gold)" stroke-width="24.6"/>
+      <circle cx="132" cy="200" r="68.2" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="3.3"/>
+      <path d="M111.94 159.88 L111.94 240.12 L176.58 200 Z" fill="url(#splash-gold)" stroke="url(#splash-gold)" stroke-width="13.4" stroke-linejoin="round"/>
+      <g fill="none" stroke="url(#splash-gold)" stroke-linecap="round" stroke-width="13.4">
+        <path class="wave" d="M230.7 128.3 A122 122 0 0 1 230.7 271.7"/>
+        <path class="wave" d="M250.1 114.2 A146 146 0 0 1 250.1 285.8"/>
+        <path class="wave" d="M269.5 100.1 A170 170 0 0 1 269.5 299.9"/>
+      </g>
+    </svg>
+    <div class="name">Stream<b>ISO</b></div>
+  </div>
+  <script>
+    // Once a tab: coming back from the player, the library is there at once.
+    try {
+      if (sessionStorage.getItem("streamisoSplash")) document.getElementById("app-splash").remove();
+      else sessionStorage.setItem("streamisoSplash", "1");
+    } catch (e) {}
+  </script>
   <div id="app"></div>
   <script type="module" src="/src/library/main.tsx"></script>
 </body>

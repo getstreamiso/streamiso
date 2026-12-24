@@ -41,11 +41,15 @@ func (sessMeta) Read(string) map[string]any         { return nil }
 func (sessMeta) Store(string, map[string]any) error { return nil }
 func (sessMeta) Has(string) bool                    { return false }
 
+type sessCovers struct{ ports.Covers }
+
+func (sessCovers) Version(*domain.Disc) int64 { return 3 }
+
 type sessDiscs struct{}
 
 func (sessDiscs) Scan() *domain.Catalog {
 	c := domain.NewCatalog()
-	c.Put(&domain.Disc{ID: "d1", FP: "fp1", Kind: "dvd", Title: "Heat", State: "/media/dvd/Heat.iso", Path: "/media/dvd/Heat.iso"})
+	c.Put(&domain.Disc{ID: "d1", FP: "fp1", Kind: "dvd", Title: "Heat", Year: "1995", State: "/media/dvd/Heat.iso", Path: "/media/dvd/Heat.iso"})
 	return c
 }
 
@@ -59,7 +63,7 @@ func TestSessionsAPI(t *testing.T) {
 	state := &sessState{}
 	s.catalog = app.NewCatalog(sessDiscs{})
 	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), nil, state, s.catalog, nil)
-	s.playback = app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), nil, sessVideo{}, s.catalog, s.library)
+	s.playback = app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
 	s.sessions = app.NewPlayerSessions(s.playback)
 	h := s.Handler()
 	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
@@ -98,6 +102,12 @@ func TestSessionsAPI(t *testing.T) {
 	if len(viewers) != 2 || field(t, body, "viewers", "0", "user", "name") != "Bia" ||
 		field(t, body, "viewers", "0", "device", "name") != "Living room TV" || field(t, body, "viewers", "1", "user", "name") != "Ana" {
 		t.Errorf("the viewers: %s", body)
+	}
+
+	// what the splash screen shows
+	if field(t, body, "player", "name") != "Heat" || field(t, body, "player", "year") != 1995.0 ||
+		field(t, body, "player", "cover") != "/api/cover/d1?v=3" || field(t, body, "player", "cover_fill") != true {
+		t.Errorf("the splash screen's fields: %s", body)
 	}
 
 	// the routes of before are the session "main"

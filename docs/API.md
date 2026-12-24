@@ -375,8 +375,10 @@ The session (above), and in `player` what is open now (before: `GET /api/player`
 }
 ```
 
-Audio CDs add `artist`, `cover` and `tracks` (`[{n, title, artist, start, length}]`, seconds). Nothing open:
-`title` and `id` are `null`.
+With a disc open it also has what a splash screen shows while the disc opens: `name` (the title, your edits over
+the automatic one), `year`, `season` and `disc` (the grouping fields, as in the library), `cover`
+(`/api/cover/<id>?v=<n>`) and `cover_fill` (the cover fills its frame). Audio CDs add `artist` and `tracks`
+(`[{n, title, artist, start, length}]`, seconds). Nothing open: `title` and `id` are `null`.
 
 `url` is built from the `Host` the request used, so ask the server by the same address the video will be
 reached at (or set `NEKO_PUBLIC_URL`). It contains the player password; it is meant for the viewer.

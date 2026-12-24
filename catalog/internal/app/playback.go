@@ -418,7 +418,8 @@ func (p *Playback) Stop() error {
 	return nil
 }
 
-// Info is what is open: title, kind, the position it resumes from and, for a CD, its tracks and cover.
+// Info is what is open: title, kind, the position it resumes from, its cover and, for a CD, its tracks. For the
+// splash screen that shows while it opens, also its name, year, season and disc as the library shows them.
 func (p *Playback) Info() map[string]any {
 	d := p.Playing()
 	out := map[string]any{"title": nil, "id": nil, "kind": "dvd", "format": nil}
@@ -433,10 +434,13 @@ func (p *Playback) Info() map[string]any {
 		if res != nil {
 			out["resume_at"] = res.Time
 		}
+		for k, v := range p.library.Shown(d) {
+			out[k] = v
+		}
+		out["cover"] = fmt.Sprintf("/api/cover/%s?v=%d", d.ID, p.covers.Version(d))
 		if d.Kind == "cd" {
 			out["artist"] = d.Artist
 			out["tracks"] = cdTracksView(d)
-			out["cover"] = fmt.Sprintf("/api/cover/%s?v=%d", d.ID, p.covers.Version(d))
 		}
 	}
 	return out
