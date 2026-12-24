@@ -101,7 +101,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 ## How it works
 
 ```
-Browser / TV ──> catalog (port 8080) ── writes ──> ./state/current ──> player opens the disc
+Browser / TV ──> catalog (port 8080) ── writes ──> state/current ──> player opens the disc
       │               │
       │               └── player controls ──> remote-control port 4212 (internal only)
       └───────── WebRTC (port 8081) <── player (libVLC, no window)
@@ -171,7 +171,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
-| `state/current` | The disc being played, read by the player (see below) |
+| `state/current` (the `state` volume) | The disc being played, read by the player (see below) |
 | `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`, `menu-<n>`), read by the player |
 | `state/settings.json` | The stream and DVD settings, written by the catalog whenever they change and read by the player before each disc |
 
