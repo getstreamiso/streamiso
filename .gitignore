@@ -1,9 +1,8 @@
 # Local changes to docker-compose.yml (the discs' folder, the IP), kept out of git
 docker-compose.override.yml
 
-# Runtime data (library edits, covers, TMDB cache, playback state)
+# Runtime data (library edits, covers, TMDB cache)
 data/
-state/
 
 # Python
 __pycache__/

@@ -22,7 +22,7 @@ services:
       SERVER_IP: "192.168.0.10"
     volumes:
       - *discs
-      - "./state:/state:ro"
+      - "state:/state:ro"
       - "hls:/hls"
       - "player-info:/info"
 
@@ -40,10 +40,11 @@ services:
     volumes:
       - *discs
       - "./data:/data"
-      - "./state:/state"
+      - "state:/state"
       - "hls:/hls"
       - "player-info:/info:ro"
 
 volumes:
+  state:       # the disc to open, menu commands and the video settings: written by the catalog, read by the player
   hls:         # plain video (HLS) segments: written by the player, served by the catalog
   player-info: # the player's passwords and Blu-ray track languages: written by the player, read by the catalog
