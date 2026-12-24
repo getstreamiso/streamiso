@@ -36,7 +36,7 @@ describe("translations", () => {
     setLang("pt-BR");
     expect(answerText({ error: "Year: use a value between 1888 and 2100", code: "out_of_range", params: { field: "year", min: 1888, max: 2100 } }))
       .toBe("Ano: use um valor entre 1888 e 2100");
-    expect(answerText({ error: "Lookup failed: HTTP Error 401: Unauthorized", code: "lookup_failed", params: { detail: "HTTP Error 401: Unauthorized" } }))
+    expect(answerText({ error: "Search failed: HTTP Error 401: Unauthorized", code: "search_failed", params: { detail: "HTTP Error 401: Unauthorized" } }))
       .toBe("A busca falhou: HTTP Error 401: Unauthorized");
     expect(answerText({ error: "Something new", code: "brand_new_code" })).toBe("Something new");
     expect(answerText({ error: "Older server" })).toBe("Older server");

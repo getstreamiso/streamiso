@@ -163,13 +163,16 @@ type MovieDB interface {
 type AlbumHit struct {
 	MBID, Title, Artist, Year string
 	Genres                    []string
+	Thumb                     string // a small picture of its front cover, on the Cover Art Archive (it may have none)
 }
 
 // MusicDB finds audio CDs and their covers (MusicBrainz and the Cover Art Archive).
 type MusicDB interface {
 	LookupAlbum(title, artist string) (*AlbumHit, error)
-	FetchCover(mbid string) ([]byte, error) // nil when there is none
-	Pause()                                 // the wait the service asks for between requests
+	SearchAlbums(title, artist string) ([]AlbumHit, error) // for a choice by hand
+	Album(mbid string) (*AlbumHit, error)                  // nil when there is no such album
+	FetchCover(mbid string) ([]byte, error)                // nil when there is none
+	Pause()                                                // the wait the service asks for between requests
 }
 
 // PlainVideo is the HLS stream for TVs whose WebRTC cannot connect (see docs/API.md).

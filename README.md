@@ -73,7 +73,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Poster grid per library, with "Continue watching" first and a sort button (title, year, recently added, series)
 - Each disc's options in one menu (**⋮**): play or continue, start over, mark watched, add to favorites, edit metadata
 - Automatic covers, synopses, years and genres: **TMDB** for DVDs (free API key), **MusicBrainz + Cover Art Archive** for CDs (no key)
-- Smart matching for long file names (falls back to shorter names, down to the series name), plus a **Search again** button in the editor for manual searches
+- Smart matching for long file names (falls back to shorter names, down to the series name), plus **Search online as** in the editor: it lists what TMDB or MusicBrainz finds, and asks before replacing the details with the one you pick
 - Season discs get the poster of their own season (`Show S02 D1.iso`, or a season set in the editor)
 - The discs of a season, or of a film on several discs (`Titanic Disc 2.iso`), form one card
 - **Choose online poster** in the editor shows every poster TMDB has for the title, and the other titles the search finds
@@ -194,7 +194,7 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 | `GET /api/cover/<id>` | Cover image (custom, next to the disc, downloaded, or generated) |
 | `PUT /api/disc/<id>/meta` | Save or clear your edits |
 | `POST /api/disc/<id>/watched` | Toggle watched / listened |
-| `POST /api/disc/<id>/lookup` | Search online again, optionally with another name |
+| `GET /api/disc/<id>/matches`, `POST /api/disc/<id>/match` | What a search online finds for a name, and the one picked as the disc's details |
 | `POST` and `DELETE /api/disc/<id>/cover` | Upload or remove a custom cover |
 | `GET /api/sessions` | The player sessions: the disc playing, who opened it and who is watching (one session, `main`, for the one player) |
 | `POST /api/sessions/main/play/<id>` | Open a disc (`{"resume": true}` to continue) |
@@ -238,7 +238,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 **Done**
 - DVD ISO library, DVD playback with menus, audio CD (BIN/CUE) library and playback
 - Unprotected Blu-ray images with their menus (see [Blu-ray](#blu-ray))
-- TMDB and MusicBrainz lookups, manual "Search again", custom covers, metadata editing
+- TMDB and MusicBrainz lookups, manual "Search online as", custom covers, metadata editing
 - Streaming-style player bar, menu pad, resume, start button, own loading screen
 - Plain video (HLS) for TVs whose WebRTC cannot connect
 - [Apps](#apps) for Android, Samsung (Tizen) and LG (webOS) TVs, and watching away from home through
@@ -396,7 +396,7 @@ Covers fill their space, cropped at the edges if they are not 2:3. To show a cov
 
 To use another poster than the one picked automatically, open the editor (✎) and click **Choose online poster**. It shows the posters TMDB has for the matched title (a season's own posters first) and, below, the other titles the search finds; type another name in its search box to look further. Picking a poster from another title also takes that title's synopsis, genres and year. For a season or a film on several discs, the poster can go to all of its discs at once. A cover you uploaded, or an image next to the ISO, is still shown first.
 
-If a disc gets no cover or the wrong one, open the editor (✎), type the name of the series, film or album in **Search online as** and click **Search again**. Add the year in parentheses to pick between titles with the same name, e.g. `Will & Grace (2017)` for the revival instead of the 1998 series (for a series, the year it first aired). A season works there too: `Will & Grace (2017) S01` gets the poster of the revival's first season. Long file names such as `Show Name Special Episode Title` are also retried automatically with shorter names (down to the series name), and a result must contain every word of a shortened name to be accepted.
+If a disc gets no cover or the wrong one, open the editor (**Edit metadata** in its ⋮ menu), type the name of the series, film or album in **Search online as** and click **Search** (or leave it empty to search for the disc's own name). The results are listed with their posters and synopses; nothing changes until you pick one and confirm. Then its title, year, genres, synopsis and (unless you untick it) cover replace the current ones, your edits of those fields included; the sort title, season and disc number stay, and the background lookups leave a match picked this way alone. Add the year in parentheses to pick between titles with the same name, e.g. `Will & Grace (2017)` for the revival instead of the 1998 series (for a series, the year it first aired). A season works there too: `Will & Grace (2017) S01` gets the poster of the revival's first season. Long file names such as `Show Name Special Episode Title` are also retried automatically with shorter names (down to the series name), and a result must contain every word of a shortened name to be accepted.
 
 Audio CD covers are shown square. The Cover Art Archive often has art only for a specific release of an album, so when the album itself has none, the releases inside it are tried too.
 

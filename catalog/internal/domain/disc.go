@@ -3,8 +3,6 @@
 // it depends on nothing but compat.
 package domain
 
-import "sync"
-
 // Disc is one entry of the catalog. Year and UserCover are "" when unknown.
 type Disc struct {
 	ID         string
@@ -26,27 +24,6 @@ type Disc struct {
 	GenresAuto []string
 	UserCover  string
 	Libraries  []string // the names of the libraries whose folders hold it
-
-	mu         sync.Mutex
-	coverFound *bool // set by a CD lookup, read once by the lookup's answer
-}
-
-// SetCoverFound records whether a CD lookup found a cover.
-func (d *Disc) SetCoverFound(found bool) {
-	d.mu.Lock()
-	d.coverFound = &found
-	d.mu.Unlock()
-}
-
-// TakeCoverFound gives what the last CD lookup said about the cover, once (ok is false if nothing).
-func (d *Disc) TakeCoverFound() (found, ok bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.coverFound == nil {
-		return false, false
-	}
-	found, d.coverFound = *d.coverFound, nil
-	return found, true
 }
 
 // Catalog keeps the discs in the order they were found.

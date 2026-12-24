@@ -302,6 +302,15 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 		return false, m.meta.Store(d.ID, map[string]any{"miss": true, "season_checked": terms.DiscSeason,
 			"searched": terms.AutoTitle, "checked": now()})
 	}
+	// found by the whole name searched for, not by a shorter part of it: the TMDB title can replace it
+	_, err = m.storeMatch(d, hit, terms, !domain.IsPartOf(compat.Str(hit["matched"]), terms.Title), true)
+	return err == nil, err
+}
+
+// storeMatch keeps a film or series found on TMDB as the disc's details (whole: the TMDB title can replace the
+// disc's), with its poster as the downloaded cover when cover is set and no image of the user's is next to the
+// disc. A disc of a TV season gets that season's poster. It tells whether the poster was saved.
+func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.SearchTerms, whole, cover bool) (bool, error) {
 	poster := compat.Str(hit["poster_path"])
 	season := terms.Season
 	if season != nil && hit["tmdb_kind"] == "tv" {
@@ -318,8 +327,10 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 			hit["season_poster"] = true
 		}
 	}
-	if d.UserCover == "" {
-		if _, err := m.downloadPoster(d, poster); err != nil {
+	got := false
+	if cover && d.UserCover == "" && poster != "" {
+		var err error
+		if got, err = m.downloadPoster(d, poster); err != nil {
 			return false, err
 		}
 	}
@@ -331,13 +342,12 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 	}
 	meta["overview"] = ov
 	meta["language"] = m.cfg().TMDBLanguage // the details are fetched again when it changes (see EnrichAll)
-	// found by the whole name searched for, not by a shorter part of it: the TMDB title can replace it
-	meta["whole"] = !domain.IsPartOf(compat.Str(hit["matched"]), terms.Title)
+	meta["whole"] = whole
 	meta["season"] = season                   // the season whose posters the poster picker shows first
 	meta["season_checked"] = terms.DiscSeason // redone when the season changes (see EnrichAll)
 	meta["searched"] = terms.AutoTitle
 	meta["checked"] = now()
-	return true, m.meta.Store(d.ID, meta)
+	return got, m.meta.Store(d.ID, meta)
 }
 
 // tmdbCandidates lists the TMDB films and series with a poster that the search terms find (from
@@ -379,6 +389,7 @@ func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
 					"title":       compat.FirstTruthy("", r["title"], r["name"]),
 					"year":        resultYear(r),
 					"poster_path": r["poster_path"],
+					"overview":    compat.GetOr(r, "overview", ""),
 				})
 			}
 		}
@@ -481,14 +492,15 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		}
 	}
 	return map[string]any{
-		"tmdb_kind":  kind,
-		"tmdb_id":    id,
-		"overview":   ov,
-		"language":   m.cfg().TMDBLanguage,
-		"tmdb_title": compat.FirstTruthy("", r["title"], r["name"]),
-		"tmdb_year":  resultYear(r),
-		"rating":     r["vote_average"],
-		"genres":     genres,
+		"tmdb_kind":   kind,
+		"tmdb_id":     id,
+		"overview":    ov,
+		"language":    m.cfg().TMDBLanguage,
+		"tmdb_title":  compat.FirstTruthy("", r["title"], r["name"]),
+		"tmdb_year":   resultYear(r),
+		"rating":      r["vote_average"],
+		"genres":      genres,
+		"poster_path": r["poster_path"],
 	}, nil
 }
 
@@ -508,8 +520,16 @@ func (m *Metadata) lookupCD(d *domain.Disc, query string) (bool, error) {
 	if hit == nil {
 		return false, m.meta.Store(d.ID, map[string]any{"miss": true, "checked": now()})
 	}
+	_, err = m.storeAlbum(d, hit, true, false)
+	return err == nil, err
+}
+
+// storeAlbum keeps an album found on MusicBrainz as the disc's details, with its cover from the Cover Art
+// Archive when cover is set; an album picked by hand also gives its title. It tells whether the disc has a
+// cover (also one of the user's, next to it).
+func (m *Metadata) storeAlbum(d *domain.Disc, hit *ports.AlbumHit, cover, picked bool) (bool, error) {
 	gotCover := d.UserCover != ""
-	if !gotCover {
+	if !gotCover && cover {
 		image, err := m.music.FetchCover(hit.MBID)
 		if err != nil {
 			return false, err
@@ -526,12 +546,12 @@ func (m *Metadata) lookupCD(d *domain.Disc, query string) (bool, error) {
 	for i, g := range hit.Genres {
 		genres[i] = g
 	}
-	if err := m.meta.Store(d.ID, map[string]any{"source": "musicbrainz", "mbid": hit.MBID, "year": hit.Year,
-		"genres": genres, "overview": "", "checked": now()}); err != nil {
-		return false, err
+	meta := map[string]any{"source": "musicbrainz", "mbid": hit.MBID, "year": hit.Year, "genres": genres,
+		"overview": "", "checked": now()}
+	if picked {
+		meta["album_title"] = hit.Title
 	}
-	d.SetCoverFound(gotCover)
-	return true, nil
+	return gotCover, m.meta.Store(d.ID, meta)
 }
 
 func (m *Metadata) lookup(d *domain.Disc, query string) (bool, error) {
@@ -564,27 +584,107 @@ func (m *Metadata) release() { <-m.enrichSem }
 
 var errBusy = fail(503, "lookup_busy", "A background lookup is still running, try again in a minute")
 
-// Lookup looks a disc up again, by its own title or by query. It gives whether something was found
-// and, for a CD, whether a cover was.
-func (m *Metadata) Lookup(d *domain.Disc, query string) (found, cover bool, err error) {
-	if d.Kind != "cd" && m.cfg().TMDBKey == "" {
-		return false, false, fail(400, "tmdb_not_set", "Add a TMDB key in the settings to search for DVDs")
+// byHand is the "matched" of a match the user picked, which the background lookups leave alone.
+const byHand = "(chosen by hand)"
+
+var errNoTMDB = fail(400, "tmdb_not_set", "Add a TMDB key in the settings to search for DVDs")
+
+// Matches is what "Search as" finds for a disc, by query or else by the disc's own title, for the user to
+// pick one: TMDB's films and series for a DVD, MusicBrainz's albums for a CD.
+func (m *Metadata) Matches(d *domain.Disc, query string) (map[string]any, error) {
+	if d.Kind == "cd" {
+		title := query
+		if title == "" {
+			title = d.Title
+		}
+		if !m.acquire(60 * time.Second) { // MusicBrainz takes one request a second: not next to the background lookups
+			return nil, errBusy
+		}
+		hits, err := m.music.SearchAlbums(title, d.Artist)
+		m.release()
+		if err != nil {
+			return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
+		}
+		matches := []any{}
+		for _, h := range hits {
+			matches = append(matches, map[string]any{"mbid": h.MBID, "title": h.Title, "artist": h.Artist, "year": h.Year,
+				"thumb": h.Thumb})
+		}
+		return map[string]any{"query": title, "matches": matches}, nil
 	}
-	if !m.acquire(60 * time.Second) {
-		return false, false, errBusy
+	if m.cfg().TMDBKey == "" {
+		return nil, errNoTMDB
 	}
-	found, err = m.lookup(d, query)
-	m.release()
+	terms := m.SearchTerms(d, query)
+	matches, err := m.tmdbCandidates(terms)
 	if err != nil {
-		return false, false, failDetail(502, "lookup_failed", "Lookup failed: ", ErrText(err))
+		return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
 	}
-	cover = true
-	if found {
-		if c, ok := d.TakeCoverFound(); ok {
-			cover = c
+	return map[string]any{"query": terms.Title, "matches": matches}, nil
+}
+
+// Match makes one of the Matches the disc's details: {"tmdb_kind", "tmdb_id"} for a DVD, {"mbid"} for a CD.
+// With cover, its poster (or album cover) becomes the downloaded cover. It tells whether one did.
+func (m *Metadata) Match(d *domain.Disc, payload map[string]any, cover bool) (bool, error) {
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	var kind string
+	var tmdbID any
+	if d.Kind != "cd" {
+		if m.cfg().TMDBKey == "" {
+			return false, errNoTMDB
+		}
+		var ok bool
+		if kind, tmdbID, ok = tmdbRef(payload); !ok {
+			return false, fail(400, "invalid_match", "Invalid choice")
 		}
 	}
-	return found, cover, nil
+	if !m.acquire(60 * time.Second) {
+		return false, errBusy
+	}
+	defer m.release()
+	if d.Kind == "cd" {
+		mbid, _ := payload["mbid"].(string)
+		hit, err := m.music.Album(mbid)
+		if err != nil {
+			return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
+		}
+		if hit == nil {
+			return false, fail(404, "match_not_found", "MusicBrainz has no such album")
+		}
+		m.music.Pause()
+		got, err := m.storeAlbum(d, hit, cover, true)
+		if err != nil {
+			return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
+		}
+		return got && cover, nil
+	}
+	details, err := m.tmdbDetails(kind, tmdbID)
+	if err != nil {
+		if h, ok := isHTTPError(err); ok && h.Code == 404 {
+			return false, fail(404, "match_not_found", "TMDB has no such title")
+		}
+		return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
+	}
+	details["matched"] = byHand
+	got, err := m.storeMatch(d, details, m.SearchTerms(d, ""), true, cover)
+	if err != nil {
+		return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
+	}
+	return got, nil
+}
+
+// tmdbRef reads a TMDB title of a request: {"tmdb_kind": "movie" or "tv", "tmdb_id": a whole number > 0}.
+func tmdbRef(payload map[string]any) (kind string, id any, ok bool) {
+	kind, _ = payload["tmdb_kind"].(string)
+	id = payload["tmdb_id"]
+	num, isNum := id.(interface{ Float64() (float64, error) })
+	if !isNum || !compat.IsInt(id) || (kind != "tv" && kind != "movie") {
+		return "", nil, false
+	}
+	f, _ := num.Float64()
+	return kind, id, f > 0
 }
 
 // CheckPosters fails for a disc that cannot have TMDB posters (a CD, or no TMDB key).
@@ -661,15 +761,8 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 		payload = map[string]any{}
 	}
 	pathV, pathOK := payload["poster_path"].(string)
-	kind, _ := payload["tmdb_kind"].(string)
-	tmdbID := payload["tmdb_id"]
-	idNum, idOK := tmdbID.(interface{ Float64() (float64, error) })
-	idValid := idOK && compat.IsInt(tmdbID)
-	if idValid {
-		f, _ := idNum.Float64()
-		idValid = f > 0
-	}
-	if !pathOK || !posterPathRE.MatchString(pathV) || (kind != "tv" && kind != "movie") || !idValid {
+	kind, tmdbID, idValid := tmdbRef(payload)
+	if !pathOK || !posterPathRE.MatchString(pathV) || !idValid {
 		return fail(400, "invalid_poster", "Invalid poster")
 	}
 	if !m.acquire(60 * time.Second) {
@@ -689,7 +782,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 			if kind == "tv" {
 				meta["season"] = terms.DiscSeason
 			}
-			meta["matched"] = "(chosen by hand)"
+			meta["matched"] = byHand
 			meta["whole"] = true
 		}
 		got, err := m.downloadPoster(d, pathV)
@@ -721,6 +814,7 @@ func (m *Metadata) refreshDetails(id string, meta map[string]any) error {
 		return err
 	}
 	delete(details, "tmdb_year")
+	delete(details, "poster_path") // the poster stays the one found, or chosen
 	out := compat.CopyMap(meta)
 	for k, v := range details {
 		out[k] = v
@@ -747,9 +841,10 @@ func (m *Metadata) EnrichAll() {
 			old := m.meta.Read(d.ID)
 			// Already looked up; DVD lookups are redone when they predate genres or when the
 			// disc's season changed (edited or renamed), so the cover is that season's poster.
-			// A miss is also redone when the title it searches for changed.
+			// A miss is also redone when the title it searches for changed. A match picked by hand
+			// ("Search as", a poster of another title) is never searched for again.
 			rec := libRec(lib, d.FP)
-			skip := isCD
+			skip := isCD || old["matched"] == byHand
 			if !skip {
 				_, hasGenres := old["genres"]
 				_, season := domain.DiscSeason(d, rec)

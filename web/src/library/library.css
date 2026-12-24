@@ -494,3 +494,51 @@ a.btn {
   border-radius: var(--radius);
 }
 a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- "Search as": the results, and the question before replacing ---------- */
+#matches { z-index: 40; }  /* over the editor it was opened from */
+#mt-close { flex: none; width: 44px; height: 44px; padding: 0; background: var(--panel-2); }
+.mt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.mt-item {
+  display: flex;
+  gap: 14px;
+  padding: 8px;
+  text-align: left;
+  background: var(--panel-2);
+}
+.mt-item:hover { border-color: rgba(255, 255, 255, .25); }
+.mt-pic {
+  flex: none;
+  width: 72px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.mt-item.cd .mt-pic { aspect-ratio: 1 / 1; }
+.mt-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mt-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mt-title { font-weight: 700; }
+.mt-overview {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mt-compare { display: flex; align-items: center; gap: 18px; margin: 14px 0; }
+.mt-compare figure { display: flex; flex-direction: column; gap: 4px; width: 160px; margin: 0; }
+.mt-compare img, .mt-nopic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.mt-compare .cd img, .mt-compare .cd .mt-nopic { aspect-ratio: 1 / 1; }
+.mt-arrow { font-size: 28px; color: var(--accent); }
+.mt-overview-full { max-width: 640px; line-height: 1.5; }
+@media (max-width: 700px) {
+  .mt-list { grid-template-columns: 1fr; }
+  .mt-compare figure { width: 120px; }
+}
