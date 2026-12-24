@@ -167,7 +167,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Path | Content |
 |---|---|
-| `data/streamiso.db` | SQLite: your edits (title, year, genres, season, watched, ...) and saved playback positions, keyed by disc fingerprint. On its first start it imports `library.json` and `resume.json` of earlier versions and renames them `*.migrated` |
+| `data/streamiso.db` | SQLite: the discs' edits (title, year, genres, season, ...), the accounts and their sessions, and each user's watched marks and positions, keyed by disc fingerprint. To bring in the `library.json` and `resume.json` of 0.7, see `catalog/tools/import-0.7.sh` |
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
@@ -182,7 +182,7 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 (an ordinary audio file referenced by a cue sheet), or an empty file (close the disc). The player refuses any path outside
 `/media/` or containing `/../`.
 
-**HTTP API** (used by the web UI and the apps; there is no login, and pages on other origins need `API_KEY`, see [`docs/API.md`](docs/API.md#who-may-call-the-api))
+**HTTP API** (used by the web UI and the apps; everything needs a login, and pages on other origins need `API_KEY`, see [`docs/API.md`](docs/API.md#accounts))
 
 | Endpoint | Purpose |
 |---|---|
@@ -239,7 +239,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 - Docker Compose setup, project logo and icons
 
 **Known gaps**
-- No login (see [Limitations and security](#limitations-and-security))
+- The TV apps do not log in yet: they use `API_KEY`, which acts as the first administrator
 - One viewing session at a time
 - Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
@@ -266,7 +266,10 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    ```bash
    docker compose up -d --build
    ```
-3. Open `http://SERVER_IP:8080` and pick a disc.
+3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
+   administrator's account (name and password), then shows the media folders and the discs found in them. Add the
+   other users on the account page (the button with your initial, top right).
+4. Pick a disc.
 
 Test in a desktop browser first, then on the TV.
 
@@ -536,8 +539,9 @@ address, used when the first one does not answer, or always if you choose it.
 
 ## Watching from another network (Tailscale)
 
-StreamISO has no login of its own, so to watch away from home put it behind [Tailscale](https://tailscale.com) (a
-private VPN between your own devices) instead of opening ports on the router.
+To watch away from home, put StreamISO behind [Tailscale](https://tailscale.com) (a private VPN between your own
+devices) instead of opening ports on the router: it has a login now, but the player's port still trusts its password
+alone.
 
 1. Install Tailscale on the server and on the device you will watch on, and sign both into the same account. On a
    Windows server use the Tailscale app for Windows: with the [mirrored networking](#running-on-windows) set up above,
@@ -607,9 +611,9 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Limitations and security
 
-- There is no login and the player password travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
+- Everyone logs in, and each account sees only the kinds of disc it was given and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL, the covers and the plain video are not behind the login yet, and `API_KEY` acts as the first administrator. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
 - The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
-- Anyone who can reach the catalog can edit metadata and start or stop playback. Other websites cannot: the API
+- Other websites cannot use the API with a user's session (the cookie is `SameSite=Strict`), and the API
   refuses requests from pages on other origins unless they carry `API_KEY`, and requests that name the server by a
   public name it was not given in `ALLOWED_HOSTS`, which a website could point at it (DNS rebinding). See
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
@@ -619,7 +623,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Roadmap
 
-- Optional login
+- The TV apps log in themselves (tokens), so `API_KEY` can go
 - More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
 - Cover from the DVD menu frame when no image exists

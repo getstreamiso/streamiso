@@ -4,8 +4,49 @@ The catalog service (`catalog/`, port `CATALOG_PORT`, 8080 by default) serves bo
 a small JSON API. The web page uses nothing else, so any other client (a TV app, a phone remote, a script)
 can do the same. Everything below is relative to `http://<server>:8080`.
 
-**There is no login.** Anyone who can reach the port can play, stop and edit. Keep it on a trusted network
-(or behind a VPN such as Tailscale).
+**Everything needs a login.** The first time, the server has no account, and every page leads to `/setup`, which
+makes the administrator. After that, a browser logs in at `/login`. See [Accounts](#accounts).
+
+## Accounts
+
+A browser logs in with `POST /api/auth/login`, and is then known by a session cookie (`HttpOnly`,
+`SameSite=Strict`) that lasts 90 days after its last use. Every route below needs a user, except: `/api/setup`,
+`/api/auth/*`, `/healthz`, and the covers and plain-video files (`<img>` and `<video>` send no key; a short token
+in their URLs will cover them). Without a user, the API answers `401` with the code `login_required`, or
+`setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
+
+Until the apps log in themselves, a call that carries `API_KEY` (see below) acts as the **first administrator**.
+
+What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
+were given (`dvd`, `bluray`, `cd`; a disc they may not see answers `404`), and edits the discs' details, covers
+and posters only with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks and their
+own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
+user who opened it. A new account starts with none.
+
+A user, as these routes give it:
+
+```json
+{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620}
+```
+
+`lang` is the interface's language (`en`, `pt-BR`), or `""` for the browser's.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/setup` | anyone | `{"needed": true, "folders": [{"path", "dvd", "bluray", "cd"}]}` while there is no account (the media folders and the discs found in each), else `{"needed": false}` |
+| `POST /api/setup` | anyone, once | `{"name", "password", "lang"}`: makes the administrator and logs in (`409 setup_done` afterwards) |
+| `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
+| `POST /api/auth/logout` | anyone | Ends the session |
+| `GET /api/me` | a user | The user |
+| `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name or language |
+| `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions |
+| `GET /api/users` | administrator | `{"users": [...]}`, by name |
+| `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
+| `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
+| `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks and positions; not oneself (`409 own_account`) |
+
+Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
+random salt); sessions as the SHA-256 of their token.
 
 ## Who may call the API
 
@@ -74,6 +115,19 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_host` | 403 | `host` | The server is reached by a name it does not know (above) |
 | `foreign_origin` | 403 | | Another website's call, and no `API_KEY` is set |
 | `bad_api_key` | 403 | | Another origin's call without the right `API_KEY` |
+| `setup_required` | 401 | | No account yet: open `/setup` |
+| `login_required` | 401 | | No session (or it ended) |
+| `setup_done` | 409 | | `POST /api/setup` once there is an account |
+| `wrong_login` | 401 | | Wrong name or password |
+| `too_many_attempts` | 429 | | Too many wrong passwords from this address |
+| `wrong_password` | 403 | | The current password given to change it is wrong |
+| `not_allowed` | 403 | | The account may not do this |
+| `user_exists` | 409 | | Another user has that name (in any case) |
+| `no_such_user` | 404 | | No user with that id |
+| `own_admin` | 409 | | Taking away one's own administrator rights |
+| `own_account` | 409 | | Deleting one's own account |
+| `bad_user_name` | 400 | | A name that is empty or over 64 characters |
+| `bad_password` | 400 | | A password under 4 or over 256 characters |
 
 ## The playback flow
 

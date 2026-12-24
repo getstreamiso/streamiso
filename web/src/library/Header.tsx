@@ -3,6 +3,7 @@
 import type { Ref } from "preact";
 import { t } from "../shared/i18n";
 import type { Prefs, SortKey } from "./catalog";
+import type { Me } from "../shared/session";
 
 interface Props {
   count: string;
@@ -17,6 +18,7 @@ interface Props {
   onRescan(): void;
   /** The Android app's "switch server", when the page runs inside it. */
   onServer: (() => void) | null;
+  me: Me;
 }
 
 export function Header(p: Props) {
@@ -67,6 +69,10 @@ export function Header(p: Props) {
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" /></svg>
         <span class="lbl">{t("refresh")}</span>
       </button>
+      <a id="account" class="btn" href="/account" title={t("header.account")} aria-label={t("header.account") + ": " + p.me.name}>
+        <span class="avatar" aria-hidden="true">{p.me.name.charAt(0).toUpperCase()}</span>
+        <span class="lbl">{p.me.name}</span>
+      </a>
       {/* Only shown inside the Android app, which can switch to another StreamISO server. */}
       <button id="server" type="button" title={t("serverTitle")} aria-label={t("server")} hidden={!p.onServer} onClick={() => p.onServer && p.onServer()}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm0 10h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zm3-7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" /></svg>

@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"streamiso/internal/compat"
@@ -21,7 +22,7 @@ type resumeAt struct{ Title, Time int64 }
 type Playback struct {
 	player  ports.Player
 	state   ports.PlayerState
-	resume  ports.Resume
+	resume  ports.UserDiscs
 	covers  ports.Covers
 	video   ports.PlainVideo
 	catalog *Catalog
@@ -42,6 +43,10 @@ type Playback struct {
 
 	// pending is what the player still has to do for the disc that was just opened. VLC opens
 	// paused, so the first seconds are not lost before the viewer's audio and video connect.
+	// owner is the user who opened the disc: the position saved is theirs (0 after a restart, until someone
+	// opens a disc again).
+	owner atomic.Int64
+
 	pendMu  sync.Mutex
 	pending struct {
 		set    bool
@@ -51,7 +56,7 @@ type Playback struct {
 	}
 }
 
-func NewPlayback(player ports.Player, state ports.PlayerState, resume ports.Resume, covers ports.Covers,
+func NewPlayback(player ports.Player, state ports.PlayerState, resume ports.UserDiscs, covers ports.Covers,
 	video ports.PlainVideo, catalog *Catalog, library *Library) *Playback {
 	return &Playback{player: player, state: state, resume: resume, covers: covers, video: video, catalog: catalog, library: library}
 }
@@ -136,6 +141,10 @@ func (p *Playback) pendingFor(d *domain.Disc) (wait bool, res *resumeAt, ok bool
 
 // rememberPosition saves the playback position (from the status poll, about once per second).
 func (p *Playback) rememberPosition(d *domain.Disc, pos, length, title any) {
+	uid := p.owner.Load()
+	if uid == 0 {
+		return
+	}
 	if wait, res, ok := p.pendingFor(d); ok && (wait || res != nil) {
 		return // still starting up: the position says nothing yet
 	}
@@ -169,11 +178,11 @@ func (p *Playback) rememberPosition(d *domain.Disc, pos, length, title any) {
 			margin = math.Max(60, l*0.03)
 		}
 		if at >= l-margin {
-			p.resume.Set(d.FP, nil) // reached the end: next time starts over
+			p.resume.SetResume(uid, d.FP, nil) // reached the end: next time starts over
 			return
 		}
 	}
-	if last := p.resume.Get(d.FP); len(last) > 0 {
+	if last := p.resume.Resume(uid, d.FP); len(last) > 0 {
 		t, ok := compat.ToFloat(compat.GetOr(last, "time", int64(-99)))
 		if ok && math.Abs(t-at) < 5 {
 			return
@@ -187,7 +196,7 @@ func (p *Playback) rememberPosition(d *domain.Disc, pos, length, title any) {
 	if t, ok := compat.ToFloat(title); ok && t != 0 {
 		titleOut = int64(t)
 	}
-	p.resume.Set(d.FP, map[string]any{"time": int64(at), "length": lenOut, "title": titleOut, "updated": now()})
+	p.resume.SetResume(uid, d.FP, map[string]any{"time": int64(at), "length": lenOut, "title": titleOut, "updated": now()})
 }
 
 // IsOpen tells whether the player was told to open something.
@@ -369,9 +378,9 @@ func (p *Playback) startPlayback(d *domain.Disc) error {
 
 // ---------------------------------------------------------------------------------- the use cases
 
-// Play opens a disc, from where it was left if resume is asked (else it starts over).
-func (p *Playback) Play(d *domain.Disc, resume bool) (map[string]any, error) {
-	entry := p.resume.Get(d.FP)
+// Play opens a disc for a user, from where they left it if resume is asked (else it starts over).
+func (p *Playback) Play(d *domain.Disc, resume bool, uid int64) (map[string]any, error) {
+	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
 	if d.Format == "bluray" {
 		resume = false // see rememberPosition
@@ -383,8 +392,9 @@ func (p *Playback) Play(d *domain.Disc, resume bool) (map[string]any, error) {
 		}
 		res = &resumeAt{Title: compat.Int(compat.FirstTruthy(int64(0), entry["title"])), Time: t}
 	} else if len(entry) > 0 {
-		p.resume.Set(d.FP, nil) // started over on purpose
+		p.resume.SetResume(uid, d.FP, nil) // started over on purpose
 	}
+	p.owner.Store(uid)
 	p.pendMu.Lock()
 	p.pending.set, p.pending.State, p.pending.Wait, p.pending.Resume = true, d.State, true, res
 	p.pendMu.Unlock()

@@ -19,14 +19,14 @@ import (
 type Library struct {
 	lib      ports.Library
 	meta     ports.Metadata
-	resume   ports.Resume
+	resume   ports.UserDiscs
 	covers   ports.Covers
 	state    ports.PlayerState
 	catalog  *Catalog
 	metadata *Metadata
 }
 
-func NewLibrary(lib ports.Library, meta ports.Metadata, resume ports.Resume, covers ports.Covers,
+func NewLibrary(lib ports.Library, meta ports.Metadata, resume ports.UserDiscs, covers ports.Covers,
 	state ports.PlayerState, catalog *Catalog, metadata *Metadata) *Library {
 	return &Library{lib: lib, meta: meta, resume: resume, covers: covers, state: state, catalog: catalog, metadata: metadata}
 }
@@ -52,9 +52,9 @@ func formatView(d *domain.Disc) any {
 	return d.Format
 }
 
-// resumeView is where the disc was left: time, percent and, for a CD, the track.
-func (l *Library) resumeView(d *domain.Disc) any {
-	entry := l.resume.Get(d.FP)
+// resumeView is where the user left the disc: time, percent and, for a CD, the track.
+func (l *Library) resumeView(d *domain.Disc, uid int64) any {
+	entry := l.resume.Resume(uid, d.FP)
 	if len(entry) == 0 || d.Format == "bluray" {
 		return nil
 	}
@@ -111,8 +111,9 @@ func (l *Library) ShownTitle(d *domain.Disc) any {
 	return name + " – " + strings.Join(parts, ", ")
 }
 
-// DiscView is a disc as the UI sees it: the user's edits layered over the automatic values.
-func (l *Library) DiscView(d *domain.Disc, lib map[string]any) map[string]any {
+// DiscView is a disc as a user sees it: the edits layered over the automatic values, and whether that user
+// watched it and where they left it (watched: the user's, from UserDiscs.Watched).
+func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, watched map[string]bool) map[string]any {
 	meta := l.meta.Read(d.ID)
 	ov := libRec(lib, d.FP)
 	var genres any = compat.GetOr(meta, "genres", []any{})
@@ -165,9 +166,9 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any) map[string]any {
 		"year":        year,
 		"genres":      compat.FirstTruthy(auto["genres"], domain.GenreTags(ov["genres"], aliases)),
 		"synopsis":    compat.FirstTruthy(auto["synopsis"], ov["synopsis"]),
-		"watched":     compat.Truthy(ov["watched"]),
+		"watched":     watched[d.FP],
 		"cover_fill":  coverFill,
-		"resume":      l.resumeView(d),
+		"resume":      l.resumeView(d, uid),
 		// the TV series found on TMDB: groups the discs of a season apart from a same-named series
 		"tmdb_series":  series,
 		"season":       season,
@@ -185,16 +186,22 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any) map[string]any {
 }
 
 // View is DiscView with the library read now.
-func (l *Library) View(d *domain.Disc) map[string]any { return l.DiscView(d, l.lib.Load()) }
+func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
+	return l.DiscView(d, l.lib.Load(), uid, l.resume.Watched(uid))
+}
 
-// Discs is the whole library, sorted by sort title, with every genre tag in use and the disc that is open.
-func (l *Library) Discs() (discs []map[string]any, genres []string, aliases map[string]string, playing any) {
+// Discs is the library a user may see, sorted by sort title, with every genre tag in use and the disc that is
+// open.
+func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string, aliases map[string]string, playing any) {
 	lib := l.lib.Load()
+	watched := l.resume.Watched(u.ID)
 	cat := l.catalog.Get(false)
 	playingPath := l.state.Read()
 	discs = make([]map[string]any, 0, cat.Len())
 	for _, d := range cat.Values() {
-		discs = append(discs, l.DiscView(d, lib))
+		if u.CanSee(d) {
+			discs = append(discs, l.DiscView(d, lib, u.ID, watched))
+		}
 	}
 	// by sort title, the order of clients that do not sort themselves (the TV app)
 	sort.SliceStable(discs, func(i, j int) bool {
@@ -221,7 +228,7 @@ func (l *Library) Discs() (discs []map[string]any, genres []string, aliases map[
 	}
 	sort.SliceStable(genres, func(i, j int) bool { return compat.Casefold(genres[i]) < compat.Casefold(genres[j]) })
 	for _, d := range cat.Values() {
-		if d.State == playingPath {
+		if d.State == playingPath && u.CanSee(d) {
 			playing = d.ID
 			break
 		}
@@ -255,8 +262,9 @@ func (l *Library) Covered(d *domain.Disc) bool {
 	return l.covers.Custom(d.FP) != "" || d.UserCover != ""
 }
 
-// SaveEdits replaces the user's edits of a disc and gives its new view.
-func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any) (map[string]any, error) {
+// SaveEdits replaces the edits of a disc, which everyone sees, and the user's own watched mark, and gives the
+// disc's new view.
+func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any, uid int64) (map[string]any, error) {
 	clean, err := domain.CleanMeta(payload)
 	if err != nil {
 		var ve *domain.ValueError
@@ -264,6 +272,11 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any) (map[string]
 			return nil, valueFailure(ve)
 		}
 		return nil, fail(400, "invalid_value", err.Error())
+	}
+	watched := compat.Truthy(clean["watched"])
+	delete(clean, "watched") // each user's own
+	if err := l.resume.SetWatched(uid, d.FP, watched); err != nil {
+		return nil, err
 	}
 	l.lib.Lock()
 	lib := l.lib.Load()
@@ -280,29 +293,16 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any) (map[string]
 	if l.metadata.TMDB() && d.Kind != "cd" {
 		go l.metadata.EnrichAll() // a new season fetches its poster
 	}
-	return l.DiscView(d, lib), nil
+	return l.DiscView(d, lib, uid, l.resume.Watched(uid)), nil
 }
 
-func (l *Library) SetWatched(d *domain.Disc, watched bool) error {
-	l.lib.Lock()
-	defer l.lib.Unlock()
-	lib := l.lib.Load()
-	rec := libRec(lib, d.FP)
-	if watched {
-		rec["watched"] = true
-	} else {
-		delete(rec, "watched")
-	}
-	if len(rec) > 0 {
-		lib[d.FP] = rec
-	} else {
-		delete(lib, d.FP)
-	}
-	return l.lib.Save(lib)
+// SetWatched marks a disc watched (or listened to) by a user, or not.
+func (l *Library) SetWatched(d *domain.Disc, uid int64, watched bool) error {
+	return l.resume.SetWatched(uid, d.FP, watched)
 }
 
-// ForgetResume forgets where the disc was left, so it leaves "Continue watching".
-func (l *Library) ForgetResume(d *domain.Disc) { l.resume.Set(d.FP, nil) }
+// ForgetResume forgets where the user left the disc, so it leaves their "Continue watching".
+func (l *Library) ForgetResume(d *domain.Disc, uid int64) { l.resume.SetResume(uid, d.FP, nil) }
 
 // SaveCover makes an uploaded image the disc's cover.
 func (l *Library) SaveCover(d *domain.Disc, data []byte) error {

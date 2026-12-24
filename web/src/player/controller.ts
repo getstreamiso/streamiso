@@ -87,6 +87,10 @@ async function call<T>(path: string, body?: unknown): Promise<Answer<T>> {
     opts.body = JSON.stringify(body);
   }
   const r = await fetch(path, opts);
+  if (r.status === 401) {
+    window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname + window.location.search);
+    return new Promise<Answer<T>>(() => {}); // the session ended: the page is leaving
+  }
   return { ok: r.ok, status: r.status, body: await r.json() };
 }
 

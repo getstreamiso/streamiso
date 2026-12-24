@@ -17,7 +17,7 @@ import (
 // ---------------------------------------------------------------------------------- library
 
 func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
-	discs, genres, aliases, playing := s.library.Discs()
+	discs, genres, aliases, playing := s.library.Discs(userOf(r))
 	dirs := []string{s.cfg.DVDDir}
 	for _, d := range []string{s.cfg.BlurayDir, s.cfg.CDDir} {
 		if d != "" && !slices.Contains(dirs, d) {
@@ -60,7 +60,16 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "invalid_json", "Invalid JSON")
 		return
 	}
-	view, err := s.library.SaveEdits(d, payload)
+	u := userOf(r)
+	if !u.MayEdit() {
+		// someone who may not edit can still mark the disc watched from the editor
+		if err := s.library.SetWatched(d, u.ID, compat.Truthy(payload["watched"])); err != nil {
+			panic(err)
+		}
+		writeJSON(w, 200, s.library.View(d, u.ID))
+		return
+	}
+	view, err := s.library.SaveEdits(d, payload, u.ID)
 	if err != nil {
 		answerError(w, err)
 		return
@@ -78,7 +87,7 @@ func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	watched := payload != nil && compat.Truthy(payload["watched"])
-	if err := s.library.SetWatched(d, watched); err != nil {
+	if err := s.library.SetWatched(d, userOf(r).ID, watched); err != nil {
 		panic(err)
 	}
 	writeJSON(w, 200, map[string]any{"watched": watched})
@@ -89,7 +98,7 @@ func (s *Server) handleResumeClear(w http.ResponseWriter, r *http.Request) {
 	if d == nil {
 		return
 	}
-	s.library.ForgetResume(d)
+	s.library.ForgetResume(d, userOf(r).ID)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -156,7 +165,7 @@ func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"found": found, "cover": cover, "disc": s.library.View(d)})
+	writeJSON(w, 200, map[string]any{"found": found, "cover": cover, "disc": s.library.View(d, userOf(r).ID)})
 }
 
 var thumbRE = regexp.MustCompile(`/w\d+$`)
@@ -214,7 +223,7 @@ func (s *Server) handlePosterSet(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"disc": s.library.View(d), "covered": s.library.Covered(d)})
+	writeJSON(w, 200, map[string]any{"disc": s.library.View(d, userOf(r).ID), "covered": s.library.Covered(d)})
 }
 
 // ---------------------------------------------------------------------------------- playback
@@ -228,7 +237,7 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := s.playback.Play(d, payload != nil && compat.Truthy(payload["resume"]))
+	out, err := s.playback.Play(d, payload != nil && compat.Truthy(payload["resume"]), userOf(r).ID)
 	if err != nil {
 		panic(err)
 	}

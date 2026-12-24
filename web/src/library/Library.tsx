@@ -13,6 +13,7 @@ import { Header } from "./Header";
 import { focusCard, focusGroup, move } from "./navigation";
 import { loadPrefs, markPlaying, savePrefs, stopIfWeStartedIt } from "./prefs";
 import { SeasonDialog } from "./SeasonDialog";
+import type { Me } from "../shared/session";
 
 interface Data {
   discs: Disc[];
@@ -29,7 +30,7 @@ declare global {
   }
 }
 
-export function Library() {
+export function Library({ me }: { me: Me }) {
   const [data, setData] = useState<Data | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -156,9 +157,7 @@ export function Library() {
         alert(t("saveFailedRetry"));
       });
     },
-    edit(d) {
-      setEditingId(d.id);
-    },
+    edit: me.can_edit ? (d) => setEditingId(d.id) : null,
     // Forgets where the disc was left: it leaves "Continue watching" and next time starts over.
     forgetResume(d) {
       updateDisc(d.id, { resume: null });
@@ -215,7 +214,7 @@ export function Library() {
       const disc = itemEl && itemEl.dataset.id ? st.discs.find((d) => d.id === itemEl.dataset.id) : undefined;
       if (itemEl && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
-        if (disc) st.actions.edit(disc);
+        if (disc && st.actions.edit) st.actions.edit(disc);
         return;
       }
       if (itemEl && (e.key === "w" || e.key === "W")) {
@@ -269,6 +268,7 @@ export function Library() {
         onPrefs={changePrefs}
         onRescan={rescan}
         onServer={onServer}
+        me={me}
       />
 
       <main>

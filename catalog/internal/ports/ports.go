@@ -30,11 +30,34 @@ type Metadata interface {
 	Has(id string) bool
 }
 
-// Resume holds where each disc was left, by fingerprint.
-type Resume interface {
-	All() map[string]any
-	Get(fp string) map[string]any
-	Set(fp string, entry map[string]any) // nil forgets it
+// UserDiscs holds what is each user's own about a disc, by user id and fingerprint: whether they watched it
+// and where they left it.
+type UserDiscs interface {
+	Resume(uid int64, fp string) map[string]any
+	SetResume(uid int64, fp string, entry map[string]any) // nil forgets it
+	Watched(uid int64) map[string]bool                    // the discs the user watched (or listened to)
+	SetWatched(uid int64, fp string, watched bool) error
+}
+
+// Users holds the accounts and their login sessions. A session is found by the hash of its token
+// (domain.TokenHash); the token itself is never stored.
+type Users interface {
+	CountUsers() (int, error)
+	// CreateUser adds an account and sets its ID.
+	CreateUser(u *domain.User, passwordHash string) error
+	UserByID(id int64) (*domain.User, error)              // nil when there is none
+	UserByName(name string) (*domain.User, string, error) // and the password hash; nil when none
+	ListUsers() ([]domain.User, error)                    // by name
+	UpdateUser(u *domain.User) error                      // name, rights, language
+	SetPasswordHash(id int64, hash string) error
+	DeleteUser(id int64) error
+	FirstAdmin() (*domain.User, error) // the oldest administrator, or nil
+
+	CreateSession(hash string, uid int64, device string, now int64) error
+	// SessionUser is the user of a session last used after notBefore (else nil), and marks it used now.
+	SessionUser(hash string, now, notBefore int64) (*domain.User, error)
+	DeleteSession(hash string) error
+	DeleteUserSessions(uid int64, except string) error // all of a user's sessions but one ("" for none)
 }
 
 // PlayerState is what the player opens: an image path, or "" for nothing. The player container watches it.

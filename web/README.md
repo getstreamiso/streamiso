@@ -13,6 +13,7 @@ StreamISO needs nothing but Docker.
 |---|---|
 | `src/shared` | The API client, the types of the API's answers ([`../docs/API.md`](../docs/API.md)), time and size formatting, the translations |
 | `src/library` | The library page |
+| `src/account` | The account pages, one bundle (`account.html`): `/setup` (the first run), `/login`, and `/account` (one's profile and, for an administrator, the users) |
 | `src/player` | The player page |
 | `public` | Copied as is: icons, logo, the web app manifest |
 

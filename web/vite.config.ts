@@ -17,6 +17,7 @@ export default defineConfig({
       input: {
         index: resolve(__dirname, "index.html"),
         player: resolve(__dirname, "player.html"),
+        account: resolve(__dirname, "account.html"),
       },
     },
   },

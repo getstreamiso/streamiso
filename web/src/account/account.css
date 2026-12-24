@@ -1,0 +1,28 @@
+/* The account pages: the setup, the login, and the account page. The rest comes from library.css. */
+.acc-center { display: flex; flex-direction: column; align-items: center; padding-top: 8vh; }
+.acc-logo { height: 64px; margin-bottom: 28px; }
+.panel.acc-panel { max-width: 460px; }
+.acc-panel p { line-height: 1.5; }
+.acc-step { margin: 0 0 14px; }
+.acc-choices { display: flex; gap: 12px; margin-top: 14px; }
+.acc-choices button { flex: 1; padding: 16px; background: var(--panel-2); }
+.acc-choices button[aria-pressed="true"] { color: #111; background: var(--accent); font-weight: 700; }
+.acc-folders { list-style: none; margin: 14px 0 0; padding: 0; }
+.acc-folders li { padding: 10px 14px; background: var(--panel-2); border-radius: var(--radius); }
+.acc-folders li + li { margin-top: 8px; }
+.acc-folders code { word-break: break-all; }
+.acc-ok { margin: 14px 0 0; color: var(--accent); }
+[hidden] { display: none !important; }
+
+.acc-page { max-width: 860px; }
+.acc-page .panel { max-width: none; }
+.acc-page .panel + .panel { margin-top: 24px; }
+.acc-page h3 { margin: 0 0 12px; font-size: 18px; }
+.acc-page select { display: block; width: 100%; margin-top: 6px; background: var(--panel-2); }
+.acc-users { list-style: none; margin: 0; padding: 0; }
+.acc-users li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--panel-2); }
+.acc-users li:first-child { border-top: none; }
+.acc-users .tag { font-size: 12px; color: #111; background: var(--accent); padding: 1px 8px; border-radius: 999px; }
+.acc-users button { padding: 6px 12px; font-size: 14px; background: var(--panel-2); }
+.acc-kinds { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
+.panel .acc-kinds label.check { margin-top: 0; }

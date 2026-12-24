@@ -10,9 +10,10 @@ import (
 	"strings"
 )
 
-// Which callers may use the API. There is no login, so a browser must not let another website use it: a page
-// anywhere on the internet, opened on the same network, could otherwise start or stop discs, edit the library
-// or read the player's password from /api/player.
+// Which pages may use the API, before asking who the user is (auth.go). The session cookie is SameSite=Strict,
+// so another website's page cannot use a user's session; this check also keeps it from using the API key's
+// user, and answers it plainly. Without it, a page anywhere on the internet, opened on the same network, could
+// start or stop discs, edit the library or read the player's password from /api/player.
 //
 // A browser names the page behind every request it sends across origins (and every POST) in the Origin
 // header. A request to /api/ is let through when:

@@ -8,7 +8,8 @@ import { discTags, groupHeading, resumeText, seasonOf, seenLabel, seenWord, subT
 export interface DiscActions {
   play(d: Disc, resume: boolean): void;
   toggleWatched(d: Disc): void;
-  edit(d: Disc): void;
+  /** null when the user may not edit the discs' details */
+  edit: ((d: Disc) => void) | null;
   forgetResume(d: Disc): void;
 }
 
@@ -38,7 +39,7 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
       <button
         type="button"
         class="card"
-        title={d.title + (d.synopsis ? "\n\n" + d.synopsis.slice(0, 300) : "") + "\n\n" + formatSize(d.size) + " · " + t("card.keys", { seen: seenWord(d) })}
+        title={d.title + (d.synopsis ? "\n\n" + d.synopsis.slice(0, 300) : "") + "\n\n" + formatSize(d.size) + (actions.edit ? " · " + t("card.keys", { seen: seenWord(d) }) : "")}
         onClick={() => actions.play(d, !!d.resume)}
       >
         <Cover id={d.id} v={d.cover_v} fill={d.cover_fill}>
@@ -74,7 +75,9 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
           aria-pressed={d.watched ? "true" : "false"}
           onClick={stop(() => actions.toggleWatched(d))}
         >✓</button>
-        <button type="button" class="tool" title={t("card.edit")} onClick={stop(() => actions.edit(d))}>✎</button>
+        {actions.edit && (
+          <button type="button" class="tool" title={t("card.edit")} onClick={stop(() => actions.edit && actions.edit(d))}>✎</button>
+        )}
       </div>
     </div>
   );
