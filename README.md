@@ -195,13 +195,16 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 | `POST /api/disc/<id>/watched` | Toggle watched / listened |
 | `POST /api/disc/<id>/lookup` | Search online again, optionally with another name |
 | `POST` and `DELETE /api/disc/<id>/cover` | Upload or remove a custom cover |
-| `POST /api/play/<id>` | Open a disc (`{"resume": true}` to continue) |
-| `POST /api/stop` | Stop and close the disc |
-| `GET /api/player`, `GET /api/player/status` | Player info, and state / time / volume / tracks (polled once per second) |
-| `POST /api/player/cmd` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
+| `GET /api/sessions` | The player sessions: the disc playing, who opened it and who is watching (one session, `main`, for the one player) |
+| `POST /api/sessions/main/play/<id>` | Open a disc (`{"resume": true}` to continue) |
+| `POST /api/sessions/main/stop` | Stop and close the disc |
+| `GET /api/sessions/main`, `GET /api/sessions/main/status` | The session and what is open, and state / time / volume / tracks (polled once per second) |
+| `POST /api/sessions/main/command` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
 | `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
 | `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
-| `POST /api/stream/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
+| `POST /api/sessions/main/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
+
+The routes of before (`/api/play/<id>`, `/api/stop`, `/api/player...`, `/api/stream/hls`) still work, for the session `main`.
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality and the DVD options are on the [settings screen](#settings-screen). Uploaded covers

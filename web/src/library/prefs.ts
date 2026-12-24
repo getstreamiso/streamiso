@@ -1,4 +1,5 @@
 // The library's settings, kept in the browser between visits.
+import { SESSION } from "../shared/api";
 import type { Prefs, SortKey } from "./catalog";
 
 const KEY = "streamisoPrefs";
@@ -42,7 +43,7 @@ export function stopIfWeStartedIt(): void {
   try {
     if (sessionStorage.getItem(PLAYING) === "1") {
       sessionStorage.removeItem(PLAYING);
-      fetch("/api/stop", { method: "POST" });
+      fetch(SESSION + "/stop", { method: "POST" });
     }
   } catch {
     /* sessionStorage unavailable: fine */

@@ -393,6 +393,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "err.bad_code": "Nenhum aparelho está mostrando esse código: confira, ou peça um novo no aparelho",
   "err.no_such_request": "Esse código expirou: peça um novo",
   "err.quick_connect_busy": "Aparelhos demais esperando o Quick Connect: tente de novo em alguns minutos",
+  "err.no_such_session": "Essa sessão não existe",
   "err.bad_key_name": "Dê um nome à chave",
   "err.own_admin": "Você não pode tirar os seus próprios direitos de administrador",
   "err.own_account": "Você não pode excluir a sua própria conta",

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"streamiso/internal/app"
 	"streamiso/internal/compat"
 	"streamiso/internal/domain"
 )
@@ -238,16 +239,18 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := s.playback.Play(d, payload != nil && compat.Truthy(payload["resume"]), userOf(r).ID)
+	out, err := s.sessions.Play(sessionID(r), d, payload != nil && compat.Truthy(payload["resume"]), userOf(r))
 	if err != nil {
-		panic(err)
+		answerError(w, err)
+		return
 	}
 	writeJSON(w, 200, out)
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
-	if err := s.playback.Stop(); err != nil {
-		panic(err)
+	if err := s.sessions.Stop(sessionID(r)); err != nil {
+		answerError(w, err)
+		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -280,21 +283,39 @@ func (s *Server) streamURL(r *http.Request) string {
 }
 
 func (s *Server) handlePlayer(w http.ResponseWriter, r *http.Request) {
-	out := s.playback.Info()
-	out["url"] = s.streamURL(r)
-	writeJSON(w, 200, out)
+	p := s.player(w, r)
+	if p == nil {
+		return
+	}
+	writeJSON(w, 200, s.playerInfo(p, r))
 }
 
+func (s *Server) playerInfo(p *app.Playback, r *http.Request) map[string]any {
+	out := p.Info()
+	out["url"] = s.streamURL(r)
+	return out
+}
+
+// handlePlayerStatus is the state of the player; asking for it counts as watching the session.
 func (s *Server) handlePlayerStatus(w http.ResponseWriter, r *http.Request) {
-	st, err := s.playback.Status()
+	p := s.player(w, r)
+	if p == nil {
+		return
+	}
+	st, err := p.Status()
 	if err != nil {
 		panic(err)
 	}
+	s.sessions.Watching(userOf(r), sessionOf(r))
 	writeJSON(w, 200, st)
 }
 
 func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
-	if !s.playback.IsOpen() {
+	p := s.player(w, r)
+	if p == nil {
+		return
+	}
+	if !p.IsOpen() {
 		jsonError(w, 409, "nothing_playing", "Nothing is playing")
 		return
 	}
@@ -302,7 +323,7 @@ func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.playback.Command(payload); err != nil {
+	if err := p.Command(payload); err != nil {
 		answerError(w, err)
 		return
 	}
@@ -310,7 +331,11 @@ func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStreamHLS(w http.ResponseWriter, r *http.Request) {
-	u, err := s.playback.StartPlainVideo()
+	p := s.player(w, r)
+	if p == nil {
+		return
+	}
+	u, err := p.StartPlainVideo()
 	if err != nil {
 		answerError(w, err)
 		return
