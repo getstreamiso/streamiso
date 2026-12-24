@@ -1,10 +1,12 @@
-// The settings screen (administrators only): metadata, video quality, DVDs, the server's names and the login
-// with Jellyfin accounts. The first start took them from .env; from then on this screen decides (GET and PUT
+// The settings screen (administrators only): the libraries, metadata, video quality, DVDs, the server's names
+// and the login with Jellyfin accounts. The first start took them from .env; from then on this screen decides (GET and PUT
 // /api/settings).
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { api, errorText, json } from "../shared/api";
 import { t } from "../shared/i18n";
+import { LibraryEditor } from "./Libraries";
+import type { Library } from "./Libraries";
 
 export interface SettingsValues {
   tmdb_key: string;
@@ -27,11 +29,12 @@ export interface SettingsValues {
   jellyfin_url: string;
   jellyfin_login: boolean;
   jellyfin_admins: boolean;
+  libraries: Library[];
 }
 
 interface SettingsAnswer {
   settings: SettingsValues;
-  choices: { h264_profile: string[]; deinterlace: string[] };
+  choices: { h264_profile: string[]; deinterlace: string[]; library_kind: string[] };
 }
 
 export const loadSettings = () => api<SettingsAnswer>("/api/settings");
@@ -187,6 +190,11 @@ export function Settings() {
       <h3>{t("set.title")}</h3>
       <p class="muted small">{t("set.intro")}</p>
       <Suggestions />
+
+      <h4>{t("set.libraries")}</h4>
+      <p class="muted small">{t("set.librariesIntro")}</p>
+      <LibraryEditor libraries={values.libraries} kinds={answer.choices.library_kind}
+        onChange={(libraries) => set({ libraries })} />
 
       <h4>{t("set.metadata")}</h4>
       <TmdbFields values={values} set={set} />

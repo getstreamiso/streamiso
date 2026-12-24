@@ -122,14 +122,9 @@ detect_SERVER_IP() {
   [ -n "$ip" ] && printf '%s' "$ip"
 }
 
-detect_DVD_DIR() {
-  first_dir /srv/dvds /srv/dvd "$HOME/DVDs" "$HOME/Videos/DVDs" "$HOME/Movies/DVDs" /media/dvds /mnt/dvds || true
-}
-detect_CD_DIR() {
-  first_dir /srv/cds /srv/cd "$HOME/CDs" "$HOME/Music/CDs" /media/cds /mnt/cds || true
-}
-detect_BLURAY_DIR() {
-  first_dir /srv/blurays /srv/bluray "$HOME/Blu-ray" "$HOME/Videos/Blu-ray" "$HOME/Movies/Blu-ray" /media/blurays /mnt/blurays || true
+# The libraries are chosen inside this folder on the settings screen, so a parent folder is the better guess.
+detect_MEDIA_ROOT() {
+  first_dir /srv/media /mnt/media "$HOME/Media" "$HOME/Videos" "$HOME/Movies" "$HOME" || true
 }
 
 detect_NEKO_PASSWORD() { randpw 20; }
@@ -150,8 +145,8 @@ valid() {
     SERVER_IP)
       [ -n "$val" ] || { bad "required"; return 1; }
       case $val in *[[:space:]]*) bad "no spaces; separate several IPs with commas"; return 1 ;; esac ;;
-    DVD_DIR|CD_DIR|BLURAY_DIR)
-      [ -z "$val" ] || [ -d "$val" ] || { bad "folder not found: $val (leave it empty if you don't use it)"; return 1; } ;;
+    MEDIA_ROOT)
+      [ -z "$val" ] || [ -d "$val" ] || { bad "folder not found: $val"; return 1; } ;;
     NEKO_PASSWORD|NEKO_ADMIN_PASSWORD)
       [ -n "$val" ] || { bad "required"; return 1; } ;;
     CATALOG_PORT|NEKO_PORT)

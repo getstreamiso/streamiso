@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"path"
 	"sync"
 
 	"streamiso/internal/domain"
@@ -20,6 +21,7 @@ type Settings struct {
 	player ports.PlayerSettings
 
 	mu        sync.RWMutex
+	root      string // the folder the libraries' folders must be in; "" for any
 	cur       domain.Settings
 	listeners []func(old, cur domain.Settings)
 }
@@ -85,9 +87,31 @@ func resetField(s *domain.Settings, def domain.Settings, field string) bool {
 func (s *Settings) Get() domain.Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	c := s.cur
-	c.AllowedHosts = append([]string{}, s.cur.AllowedHosts...)
-	return c
+	return s.cur.Copy()
+}
+
+// LimitFolders keeps the libraries' folders inside root (the folder Docker gives the catalog): a change that
+// names another is refused.
+func (s *Settings) LimitFolders(root string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.root = path.Clean(root)
+}
+
+// outside is the first folder of a library that is not inside the root, with its library.
+func (s *Settings) outside(cur domain.Settings) error {
+	if s.root == "" {
+		return nil
+	}
+	for _, l := range cur.Libraries {
+		for _, f := range l.Folders {
+			if !domain.InFolder(s.root, f) {
+				return failParams(http.StatusBadRequest, "folder_outside_media", "Not inside "+s.root+": "+f,
+					map[string]any{"folder": f, "root": s.root, "library": l.Name})
+			}
+		}
+	}
+	return nil
 }
 
 // OnChange calls f after each change, with the settings before and after it.
@@ -101,8 +125,7 @@ func (s *Settings) OnChange(f func(old, cur domain.Settings)) {
 func (s *Settings) Update(body []byte) (domain.Settings, error) {
 	s.mu.Lock()
 	old := s.cur
-	next := old
-	next.AllowedHosts = append([]string{}, old.AllowedHosts...)
+	next := old.Copy()
 	if err := json.Unmarshal(body, &next); err != nil {
 		s.mu.Unlock()
 		return old, fail(http.StatusBadRequest, "invalid_json", "Invalid JSON")
@@ -112,6 +135,10 @@ func (s *Settings) Update(body []byte) (domain.Settings, error) {
 		var ve *domain.ValueError
 		errors.As(err, &ve)
 		return old, valueFailure(ve)
+	}
+	if err := s.outside(next); err != nil {
+		s.mu.Unlock()
+		return old, err
 	}
 	if err := s.store.SaveSettings(next); err != nil {
 		s.mu.Unlock()
@@ -125,7 +152,7 @@ func (s *Settings) Update(body []byte) (domain.Settings, error) {
 		log.Printf("WARNING: The player's settings file: %v", err)
 	}
 	for _, f := range listeners {
-		f(old, next)
+		f(old.Copy(), next.Copy())
 	}
 	return s.Get(), nil
 }

@@ -7,10 +7,6 @@
 .acc-choices { display: flex; gap: 12px; margin-top: 14px; }
 .acc-choices button { flex: 1; padding: 16px; background: var(--panel-2); }
 .acc-choices button[aria-pressed="true"] { color: #111; background: var(--accent); font-weight: 700; }
-.acc-folders { list-style: none; margin: 14px 0 0; padding: 0; }
-.acc-folders li { padding: 10px 14px; background: var(--panel-2); border-radius: var(--radius); }
-.acc-folders li + li { margin-top: 8px; }
-.acc-folders code { word-break: break-all; }
 .acc-ok { margin: 14px 0 0; color: var(--accent); }
 [hidden] { display: none !important; }
 
@@ -58,3 +54,27 @@
 .set-grid-3 > p { grid-column: 1 / -1; margin: 8px 0 0; }
 @media (max-width: 640px) { .set-grid, .set-grid-3 { grid-template-columns: minmax(0, 1fr); } }
 .acc-panel .set-field input { background: var(--panel-2); }
+
+/* The libraries and the folder picker */
+.lib-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.lib-item { padding: 4px 16px 14px; background: var(--panel-2); border-radius: var(--radius); }
+.lib-item + .lib-item { margin-top: 12px; }
+.lib-item input, .lib-item select { background: var(--panel); }
+.lib-item > p { margin: 8px 0 0; }
+.lib-folders { list-style: none; margin: 10px 0 0; padding: 0; }
+.lib-folders li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--panel); }
+.lib-folders li:first-child { border-top: none; }
+.lib-folders code { flex: 1; min-width: 0; word-break: break-all; }
+.lib-folders button { padding: 4px 10px; font-size: 13px; background: var(--panel); }
+.lib-actions { margin-top: 10px; }
+.lib-actions button { padding: 6px 12px; font-size: 14px; background: var(--panel); }
+button.danger { color: #ff8a80; }
+.acc-panel .lib-item { padding: 4px 12px 12px; }
+.fp-panel { max-width: 560px; }
+.fp-path { margin: 10px 0 0; }
+.fp-path code { word-break: break-all; }
+.fp-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.fp-list button { display: block; width: 100%; text-align: left; padding: 8px 12px; background: var(--panel-2); border-radius: 8px; }
+.fp-list li + li { margin-top: 4px; }
+.fp-list button:hover, .fp-list button:focus-visible { background: var(--accent); color: #111; }
+.acc-panel .lib-item .set-field input { background: var(--panel); }

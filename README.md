@@ -96,7 +96,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 
 **Setup**
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
-- Separate folders for DVDs and CDs (`DVD_DIR`, `CD_DIR`)
+- Libraries chosen in the app, as in Jellyfin: a name, a kind (DVDs and Blu-rays, or audio CDs) and folders picked in a folder browser
 
 ## How it works
 
@@ -260,12 +260,12 @@ See the [Roadmap](#roadmap).
 Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audio CD images.
 
 1. Copy `.env.example` to `.env` (keep every line: its values are the defaults) and set:
-   - `DVD_DIR`: folder with your DVD `.iso` images, and `CD_DIR`: folder with your audio CD images (`.cue` + `.bin`). Subfolders are scanned too. They can be the same folder or different ones, and either can be left empty if you have only one kind.
+   - `MEDIA_ROOT`: the folder that holds your disc images (DVD and Blu-ray `.iso`, audio CD `.cue` + `.bin`), in any subfolders. StreamISO sees it read-only, at `/media`; which folders inside it are libraries, and of which kind, you choose in the app.
    - `SERVER_IP`: the server's IP on your network (the address your browser/TV uses to reach it)
    - `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD`: any passwords of your own, instead of the defaults
 
    Or run `make env`: it asks for each setting, with defaults found on this machine (IP and Tailscale IP, free
-   ports, media folders, random passwords), and writes `.env`. Run it again to change settings: the current values
+   ports, the media folder, random passwords), and writes `.env`. Run it again to change settings: the current values
    become the defaults and the old file is kept as `.env.bak`.
 2. Start it:
 
@@ -273,8 +273,8 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    docker compose up -d --build
    ```
 3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
-   administrator's account (name and password), shows the media folders and the discs found in them, and asks for
-   a TMDB key and the DVD languages (both can wait). Add the other users, and change the other settings, on the
+   administrator's account (name and password), lets you make the libraries (a name, a kind, and folders chosen
+   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users, and change the other settings, on the
    account page (the button with your initial, top right).
 4. Pick a disc.
 
@@ -284,9 +284,7 @@ Test in a desktop browser first, then on the TV.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DVD_DIR` | empty | Folder with your DVD ISO images, mounted read-only |
-| `CD_DIR` | empty | Folder with your audio CD images (`.cue` + `.bin`), mounted read-only |
-| `BLURAY_DIR` | empty | Folder with your Blu-ray ISO images (unprotected), mounted read-only. Optional: Blu-ray images among the DVDs are recognized anyway. See [Blu-ray](#blu-ray) |
+| `MEDIA_ROOT` | empty | The folder with your disc images, mounted read-only at `/media` in the catalog and the player. The libraries are folders inside it, chosen on the setup and settings screens (see [Libraries](#libraries)) |
 | `SERVER_IP` | (required) | Server IP on your network; used for WebRTC. Several IPs are separated by commas, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
 | `NEKO_PASSWORD` | `neko` | Password of the player's stream page (the catalog puts it in the page's address) |
 | `NEKO_ADMIN_PASSWORD` | `change-this-password` | Password the catalog uses for the player's admin calls (plain video, picture size) |
@@ -397,6 +395,15 @@ Audio CD covers are shown square. The Cover Art Archive often has art only for a
 
 For audio CDs the lookup uses MusicBrainz: it tries the title with the artist from the cue sheet, then the title alone, then shorter forms (at least three words), and a shortened title must be contained in the album name.
 
+### Libraries
+
+A library is a name, a kind and folders, as in Jellyfin. **DVDs and Blu-rays** libraries are scanned for `.iso`
+images (a DVD and a Blu-ray are told apart by their content), **Audio CDs** libraries for `.cue` sheets with
+their `.bin`. Subfolders are scanned too. Make them at the setup, or later in Account > Settings > Libraries: the
+folder browser lists what is inside `MEDIA_ROOT`, and the new folders are scanned as soon as you save. A folder
+outside `MEDIA_ROOT` cannot be chosen: to use another disk, point `MEDIA_ROOT` at a folder that holds both, or
+at the disk itself, and run `docker compose up -d`.
+
 ### Titles
 
 The title comes from the file name. If the name is generic (`VIDEO_TS.iso`, `dvd.iso`, `disc1.iso`), StreamISO uses
@@ -405,7 +412,7 @@ the folder name (when the folder holds a single ISO) and finally the volume labe
 A "one folder per DVD" layout works well:
 
 ```
-DVD_DIR/
+Movies/                 (a folder of a DVDs and Blu-rays library)
 ├── The Matrix (1999)/
 │   ├── VIDEO_TS.iso
 │   └── cover.jpg
@@ -462,10 +469,10 @@ StreamISO remembers where you stopped, for DVDs and for audio CDs (for CDs, the 
 
 ## Audio CDs (BIN/CUE)
 
-Put the `.cue` sheet and its `.bin` image anywhere in `CD_DIR`, for example:
+Put the `.cue` sheet and its `.bin` image anywhere in a folder of an Audio CDs library, for example:
 
 ```
-CD_DIR/Some Album/
+Music/Some Album/
 ├── Some Album.cue
 ├── Some Album.bin
 └── cover.jpg
@@ -484,8 +491,8 @@ The first time, the browser may block sound until you click once: StreamISO then
 
 ## Blu-ray
 
-Unprotected Blu-ray images (`.iso`, decrypted when they were made) play with their menus. Put them in `BLURAY_DIR`
-(`.env`), or among the DVDs: an image is recognized as a Blu-ray by its content (UDF 2.x), and its card says **Blu-ray**.
+Unprotected Blu-ray images (`.iso`, decrypted when they were made) play with their menus. Put them in a DVDs and
+Blu-rays library, with the DVDs or in folders of their own: an image is recognized as a Blu-ray by its content (UDF 2.x), and its card says **Blu-ray**.
 
 Most Blu-ray menus are Java programs on the disc (BD-J). The player image (`player/Dockerfile`) adds what libVLC needs
 to run them: libbluray's BD-J module and a Java 11 runtime (Eclipse Temurin). Java 11 on purpose: with Debian's Java 21
@@ -525,7 +532,7 @@ browser on the same Wi-Fi (WSL 3.0.3, Docker 29.9.2). The catalog is plain HTTP,
 
 **Same PC only**
 
-1. In `.env` set `SERVER_IP=127.0.0.1` (and your media folders with forward slashes, e.g. `DVD_DIR=D:/Media/DVDs`).
+1. In `.env` set `SERVER_IP=127.0.0.1` (and your media folder with forward slashes, e.g. `MEDIA_ROOT=D:/Media`).
 2. `docker compose up -d --build`, then open `http://localhost:8080`.
 
 **Other devices (phone, TV) on your network**

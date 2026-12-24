@@ -1,5 +1,5 @@
-// The first run: the interface's language, the administrator's account, the media folders found, TMDB, the DVD
-// languages, and done. The account is made at the second step (POST /api/setup), which logs the browser in; the
+// The first run: the interface's language, the administrator's account, the libraries (the media folders), TMDB,
+// the DVD languages, and done. The account is made at the second step (POST /api/setup), which logs the browser in; the
 // later steps change the settings as that administrator (PUT /api/settings).
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
@@ -7,13 +7,7 @@ import { currentLang, setLang, t } from "../shared/i18n";
 import type { Lang } from "../shared/i18n";
 import { DiscLanguages, loadSettings, saveSettings, Suggestions, TmdbFields } from "./Settings";
 import type { SettingsValues } from "./Settings";
-
-interface Folder {
-  path: string;
-  dvd: number;
-  bluray: number;
-  cd: number;
-}
+import { LibraryEditor } from "./Libraries";
 
 const STEPS = 6;
 const LANG_NAMES: [Lang, string][] = [["en", "English"], ["pt-BR", "Português (Brasil)"]];
@@ -24,7 +18,7 @@ export function Setup() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [kinds, setKinds] = useState<string[]>(["video", "music"]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<SettingsValues | null>(null);
@@ -32,9 +26,8 @@ export function Setup() {
   const set = (change: Partial<SettingsValues>) => setValues((v) => (v ? { ...v, ...change } : v));
 
   useEffect(() => {
-    api<{ needed: boolean; folders?: Folder[] }>("/api/setup").then((res) => {
+    api<{ needed: boolean }>("/api/setup").then((res) => {
       if (!res.needed) window.location.replace("/");
-      else setFolders(res.folders || []);
     }, () => {});
   }, []);
 
@@ -60,6 +53,7 @@ export function Setup() {
         if (s.tmdb_language === "en-US" && lang !== "en") s.tmdb_language = lang;
         if (!s.dvd_menu_language && lang !== "en") s.dvd_menu_language = lang.split("-")[0];
         setValues(s);
+        setKinds(res.choices.library_kind);
       }, () => setLoadFailed(true));
     } catch (err) {
       setError(errorText(err, t("ed.saveFailed")));
@@ -80,8 +74,6 @@ export function Setup() {
     }
     setBusy(false);
   }
-
-  const found = folders.reduce((n, f) => n + f.dvd + f.bluray + f.cd, 0);
 
   return (
     <main class="acc-center">
@@ -130,24 +122,18 @@ export function Setup() {
           </form>
         )}
 
-        {step === 3 && (
-          <>
+        {step === 3 && values && (
+          <form onSubmit={(e) => saveStep(e, { libraries: values.libraries }, 4)}>
             <h2>{t("setup.folders.title")}</h2>
             <p>{t("setup.folders.text")}</p>
-            <ul class="acc-folders">
-              {folders.map((f) => (
-                <li key={f.path}>
-                  <code>{f.path}</code>
-                  <div class="muted small">{t("setup.folders.counts", { dvd: f.dvd, bluray: f.bluray, cd: f.cd })}</div>
-                </li>
-              ))}
-            </ul>
-            {found === 0 && <p class="muted small">{t("setup.folders.none")}</p>}
+            <LibraryEditor libraries={values.libraries} kinds={kinds} onChange={(libraries) => set({ libraries })} />
+            <p class="error" hidden={!error}>{error}</p>
             <div class="actions">
+              <button type="button" onClick={() => { setError(""); setStep(4); }}>{t("setup.skip")}</button>
               <div class="spacer" />
-              <button type="button" class="primary" onClick={() => setStep(4)}>{t("next")}</button>
+              <button type="submit" class="primary" disabled={busy}>{busy ? t("saving") : t("next")}</button>
             </div>
-          </>
+          </form>
         )}
 
         {step === 4 && values && (
@@ -183,7 +169,7 @@ export function Setup() {
           </form>
         )}
 
-        {(step === 4 || step === 5) && !values && (
+        {(step === 3 || step === 4 || step === 5) && !values && (
           loadFailed ? (
             <>
               <p class="error">{t("set.loadFailed")}</p>

@@ -41,7 +41,7 @@ only point inwards.
                          ┌──────────────────────── internal/adapters ───┴──────────────────┐
                          │  sqlitestore  streamiso.db: the edits and the resume positions    │
                          │  fsstore      meta/, covers, the state file the player watches    │
-                         │  media        reads DVD_DIR (ISO) and CD_DIR (BIN/CUE)            │
+                         │  media        reads the libraries' folders (ISO, BIN/CUE)         │
                          │  vlc          the player's remote-control port (VLC's commands)   │
                          │  tmdb         The Movie Database's API                            │
                          │  musicbrainz  MusicBrainz and the Cover Art Archive               │

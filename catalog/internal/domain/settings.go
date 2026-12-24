@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -43,6 +44,76 @@ type Settings struct {
 	JellyfinURL    string `json:"jellyfin_url"`    // the server, such as http://192.168.0.10:8096; "" for none
 	JellyfinLogin  bool   `json:"jellyfin_login"`  // Jellyfin's users may log in
 	JellyfinAdmins bool   `json:"jellyfin_admins"` // and Jellyfin's administrators are StreamISO's
+
+	// The libraries: the folders the catalog scans, each with the kind of disc it holds
+	Libraries []Library `json:"libraries"`
+}
+
+// Library is folders of one kind of disc, under a name the administrator gives it.
+type Library struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`    // LibraryVideo or LibraryMusic
+	Folders []string `json:"folders"` // as the catalog sees them: absolute, under the media root
+}
+
+// The kinds of library: DVD and Blu-ray images (.iso, each told apart by its content), and audio CD images
+// (.cue + .bin).
+const (
+	LibraryVideo = "video"
+	LibraryMusic = "music"
+)
+
+// LibraryKinds are the kinds the settings screen offers.
+var LibraryKinds = []string{LibraryVideo, LibraryMusic}
+
+// The most libraries, folders in one, and characters in a library's name.
+const (
+	MaxLibraries      = 50
+	MaxLibraryFolders = 50
+	MaxLibraryName    = 60
+)
+
+// Copy is the settings with slices of their own, so changing one copy leaves the other as it was.
+func (s Settings) Copy() Settings {
+	c := s
+	c.AllowedHosts = append([]string{}, s.AllowedHosts...)
+	c.Libraries = make([]Library, len(s.Libraries))
+	for i, l := range s.Libraries {
+		l.Folders = append([]string{}, l.Folders...)
+		c.Libraries[i] = l
+	}
+	return c
+}
+
+// Folders are the folders of the libraries of one kind, each once.
+func (s Settings) Folders(kind string) []string {
+	out := []string{}
+	for _, l := range s.Libraries {
+		if l.Kind != kind {
+			continue
+		}
+		for _, f := range l.Folders {
+			if !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// SameFolders tells whether two settings scan the same folders for the same kinds.
+func SameFolders(a, b Settings) bool {
+	for _, k := range LibraryKinds {
+		if !slices.Equal(a.Folders(k), b.Folders(k)) {
+			return false
+		}
+	}
+	return true
+}
+
+// InFolder tells whether p is root or inside it (both clean, absolute, with forward slashes).
+func InFolder(root, p string) bool {
+	return p == root || root == "/" || strings.HasPrefix(p, strings.TrimSuffix(root, "/")+"/")
 }
 
 // The choices the settings screen offers.
@@ -78,6 +149,7 @@ func DefaultSettings() Settings {
 		Deinterlace:      "yadif",
 		ServerName:       DefaultServerName,
 		AllowedHosts:     []string{},
+		Libraries:        []Library{},
 	}
 }
 
@@ -178,6 +250,9 @@ func (s *Settings) Clean() error {
 		s.ServerName = DefaultServerName
 	}
 	s.JellyfinURL = strings.TrimRight(strings.TrimSpace(s.JellyfinURL), "/")
+	if err := s.cleanLibraries(); err != nil {
+		return err
+	}
 
 	switch {
 	case len(s.TMDBKey) > 200 || strings.ContainsAny(s.TMDBKey, " \t\r\n"):
@@ -237,6 +312,56 @@ func (s *Settings) Clean() error {
 		}
 	} else if s.JellyfinLogin {
 		return badSetting("jellyfin_login", "Jellyfin login needs the Jellyfin server's address")
+	}
+	return nil
+}
+
+func badLibrary(code, msg, name string) *ValueError {
+	return &ValueError{Code: code, Msg: "libraries: " + msg, Params: map[string]any{"field": "libraries", "library": name}}
+}
+
+// cleanLibraries tidies the libraries (spaces in names, folder paths, a folder named twice) and checks them.
+func (s *Settings) cleanLibraries() error {
+	if s.Libraries == nil {
+		s.Libraries = []Library{}
+	}
+	if len(s.Libraries) > MaxLibraries {
+		return badLibrary("bad_library", "too many libraries", "")
+	}
+	names := map[string]bool{}
+	for i := range s.Libraries {
+		l := &s.Libraries[i]
+		l.Name = strings.Join(strings.Fields(l.Name), " ")
+		l.Kind = strings.ToLower(strings.TrimSpace(l.Kind))
+		folders := []string{}
+		for _, f := range l.Folders {
+			if f = strings.TrimSpace(strings.ReplaceAll(f, "\\", "/")); f == "" {
+				continue
+			}
+			if !strings.HasPrefix(f, "/") {
+				return badLibrary("bad_library_folder", "not an absolute folder: "+f, l.Name)
+			}
+			if f = path.Clean(f); !slices.Contains(folders, f) {
+				folders = append(folders, f)
+			}
+		}
+		l.Folders = folders
+		switch key := strings.ToLower(l.Name); {
+		case l.Name == "":
+			return badLibrary("library_name", "a library needs a name", "")
+		case utf8.RuneCountInString(l.Name) > MaxLibraryName:
+			return badLibrary("library_name", "the name is too long", l.Name)
+		case names[key]:
+			return badLibrary("library_twice", "two libraries are named "+l.Name, l.Name)
+		case !slices.Contains(LibraryKinds, l.Kind):
+			return badLibrary("bad_library", "use the kind video or music", l.Name)
+		case len(l.Folders) == 0:
+			return badLibrary("library_no_folder", l.Name+" has no folder", l.Name)
+		case len(l.Folders) > MaxLibraryFolders:
+			return badLibrary("bad_library", "too many folders", l.Name)
+		default:
+			names[key] = true
+		}
 	}
 	return nil
 }

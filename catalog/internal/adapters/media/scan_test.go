@@ -6,7 +6,16 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"streamiso/internal/domain"
 )
+
+// libraries is a scanner's source of libraries: one video library with the given folders.
+func video(folders ...string) func() []domain.Library {
+	return func() []domain.Library {
+		return []domain.Library{{Name: "Movies", Kind: domain.LibraryVideo, Folders: folders}}
+	}
+}
 
 // writeImage writes a sparse disc image whose sectors (2048 bytes) start with the given bytes.
 func writeImage(t *testing.T, path string, sectors map[int64][]byte) {
@@ -62,7 +71,7 @@ func TestScanTellsBlurayFromDVD(t *testing.T) {
 	writeImage(t, filepath.Join(blurays, "Movie.iso"), blurayImage("CLOUDY_3D"))
 	writeImage(t, filepath.Join(dvds, "Mixed In.iso"), blurayImage("MIXED_BD")) // a Blu-ray among the DVDs
 
-	discs := New(dvds, filepath.Join(root, "cds"), blurays).Scan().Values()
+	discs := New(video(dvds, blurays)).Scan().Values()
 	if len(discs) != 3 {
 		t.Fatalf("found %d discs, want 3", len(discs))
 	}
@@ -97,9 +106,58 @@ func TestScanTellsBlurayFromDVD(t *testing.T) {
 func TestScanOnceWhenFoldersAreTheSame(t *testing.T) {
 	media := t.TempDir()
 	writeImage(t, filepath.Join(media, "A.iso"), dvdImage("A"))
-	writeImage(t, filepath.Join(media, "B.iso"), blurayImage("B"))
-	if n := New(media, media, media).Scan().Len(); n != 2 {
-		t.Errorf("MEDIA_DIR for everything: found %d discs, want 2", n)
+	writeImage(t, filepath.Join(media, "Sub", "B.iso"), blurayImage("B"))
+	libs := func() []domain.Library {
+		return []domain.Library{
+			{Name: "Movies", Kind: domain.LibraryVideo, Folders: []string{media, filepath.Join(media, "Sub")}},
+			{Name: "Again", Kind: domain.LibraryVideo, Folders: []string{media}},
+			{Name: "Music", Kind: domain.LibraryMusic, Folders: []string{media}},
+		}
+	}
+	if n := New(libs).Scan().Len(); n != 2 {
+		t.Errorf("the same folder in several libraries: found %d discs, want 2", n)
+	}
+}
+
+func TestScanReadsTheLibrariesOfNow(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	writeImage(t, filepath.Join(a, "A.iso"), dvdImage("A"))
+	writeImage(t, filepath.Join(b, "B.iso"), dvdImage("B"))
+	folders := []string{a}
+	s := New(func() []domain.Library {
+		return []domain.Library{{Name: "Movies", Kind: domain.LibraryVideo, Folders: folders}}
+	})
+	if n := s.Scan().Len(); n != 1 {
+		t.Fatalf("one folder: found %d discs, want 1", n)
+	}
+	folders = []string{a, b}
+	if n := s.Scan().Len(); n != 2 {
+		t.Fatalf("a folder added: found %d discs, want 2", n)
+	}
+	if n := New(nil).Scan().Len(); n != 0 {
+		t.Errorf("no library: found %d discs, want 0", n)
+	}
+}
+
+func TestMusicLibraryReadsCueSheetsOnly(t *testing.T) {
+	music := t.TempDir()
+	writeImage(t, filepath.Join(music, "Movie.iso"), dvdImage("MOVIE"))
+	album := filepath.Join(music, "Album")
+	if err := os.MkdirAll(album, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(album, "Album.bin"), make([]byte, 2352*75*4), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cue := "FILE \"Album.bin\" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n"
+	if err := os.WriteFile(filepath.Join(album, "Album.cue"), []byte(cue), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	discs := New(func() []domain.Library {
+		return []domain.Library{{Name: "Music", Kind: domain.LibraryMusic, Folders: []string{music}}}
+	}).Scan().Values()
+	if len(discs) != 1 || discs[0].Kind != "cd" {
+		t.Fatalf("found %+v, want the one CD", discs)
 	}
 }
 
@@ -111,7 +169,7 @@ func TestRescanReadsOnlyChangedImages(t *testing.T) {
 	if err := os.Chtimes(p, when, when); err != nil {
 		t.Fatal(err)
 	}
-	s := New(media, "", "")
+	s := New(video(media))
 	label := func() string { return s.Scan().Values()[0].Label }
 	if got := label(); got != "FIRST" {
 		t.Fatalf("label = %q, want FIRST", got)

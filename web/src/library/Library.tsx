@@ -21,7 +21,7 @@ interface Data {
   discs: Disc[];
   genres: string[];
   aliases: Record<string, string>;
-  mediaDir: string;
+  folders: string[];
   tmdb: boolean;
 }
 
@@ -60,7 +60,7 @@ export function Library({ me }: { me: Me }) {
     try {
       const res = await api<LibraryAnswer>("/api/discs");
       setLoadFailed(false);
-      setData({ discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, mediaDir: res.media_dir, tmdb: !!res.tmdb });
+      setData({ discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, folders: res.folders || [], tmdb: !!res.tmdb });
       hideAppSplash();
       setPrefs((p) => {
         if (p.genre && res.genres.indexOf(p.genre) === -1) {
@@ -248,12 +248,13 @@ export function Library({ me }: { me: Me }) {
   // ------------------------------------------------------------------ page
   let emptyMessage: any = null;
   if (loadFailed) emptyMessage = t("empty.loadFailed");
+  else if (view.empty === "none" && data && !data.folders.length) emptyMessage = t("empty.noLibrary");
   else if (view.empty === "none" && data) {
     emptyMessage = tParts("empty.none", {
       iso: <code>.iso</code>,
       cue: <><code>.cue</code>/<code>.bin</code></>,
       refresh: <b>{t("refresh")}</b>,
-      dirs: <code>{data.mediaDir}</code>,
+      dirs: <>{data.folders.map((f, i) => <span key={f}>{i ? ", " : ""}<code>{f}</code></span>)}</>,
     });
   } else if (view.empty === "no-match") emptyMessage = t("empty.noMatch");
   else if (view.empty === "all-seen") emptyMessage = t("empty.allSeen");

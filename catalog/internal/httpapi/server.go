@@ -242,6 +242,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings", s.need(administrator, s.handleSettings))
 	mux.HandleFunc("PUT /api/settings", s.need(administrator, s.handleSettingsUpdate))
 	mux.HandleFunc("POST /api/settings/jellyfin/test", s.need(administrator, s.handleJellyfinTest))
+	mux.HandleFunc("GET /api/folders", s.need(administrator, s.handleFolders))
 
 	mux.HandleFunc("GET /api/discs", s.need(anyone, s.handleDiscs))
 	mux.HandleFunc("GET /api/cover/{id}", s.needMedia(s.handleCover))

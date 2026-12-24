@@ -16,7 +16,7 @@ import (
 const Version = "0.7.0"
 
 type Config struct {
-	DVDDir, CDDir, BlurayDir       string
+	MediaRoot                      string // the folder Docker gives the catalog (MEDIA_ROOT); the libraries are inside it
 	DataDir, StateFile             string
 	VLCHost                        string
 	VLCPort                        int
@@ -59,18 +59,7 @@ func cleanPath(p string) string {
 
 func Load() (Config, error) {
 	var c Config
-	media := env("MEDIA_DIR", "")
-	first := func(vals ...string) string {
-		for _, v := range vals {
-			if v != "" {
-				return v
-			}
-		}
-		return ""
-	}
-	c.DVDDir = cleanPath(first(os.Getenv("DVD_DIR"), media, "/media/dvds"))
-	c.CDDir = cleanPath(first(os.Getenv("CD_DIR"), media, "/media/cds"))
-	c.BlurayDir = cleanPath(first(os.Getenv("BLURAY_DIR"), media, "/media/blurays"))
+	c.MediaRoot = filepath.ToSlash(cleanPath(env("MEDIA_MOUNT", "/media")))
 	c.DataDir = cleanPath(env("DATA_DIR", "/data"))
 	c.StateFile = cleanPath(env("STATE_FILE", "/state/current"))
 	c.VLCHost = env("VLC_RC_HOST", "player")
