@@ -290,28 +290,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 #empty { max-width: 640px; line-height: 1.5; }
 #empty code { background: var(--panel); padding: 2px 6px; border-radius: 6px; }
 
-/* ---------- opening a disc ---------- */
-#opening {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  background: rgba(10, 10, 12, .92);
-}
-#opening[hidden] { display: none; }
-#opening-title { font-size: 26px; font-weight: 600; margin: 18px 0 6px; }
-.spinner {
-  width: 46px; height: 46px; margin: 0 auto;
-  border: 5px solid var(--panel);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
 /* ---------- editor ---------- */
 .modal {
   position: fixed;

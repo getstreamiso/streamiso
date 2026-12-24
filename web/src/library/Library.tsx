@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json, SESSION } from "../shared/api";
+import { hideAppSplash } from "../shared/appSplash";
+import { DiscSplash } from "../shared/DiscSplash";
 import { focusQuietly } from "../shared/format";
 import { t, tParts } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
@@ -38,7 +40,7 @@ export function Library({ me }: { me: Me }) {
   const [seasonKey, setSeasonKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [opening, setOpening] = useState<string | null>(null);
+  const [opening, setOpening] = useState<Disc | null>(null); // its splash screen shows
   const [rescanning, setRescanning] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -59,6 +61,7 @@ export function Library({ me }: { me: Me }) {
       const res = await api<LibraryAnswer>("/api/discs");
       setLoadFailed(false);
       setData({ discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, mediaDir: res.media_dir, tmdb: !!res.tmdb });
+      hideAppSplash();
       setPrefs((p) => {
         if (p.genre && res.genres.indexOf(p.genre) === -1) {
           const next = { ...p, genre: "" }; // the filtered genre no longer exists
@@ -69,6 +72,7 @@ export function Library({ me }: { me: Me }) {
       });
     } catch {
       setLoadFailed(true);
+      hideAppSplash();
     }
   }
 
@@ -139,7 +143,7 @@ export function Library({ me }: { me: Me }) {
 
   const actions: DiscActions = {
     play(d, resume) {
-      setOpening(d.title);
+      setOpening(d);
       api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
         markPlaying();
         // Give VLC a moment to start before opening the stream.
@@ -287,13 +291,12 @@ export function Library({ me }: { me: Me }) {
         <p id="empty" class="muted" hidden={!emptyMessage}>{emptyMessage}</p>
       </main>
 
-      <div id="opening" hidden={opening === null}>
-        <div>
-          <div class="spinner" />
-          <p id="opening-title">{opening}</p>
-          <p class="muted">{t("opening")}</p>
-        </div>
-      </div>
+      {opening && (
+        <DiscSplash step={0} disc={{
+          name: opening.title, kind: opening.kind, cover: "/api/cover/" + opening.id + "?v=" + opening.cover_v,
+          year: opening.year, season: opening.season, disc: opening.disc, coverFill: opening.cover_fill,
+        }} />
+      )}
 
       <SeasonDialog
         discs={seasonOpen ? seasonDiscs : []}

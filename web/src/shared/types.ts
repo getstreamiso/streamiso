@@ -97,6 +97,12 @@ export interface PlayerInfo {
   artist?: string;
   tracks?: Track[];
   cover?: string;
+  /** For the splash screen: the name, year, season and disc as the library shows them. */
+  name?: string;
+  year?: number | null;
+  season?: number | null;
+  disc?: number | null;
+  cover_fill?: boolean;
 }
 
 export interface TrackChoice {

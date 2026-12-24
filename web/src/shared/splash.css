@@ -1,0 +1,46 @@
+/* The splash screens: a disc that opens (DiscSplash.tsx), and the app's own while the library loads (index.html). */
+
+/* ---- a disc that opens ---- */
+.disc-splash { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; background: #0b0c0f; color: #f1efe9; text-align: left;
+  font: 500 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.splash-bg { position: absolute; inset: -80px; background-size: cover; background-position: center;
+  filter: blur(48px) saturate(1.25) brightness(.42); transform: scale(1.1); animation: splash-in .6s ease-out both; }
+.disc-splash::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 30% 50%, transparent 0%, rgba(0, 0, 0, .55) 75%); pointer-events: none; }
+.splash-body { position: relative; z-index: 1; display: flex; align-items: center; gap: clamp(28px, 5vw, 64px);
+  max-width: 1100px; padding: 40px; animation: splash-up .5s ease-out both; }
+.splash-art { flex: none; width: clamp(160px, 26vw, 340px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px;
+  background: rgba(255, 255, 255, .06); box-shadow: 0 30px 80px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .06); }
+.splash-art.cd { aspect-ratio: 1; }
+.splash-art.whole { object-fit: contain; }
+.splash-text { min-width: 0; max-width: 560px; }
+.splash-text h1 { margin: 0 0 10px; font-size: clamp(26px, 3.6vw, 46px); line-height: 1.1; font-weight: 700;
+  text-wrap: balance; text-shadow: 0 2px 20px rgba(0, 0, 0, .5); }
+.splash-details { margin: 0; font-size: clamp(16px, 1.6vw, 20px); color: rgba(255, 255, 255, .78); }
+.splash-steps { list-style: none; margin: 30px 0 0; padding: 0; display: grid; gap: 12px; }
+.splash-steps li { display: flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, .45); transition: color .3s; }
+.splash-steps li.now { color: #fff; }
+.splash-steps li.done { color: rgba(255, 255, 255, .7); }
+.splash-steps .mark { flex: none; position: relative; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .3); box-sizing: border-box; }
+.splash-steps li.now .mark { border-color: rgba(255, 255, 255, .2); border-top-color: #f0b429; animation: spin .9s linear infinite; }
+.splash-steps li.done .mark { border-color: #f0b429; background: #f0b429; }
+.splash-steps li.done .mark::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #111; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.splash-note { margin: 18px 0 0; font-size: 14px; color: rgba(255, 255, 255, .7); max-width: 440px; }
+.disc-splash.bare .splash-body { justify-content: center; }
+
+@media (max-width: 640px), (max-aspect-ratio: 4/5) {
+  .splash-body { flex-direction: column; text-align: center; padding: 24px; gap: 24px; }
+  .splash-art { width: min(52vw, 260px); }
+  .splash-steps { justify-content: center; }
+  .splash-note { margin-left: auto; margin-right: auto; }
+}
+
+@keyframes splash-in { from { opacity: 0; } }
+@keyframes splash-up { from { opacity: 0; transform: translateY(12px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-bg, .splash-body { animation: none; }
+}

@@ -111,6 +111,26 @@ func (l *Library) ShownTitle(d *domain.Disc) any {
 	return name + " – " + strings.Join(parts, ", ")
 }
 
+// Shown is what a disc is shown as on its splash screen, the user's edits over the automatic values: "name",
+// "year", "season", "disc" and "cover_fill", as DiscView gives them.
+func (l *Library) Shown(d *domain.Disc) map[string]any {
+	meta := l.meta.Read(d.ID)
+	ov := libRec(l.lib.Load(), d.FP)
+	name, season, disc := domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+	year := yearAuto(d, meta)
+	for k, v := range map[string]*any{"season": &season, "disc": &disc, "year": &year} {
+		if o, ok := ov[k]; ok && o != nil {
+			*v = o
+		}
+	}
+	fill, _ := ov["cover_fill"].(bool)
+	if _, set := ov["cover_fill"].(bool); !set {
+		fill = true
+	}
+	return map[string]any{"name": compat.FirstTruthy(name, ov["title"]), "year": year, "season": season, "disc": disc,
+		"cover_fill": fill}
+}
+
 // DiscView is a disc as a user sees it: the edits layered over the automatic values, and whether that user
 // watched it and where they left it (watched: the user's, from UserDiscs.Watched).
 func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, watched map[string]bool) map[string]any {

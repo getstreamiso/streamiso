@@ -2,6 +2,7 @@
 // start button and the controls. The logic is in PlayerController.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { DVDMenuId, TrackChoice } from "../shared/types";
+import { DiscSplash } from "../shared/DiscSplash";
 import { fmtTime } from "../shared/format";
 import type { Key } from "../shared/i18n";
 import { t } from "../shared/i18n";
@@ -152,16 +153,9 @@ export function Player({ ctl }: { ctl: PlayerController }) {
       </div>
 
       <div id="loading" class={s.loadingDone && !s.bdOpening ? "done" : ""}>
-        <div class="spinner" />
-        <p id="loading-title">{s.title}</p>
-        {s.bdOpening ? (
-          <>
-            <p>{t("pl.bdOpening")}</p>
-            <p class="hint">{t("pl.bdHint")}</p>
-          </>
-        ) : (
-          <p>{t("loading")}</p>
-        )}
+        {/* the disc opens (VLC starts), then the picture connects */}
+        <DiscSplash disc={s.splash} step={!s.status || s.status.state === "offline" || s.status.state === "idle" ? 0 : 1}
+          note={s.bdOpening ? t("pl.bdOpening") + " " + t("pl.bdHint") : undefined} />
       </div>
 
       <button id="start" ref={startRef} type="button" aria-label={t("pl.play")} class={s.needStart ? "show" : ""} onClick={() => ctl.startDisc()}>
