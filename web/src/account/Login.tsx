@@ -1,5 +1,5 @@
 // The login page.
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
 import { t } from "../shared/i18n";
 import { nextPath } from "../shared/session";
@@ -9,6 +9,11 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [jellyfin, setJellyfin] = useState(false);
+
+  useEffect(() => {
+    api<{ jellyfin_login?: boolean }>("/api/info").then((info) => setJellyfin(!!info.jellyfin_login), () => {});
+  }, []);
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -36,6 +41,7 @@ export function Login() {
           <input id="login-password" type="password" autocomplete="current-password" required value={password}
             onInput={(e) => setPassword((e.target as HTMLInputElement).value)} />
         </label>
+        {jellyfin && <p class="muted small">{t("acc.jellyfinHint")}</p>}
         <p class="error" hidden={!error}>{error}</p>
         <div class="actions">
           <div class="spacer" />

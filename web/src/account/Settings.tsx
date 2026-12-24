@@ -1,5 +1,6 @@
-// The settings screen (administrators only): metadata, video quality, DVDs and the server's names. The first
-// start took them from .env; from then on this screen decides (GET and PUT /api/settings).
+// The settings screen (administrators only): metadata, video quality, DVDs, the server's names and the login
+// with Jellyfin accounts. The first start took them from .env; from then on this screen decides (GET and PUT
+// /api/settings).
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { api, errorText, json } from "../shared/api";
@@ -22,6 +23,9 @@ export interface SettingsValues {
   dvd_audio_language: string;
   dvd_subtitle_language: string;
   allowed_hosts: string[];
+  jellyfin_url: string;
+  jellyfin_login: boolean;
+  jellyfin_admins: boolean;
 }
 
 interface SettingsAnswer {
@@ -94,6 +98,39 @@ export function TmdbFields({ values, set }: { values: SettingsValues; set(change
         <input id="set-tmdb_language" type="text" list="tmdb-languages" required maxLength={5} value={values.tmdb_language}
           onInput={(e) => set({ tmdb_language: text(e).trim() })} />
       </Field>
+    </>
+  );
+}
+
+/** The Jellyfin server whose users may log in, with a button that checks the address. */
+function JellyfinFields({ values, set }: { values: SettingsValues; set(change: Partial<SettingsValues>): void }) {
+  const [test, setTest] = useState({ text: "", error: false });
+
+  async function check() {
+    setTest({ text: t("set.jellyfinTesting"), error: false });
+    try {
+      const res = await api<{ name: string; version: string }>("/api/settings/jellyfin/test", json("POST", { url: values.jellyfin_url }));
+      setTest({ text: t("set.jellyfinFound", { name: res.name, version: res.version }), error: false });
+    } catch (err) {
+      setTest({ text: errorText(err, t("set.jellyfinNotFound")), error: true });
+    }
+  }
+
+  return (
+    <>
+      <p class="muted small">{t("set.jellyfinIntro")}</p>
+      <Field id="jellyfin_url" help={t("set.jellyfinUrlHelp")}>
+        <div class="set-inline">
+          <input id="set-jellyfin_url" type="url" spellcheck={false} placeholder="http://192.168.0.10:8096" value={values.jellyfin_url}
+            onInput={(e) => { set({ jellyfin_url: text(e).trim() }); setTest({ text: "", error: false }); }} />
+          <button type="button" disabled={!values.jellyfin_url} onClick={check}>{t("set.jellyfinTest")}</button>
+        </div>
+      </Field>
+      <p class={test.error ? "error" : "acc-ok"} hidden={!test.text}>{test.text}</p>
+      <label class="check"><input type="checkbox" checked={values.jellyfin_login}
+        onChange={(e) => set({ jellyfin_login: (e.target as HTMLInputElement).checked })} /> {t("field.jellyfin_login")}</label>
+      <label class="check" hidden={!values.jellyfin_login}><input type="checkbox" checked={values.jellyfin_admins}
+        onChange={(e) => set({ jellyfin_admins: (e.target as HTMLInputElement).checked })} /> {t("field.jellyfin_admins")}</label>
     </>
   );
 }
@@ -195,6 +232,9 @@ export function Settings() {
         <textarea id="set-allowed_hosts" rows={3} spellcheck={false} placeholder="streamiso.example.com" value={hosts}
           onInput={(e) => setHosts(text(e))} />
       </Field>
+
+      <h4>{t("set.jellyfin")}</h4>
+      <JellyfinFields values={values} set={set} />
 
       <p class={note.error ? "error" : "acc-ok"} hidden={!note.text}>{note.text}</p>
       <div class="actions">

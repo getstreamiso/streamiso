@@ -16,6 +16,8 @@ export interface Me {
   /** "" for the browser's language. */
   lang: "" | Lang;
   created: number;
+  /** The account is a Jellyfin user's, who logs in with Jellyfin's password. */
+  jellyfin?: boolean;
 }
 
 /** The user, with the interface in their language. A page that gets no user is already on its way to the login. */

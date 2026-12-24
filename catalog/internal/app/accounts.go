@@ -34,6 +34,9 @@ type Accounts struct {
 
 	qcMu         sync.Mutex
 	quickConnect map[string]*quickConnect // by secret (quickconnect.go)
+
+	jellyfin ports.Jellyfin         // nil: no login with Jellyfin accounts (jellyfin.go)
+	settings func() domain.Settings // where the Jellyfin settings are
 }
 
 // Client is who logs in: the User-Agent, the address, and the name an app gives its device.
@@ -125,10 +128,20 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	if err != nil {
 		return nil, "", err
 	}
-	if u == nil {
+	switch {
+	case u != nil && u.JellyfinID == "": // StreamISO's own account
+		if !domain.PasswordMatches(password, hash) {
+			u = nil
+		}
+	case a.jellyfinOn():
+		if u, err = a.jellyfinLogin(name, password); err != nil {
+			return nil, "", err
+		}
+	default:
 		domain.PasswordMatches(password, dummyHash()) // the same time as a wrong password
+		u = nil
 	}
-	if u == nil || !domain.PasswordMatches(password, hash) {
+	if u == nil {
 		a.failed(from)
 		return nil, "", fail(401, "wrong_login", "Wrong name or password")
 	}
@@ -271,6 +284,9 @@ func (a *Accounts) UpdateProfile(u *domain.User, name, lang *string) (*domain.Us
 
 // ChangePassword changes one's own password, given the current one, and closes one's other sessions.
 func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken string) error {
+	if u.JellyfinID != "" {
+		return jellyfinPassword()
+	}
 	_, hash, err := a.users.UserByName(u.Name)
 	if err != nil {
 		return err
@@ -340,6 +356,9 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 	}
 	if id == by.ID && c.Admin != nil && !*c.Admin {
 		return nil, fail(409, "own_admin", "You cannot take away your own administrator rights")
+	}
+	if c.Password != nil && u.JellyfinID != "" {
+		return nil, jellyfinPassword()
 	}
 	if c.Name != nil {
 		if u, err = a.UpdateProfile(u, c.Name, nil); err != nil {

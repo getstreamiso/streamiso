@@ -29,6 +29,7 @@
 .dev-list .dev-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dev-list .dev-text > span { overflow: hidden; text-overflow: ellipsis; }
 .dev-list .tag { white-space: nowrap; }
+.acc-users .tag-muted { color: var(--text); background: var(--panel-2); }
 .key-made { margin-top: 14px; padding: 12px; border-radius: 8px; background: var(--panel-2); }
 .key-made p { margin: 0 0 8px; }
 .key-made input { width: 100%; font-family: ui-monospace, monospace; }
@@ -50,6 +51,8 @@
 .set-field input, .set-field select, .set-field textarea { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
 .set-field textarea { resize: vertical; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid transparent; border-radius: var(--radius); padding: 10px 12px; }
 .set-field p { margin: 6px 0 0; line-height: 1.4; }
+.set-inline { display: flex; gap: 10px; margin-top: 6px; }
+.set-field .set-inline input { flex: 1; margin-top: 0; }
 .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
 .set-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .set-grid-3 > p { grid-column: 1 / -1; margin: 8px 0 0; }

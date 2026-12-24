@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"streamiso/internal/adapters/jellyfin"
 	"streamiso/internal/adapters/sqlitestore"
 	"streamiso/internal/app"
 	"streamiso/internal/config"
@@ -34,7 +35,9 @@ func newAuthServer(t *testing.T, cfg config.Config) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{cfg: cfg, accounts: app.NewAccounts(db), settings: settings}
+	accounts := app.NewAccounts(db)
+	accounts.UseJellyfin(jellyfin.New(), settings.Get)
+	return &Server{cfg: cfg, accounts: accounts, settings: settings}
 }
 
 // call sends a request as a page of the server would (same origin), with the cookie if given; it gives the

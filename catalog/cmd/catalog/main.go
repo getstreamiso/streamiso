@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"streamiso/internal/adapters/fsstore"
+	"streamiso/internal/adapters/jellyfin"
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
 	"streamiso/internal/adapters/playerapi"
@@ -68,6 +69,7 @@ func main() {
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
 	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
 	accounts := app.NewAccounts(db)
+	accounts.UseJellyfin(jellyfin.New(), settings.Get)
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}

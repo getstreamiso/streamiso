@@ -312,6 +312,19 @@ still has them (the variable names below); from then on only the screen counts.
 |---|---|---|---|
 | Server names | `ALLOWED_HOSTS` | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 
+**Jellyfin accounts**
+
+If you also run [Jellyfin](https://jellyfin.org), its users can log in to StreamISO with their Jellyfin name and
+password, so nobody keeps a second password:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Jellyfin server | empty | The Jellyfin server's address as the catalog reaches it, such as `http://192.168.0.10:8096` (**Test** checks it) |
+| Jellyfin users may log in | off | A name that is not a StreamISO account's is checked with Jellyfin. The first time a user logs in, an account is made for them here, which sees every kind of disc; an administrator can change that like any account's. Their password is never stored here: each login asks Jellyfin, and it is changed in Jellyfin |
+| Jellyfin administrators are StreamISO administrators | off | Each login takes the user's administrator rights from Jellyfin (the last administrator here keeps them) |
+
+A StreamISO account always logs in with its own password, even when a Jellyfin user has the same name.
+
 ### Stream quality
 
 libVLC decodes the disc into memory and the player encodes each picture live as H.264 for WebRTC, at the disc's own

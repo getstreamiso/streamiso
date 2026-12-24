@@ -27,6 +27,10 @@ func (f *Failure) Error() string { return f.Msg }
 
 func fail(status int, code, msg string) error { return &Failure{Status: status, Code: code, Msg: msg} }
 
+func failParams(status int, code, msg string, params map[string]any) error {
+	return &Failure{Status: status, Code: code, Msg: msg, Params: params}
+}
+
 // failDetail is a failure whose message ends with the cause (an outside service's error), also given as
 // the "detail" value.
 func failDetail(status int, code, msg, detail string) error {

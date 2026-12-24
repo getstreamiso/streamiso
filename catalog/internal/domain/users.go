@@ -34,6 +34,9 @@ type User struct {
 	Kinds   []string
 	Lang    string // the interface's language ("en", "pt-BR"), or "" for the browser's
 	Created int64
+	// JellyfinID links the account to a Jellyfin user, whose password it logs in with ("" for an account of
+	// StreamISO's own, with its own password).
+	JellyfinID string
 }
 
 // AccessKind is the kind a disc counts as for access: a Blu-ray apart from DVDs.

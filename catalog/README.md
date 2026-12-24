@@ -45,6 +45,7 @@ only point inwards.
                          │  vlc          the player's remote-control port (VLC's commands)   │
                          │  tmdb         The Movie Database's API                            │
                          │  musicbrainz  MusicBrainz and the Cover Art Archive               │
+                         │  jellyfin     a Jellyfin server's logins (Jellyfin accounts)      │
                          │  playerapi    the player's plain video (HLS) and picture size     │
                          └──────────────────────────────────────────────────────────────────┘
 ```
