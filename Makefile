@@ -191,6 +191,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     '#'[A-Z]*=*) commented=1; line=${line#\#} ;;
     '#'*|'')
       [ $interactive = 1 ] && [ $started = 1 ] && [ -n "$line" ] && printf '%s%s%s\n' "$D" "$line" "$R"
+      [ -n "$line" ] || started=1 # the comments after the file's first lines describe the settings
       printf '%s\n' "$line" >>"$tmp"; continue ;;
     [A-Z]*=*) ;;
     *) printf '%s\n' "$line" >>"$tmp"; continue ;;
