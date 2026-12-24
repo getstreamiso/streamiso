@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,6 +19,11 @@ import (
 
 func authServer(t *testing.T, cfg config.Config) http.Handler {
 	t.Helper()
+	return newAuthServer(t, cfg).Handler()
+}
+
+func newAuthServer(t *testing.T, cfg config.Config) *Server {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := sqlitestore.Open(filepath.Join(dir, "s.db"))
 	if err != nil {
@@ -25,7 +34,7 @@ func authServer(t *testing.T, cfg config.Config) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (&Server{cfg: cfg, accounts: app.NewAccounts(db), settings: settings}).Handler()
+	return &Server{cfg: cfg, accounts: app.NewAccounts(db), settings: settings}
 }
 
 // call sends a request as a page of the server would (same origin), with the cookie if given; it gives the
@@ -55,7 +64,7 @@ func call(h http.Handler, method, path, body, cookie string) (int, string, strin
 }
 
 func TestSetupThenLogin(t *testing.T) {
-	h := authServer(t, config.Config{APIKey: "k"})
+	h := authServer(t, config.Config{})
 
 	if code, body, _ := call(h, "GET", "/api/me", "", ""); code != 401 || !strings.Contains(body, "setup_required") {
 		t.Fatalf("before setup /api/me: %d %s", code, body)
@@ -102,16 +111,6 @@ func TestSetupThenLogin(t *testing.T) {
 	if code, _, _ := call(h, "GET", "/api/me", "", bia); code != 401 {
 		t.Errorf("after logging out, the session still answered %d", code)
 	}
-
-	// the API key acts as the first administrator (the TV apps)
-	r := httptest.NewRequest("GET", "/api/me", nil)
-	r.Host = "192.168.0.10:8080"
-	r.Header.Set(keyHeader, "k")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Ana"`) {
-		t.Errorf("/api/me with the API key: %d %s", w.Code, w.Body.String())
-	}
 }
 
 func TestLoginThrottle(t *testing.T) {
@@ -126,3 +125,216 @@ func TestLoginThrottle(t *testing.T) {
 }
 
 const maxFailuresForTest = 5 // app.maxFailures
+
+// callApp sends a request as an app would: from the origin given ("null" for a TV app), with its bearer token,
+// and the cookie if given. It gives the status, the body and the CORS origin allowed.
+func callApp(h http.Handler, method, path, body, origin, token, cookie string) (int, string, string) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Host = "192.168.0.10:8080"
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code, w.Body.String(), w.Header().Get("Access-Control-Allow-Origin")
+}
+
+func field(t *testing.T, body string, path ...string) any {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatalf("not JSON: %s", body)
+	}
+	for _, p := range path {
+		switch x := v.(type) {
+		case map[string]any:
+			v = x[p]
+		case []any:
+			i, _ := strconv.Atoi(p)
+			if i >= len(x) {
+				return nil
+			}
+			v = x[i]
+		default:
+			return nil
+		}
+	}
+	return v
+}
+
+func TestAppTokensAndDevices(t *testing.T) {
+	h := authServer(t, config.Config{})
+	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
+
+	if code, body, cors := callApp(h, "GET", "/api/info", "", "null", "", ""); code != 200 || cors != "null" || field(t, body, "product") != "StreamISO" {
+		t.Errorf("/api/info from a TV app: %d %s (CORS %q)", code, body, cors)
+	}
+
+	// a TV app logs in, from the origin "null", and keeps its token
+	code, body, cors := callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	tv, _ := field(t, body, "token").(string)
+	if code != 200 || tv == "" || cors != "null" || field(t, body, "media_token") == "" || field(t, body, "user", "name") != "Bia" {
+		t.Fatalf("token login: %d %s (CORS %q)", code, body, cors)
+	}
+	if code, body, _ := callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"nope"}`, "null", "", ""); code != 401 {
+		t.Errorf("token login with a wrong password: %d %s", code, body)
+	}
+	if code, body, _ := callApp(h, "GET", "/api/me", "", "null", tv, ""); code != 200 || field(t, body, "name") != "Bia" {
+		t.Errorf("/api/me with the app's token: %d %s", code, body)
+	}
+	if code, body, _ := callApp(h, "GET", "/api/me", "", "null", "", ""); code != 403 || !strings.Contains(body, "foreign_origin") {
+		t.Errorf("/api/me from a TV app without a token: %d %s", code, body)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "null", "made-up", ""); code != 401 {
+		t.Errorf("/api/me with a made-up token answered %d", code)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "", admin, ""); code != 401 {
+		t.Errorf("a browser's session sent as a bearer token answered %d, want 401", code)
+	}
+
+	// another port of the same host (the player's page) cannot act with the browser's cookie
+	if code, _, _ := callApp(h, "POST", "/api/auth/logout", "{}", "http://192.168.0.10:8081", "", admin); code != 403 {
+		t.Errorf("the admin's cookie from another port answered %d, want 403", code)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/users", "", "http://192.168.0.10:8081", "junk", admin); code != 401 {
+		t.Errorf("the admin's cookie from another port, with a junk token, answered %d, want 401", code)
+	}
+
+	// Bia's devices: the TV and a browser; the admin sees them too, with her name
+	_, _, biaWeb := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+	code, body, _ = callApp(h, "GET", "/api/me/devices", "", "null", tv, "")
+	if code != 200 || len(field(t, body, "devices").([]any)) != 2 {
+		t.Fatalf("Bia's devices: %d %s", code, body)
+	}
+	var tvID float64
+	for _, d := range field(t, body, "devices").([]any) {
+		if d := d.(map[string]any); d["name"] == "Living room TV" {
+			tvID = d["id"].(float64)
+			if d["kind"] != "app" || d["current"] != true {
+				t.Errorf("the TV's entry: %v", d)
+			}
+		}
+	}
+	if tvID == 0 {
+		t.Fatalf("no Living room TV in %s", body)
+	}
+	code, body, _ = call(h, "GET", "/api/devices", "", admin)
+	if code != 200 || !strings.Contains(body, `"name":"Bia"`) || !strings.Contains(body, "Living room TV") {
+		t.Errorf("the admin's list of devices: %d %s", code, body)
+	}
+	if code, _, _ := call(h, "GET", "/api/devices", "", biaWeb); code != 403 {
+		t.Errorf("Bia listing everyone's devices answered %d", code)
+	}
+	adminDevices := field(t, mustGet(t, h, "/api/me/devices", admin), "devices", "0", "id").(float64)
+	if code, _, _ := callApp(h, "DELETE", "/api/me/devices/"+strconv.Itoa(int(adminDevices)), "", "null", tv, ""); code != 404 {
+		t.Errorf("Bia ending the admin's session answered %d, want 404", code)
+	}
+	if code, body, _ := call(h, "DELETE", "/api/devices/"+strconv.Itoa(int(tvID)), "", admin); code != 200 {
+		t.Fatalf("the admin ending Bia's TV: %d %s", code, body)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "null", tv, ""); code != 401 {
+		t.Errorf("the TV's token after it was ended answered %d", code)
+	}
+
+	// an app logs out with its token
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"pass1"}`, "null", "", "")
+	phone := field(t, body, "token").(string)
+	callApp(h, "POST", "/api/auth/logout", "", "null", phone, "")
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "null", phone, ""); code != 401 {
+		t.Errorf("after logging out, the app's token answered %d", code)
+	}
+}
+
+func mustGet(t *testing.T, h http.Handler, path, cookie string) string {
+	t.Helper()
+	code, body, _ := call(h, "GET", path, "", cookie)
+	if code != 200 {
+		t.Fatalf("GET %s: %d %s", path, code, body)
+	}
+	return body
+}
+
+func TestAPIKeys(t *testing.T) {
+	h := authServer(t, config.Config{})
+	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+
+	if code, _, _ := call(h, "POST", "/api/keys", `{"name":"backup"}`, bia); code != 403 {
+		t.Errorf("Bia making a key answered %d", code)
+	}
+	if code, body, _ := call(h, "POST", "/api/keys", `{"name":"  "}`, admin); code != 400 || !strings.Contains(body, "bad_key_name") {
+		t.Errorf("a key without a name: %d %s", code, body)
+	}
+	code, body, _ := call(h, "POST", "/api/keys", `{"name":"Home Assistant"}`, admin)
+	key, _ := field(t, body, "token").(string)
+	if code != 200 || key == "" || field(t, body, "key", "kind") != "key" {
+		t.Fatalf("making a key: %d %s", code, body)
+	}
+	id := strconv.Itoa(int(field(t, body, "key", "id").(float64)))
+	if code, body, _ := callApp(h, "GET", "/api/me", "", "", key, ""); code != 200 || field(t, body, "name") != "Ana" {
+		t.Errorf("/api/me with the key: %d %s", code, body)
+	}
+	if body := mustGet(t, h, "/api/keys", admin); !strings.Contains(body, "Home Assistant") {
+		t.Errorf("the keys: %s", body)
+	}
+	if body := mustGet(t, h, "/api/me/devices", admin); strings.Contains(body, "Home Assistant") {
+		t.Errorf("a key among the devices: %s", body)
+	}
+	// a new password ends the other logins, not the keys
+	if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"secret","new":"secret2"}`, admin); code != 200 {
+		t.Fatalf("new password: %d %s", code, body)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "", key, ""); code != 200 {
+		t.Errorf("the key after a new password answered %d", code)
+	}
+	if code, _, _ := call(h, "DELETE", "/api/devices/"+id, "", admin); code != 404 {
+		t.Errorf("deleting a key as a device answered %d, want 404", code)
+	}
+	if code, _, _ := call(h, "DELETE", "/api/keys/"+id, "", admin); code != 200 {
+		t.Errorf("deleting the key answered %d", code)
+	}
+	if code, _, _ := callApp(h, "GET", "/api/me", "", "", key, ""); code != 401 {
+		t.Errorf("the deleted key answered %d", code)
+	}
+}
+
+func TestMediaToken(t *testing.T) {
+	s := newAuthServer(t, config.Config{})
+	h := s.Handler()
+	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	media := field(t, mustGet(t, h, "/api/me", admin), "media_token").(string)
+	ok := s.needMedia(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, userOf(r).Name) })
+	get := func(target, cookie string) (int, string) {
+		r := httptest.NewRequest("GET", target, nil)
+		r.Host = "192.168.0.10:8080"
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+		}
+		w := httptest.NewRecorder()
+		ok(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, body := get("/api/cover/x?t="+url.QueryEscape(media), ""); code != 200 || body != "Ana" {
+		t.Errorf("with the media token: %d %s", code, body)
+	}
+	if code, _ := get("/api/cover/x", ""); code != 401 {
+		t.Errorf("without a token: %d", code)
+	}
+	if code, _ := get("/api/cover/x?t="+url.QueryEscape(media+"x"), ""); code != 401 {
+		t.Errorf("with a changed token: %d", code)
+	}
+	if code, body := get("/api/cover/x", admin); code != 200 || body != "Ana" {
+		t.Errorf("with the browser's cookie: %d %s", code, body)
+	}
+}

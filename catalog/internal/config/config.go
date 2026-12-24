@@ -25,7 +25,6 @@ type Config struct {
 	NekoInternalURL, NekoAdminPass string
 	HLSDir                         string
 	PlayerInfoDir                  string // what the player writes for the catalog (the player-info volume)
-	APIKey                         string // lets other apps (the TV apps) call the API from any origin
 	TMDBAPI, TMDBImg               string
 	MBURL, CAAURL                  string
 	Port, StaticDir                string
@@ -86,7 +85,6 @@ func Load() (Config, error) {
 	c.NekoAdminPass = env("NEKO_ADMIN_PASSWORD", "")
 	c.HLSDir = env("HLS_DIR", "/hls")
 	c.PlayerInfoDir = env("PLAYER_INFO_DIR", "/info")
-	c.APIKey = compat.Strip(env("API_KEY", ""))
 	c.Initial = initial()
 	c.TMDBAPI = strings.TrimRight(env("TMDB_API_URL", "https://api.themoviedb.org/3"), "/")
 	c.TMDBImg = strings.TrimRight(env("TMDB_IMAGE_URL", "https://image.tmdb.org/t/p/w500"), "/")

@@ -1,10 +1,11 @@
-// The account page: one's profile (name, language), password and logout; for an administrator, the users and
-// the settings.
+// The account page: one's profile (name, language), password, logged-in devices and logout; for an
+// administrator, the users, everyone's devices, the API keys and the settings.
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
 import { pickLang, setLang, t } from "../shared/i18n";
 import type { Lang } from "../shared/i18n";
 import type { AccessKind, Me } from "../shared/session";
+import { ApiKeys, Devices } from "./Devices";
 import { Settings } from "./Settings";
 
 const KINDS: AccessKind[] = ["dvd", "bluray", "cd"];
@@ -234,7 +235,9 @@ export function Account({ me: first }: { me: Me }) {
         <h2>{t("acc.title")}</h2>
         <Profile me={me} onChange={setMe} />
         <Password />
+        <Devices everyone={me.admin} />
         {me.admin && <Users me={me} />}
+        {me.admin && <ApiKeys />}
         {me.admin && <Settings />}
       </main>
     </>

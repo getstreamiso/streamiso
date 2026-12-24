@@ -92,33 +92,70 @@ func (s *Store) DeleteUser(id int64) error {
 	return err
 }
 
-func (s *Store) FirstAdmin() (*domain.User, error) {
-	return scanUser(s.db.QueryRow("SELECT " + userCols + " FROM users WHERE admin = 1 ORDER BY id LIMIT 1"))
-}
-
 // ---------------------------------------------------------------------------------- sessions
 
-func (s *Store) CreateSession(hash string, uid int64, device string, now int64) error {
-	_, err := s.db.Exec("INSERT INTO sessions (token, user_id, device, created, seen) VALUES (?, ?, ?, ?, ?)", hash, uid, device, now, now)
+const sessionCols = "s.id, s.user_id, s.kind, s.name, s.agent, s.addr, s.created, s.seen"
+
+func sessionDest(ss *domain.Session) []any {
+	return []any{&ss.ID, &ss.UserID, &ss.Kind, &ss.Name, &ss.Agent, &ss.Addr, &ss.Created, &ss.Seen}
+}
+
+// CreateSession stores a session under its token's hash and sets its ID.
+func (s *Store) CreateSession(hash string, ss *domain.Session) error {
+	res, err := s.db.Exec("INSERT INTO sessions (token, user_id, kind, name, agent, addr, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		hash, ss.UserID, ss.Kind, ss.Name, ss.Agent, ss.Addr, ss.Created, ss.Seen)
+	if err != nil {
+		return err
+	}
+	ss.ID, err = res.LastInsertId()
 	return err
 }
 
-// SessionUser marks the session used now only once a minute, so the status poll does not write every second.
-func (s *Store) SessionUser(hash string, now, notBefore int64) (*domain.User, error) {
-	var seen int64
-	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, s.seen "+
-		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), &seen)
+func (s *Store) SessionByToken(hash string) (*domain.Session, *domain.User, error) {
+	var ss domain.Session
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, "+sessionCols+
+		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), sessionDest(&ss)...)
 	if err != nil || u == nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if seen < notBefore {
-		_, _ = s.db.Exec("DELETE FROM sessions WHERE token = ?", hash)
+	return &ss, u, nil
+}
+
+func (s *Store) SessionByID(id int64) (*domain.Session, error) {
+	var ss domain.Session
+	err := s.db.QueryRow("SELECT "+sessionCols+" FROM sessions s WHERE s.id = ?", id).Scan(sessionDest(&ss)...)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	if now-seen >= 60 {
-		_, _ = s.db.Exec("UPDATE sessions SET seen = ? WHERE token = ?", now, hash)
+	if err != nil {
+		return nil, err
 	}
-	return u, nil
+	return &ss, nil
+}
+
+func (s *Store) TouchSession(id, now int64, addr string) error {
+	_, err := s.db.Exec("UPDATE sessions SET seen = ?, addr = ? WHERE id = ?", now, addr, id)
+	return err
+}
+
+// ListSessions lists one user's sessions (all users' for uid 0), most recently used first: the API keys with
+// keys, else the browsers and apps.
+func (s *Store) ListSessions(uid int64, keys bool) ([]domain.Session, error) {
+	q := "SELECT " + sessionCols + " FROM sessions s WHERE (? = 0 OR s.user_id = ?) AND (s.kind = 'key') = ? ORDER BY s.seen DESC, s.id DESC"
+	rows, err := s.db.Query(q, uid, uid, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.Session{}
+	for rows.Next() {
+		var ss domain.Session
+		if err := rows.Scan(sessionDest(&ss)...); err != nil {
+			return nil, err
+		}
+		out = append(out, ss)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) DeleteSession(hash string) error {
@@ -126,9 +163,27 @@ func (s *Store) DeleteSession(hash string) error {
 	return err
 }
 
-func (s *Store) DeleteUserSessions(uid int64, except string) error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE user_id = ? AND token != ?", uid, except)
+func (s *Store) DeleteSessionByID(id int64) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", id)
 	return err
+}
+
+// DeleteUserSessions ends a user's logins, browsers and apps, except one ("" for none). API keys stay.
+func (s *Store) DeleteUserSessions(uid int64, except string) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE user_id = ? AND token != ? AND kind != 'key'", uid, except)
+	return err
+}
+
+// ---------------------------------------------------------------------------------- secrets
+
+// Secret is the server's secret of that name, made by fresh the first time it is asked for.
+func (s *Store) Secret(name string, fresh func() []byte) ([]byte, error) {
+	if _, err := s.db.Exec("INSERT OR IGNORE INTO secrets (name, value) VALUES (?, ?)", name, fresh()); err != nil {
+		return nil, err
+	}
+	var v []byte
+	err := s.db.QueryRow("SELECT value FROM secrets WHERE name = ?", name).Scan(&v)
+	return v, err
 }
 
 // ---------------------------------------------------------------------------------- each user's discs

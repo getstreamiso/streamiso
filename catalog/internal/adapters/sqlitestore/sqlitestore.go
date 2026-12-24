@@ -1,7 +1,7 @@
 // Package sqlitestore keeps the user's data in DATA_DIR/streamiso.db, an SQLite database: the edits of each disc,
-// the accounts and their login sessions, what is each user's own (watched, where each disc was left), and the
-// settings of the settings screen. It implements ports.Library, ports.Users, ports.UserDiscs and
-// ports.SettingsStore.
+// the accounts and their login sessions (browsers, apps and API keys), what is each user's own (watched, where
+// each disc was left), the settings of the settings screen, and the server's secrets. It implements
+// ports.Library, ports.Users, ports.UserDiscs and ports.SettingsStore.
 //
 // The schema grows by numbered migrations (PRAGMA user_version counts the ones applied). Data from older versions
 // is never imported here; tools/import-0.7.sh does that from outside.
@@ -87,6 +87,24 @@ var migrations = []string{
 	) STRICT;`,
 	// 2: the settings screen, one row a setting with its value as JSON
 	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;`,
+	// 3: sessions get an id, a kind (browser, app, API key), a name and an address, for the list of connected
+	// devices; and the server's secrets (the key that signs media tokens)
+	`CREATE TABLE sessions_new (
+		id      INTEGER PRIMARY KEY,
+		token   TEXT NOT NULL UNIQUE,
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		kind    TEXT NOT NULL DEFAULT 'web',
+		name    TEXT NOT NULL DEFAULT '',
+		agent   TEXT NOT NULL DEFAULT '',
+		addr    TEXT NOT NULL DEFAULT '',
+		created INTEGER NOT NULL,
+		seen    INTEGER NOT NULL
+	) STRICT;
+	INSERT INTO sessions_new (token, user_id, agent, created, seen) SELECT token, user_id, device, created, seen FROM sessions;
+	DROP TABLE sessions;
+	ALTER TABLE sessions_new RENAME TO sessions;
+	CREATE INDEX sessions_user ON sessions (user_id);
+	CREATE TABLE secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;`,
 }
 
 func (s *Store) migrate() error {

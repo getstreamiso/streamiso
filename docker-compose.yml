@@ -43,7 +43,6 @@ services:
       NEKO_PUBLIC_URL: "${NEKO_PUBLIC_URL}"
       NEKO_PASSWORD: "${NEKO_PASSWORD}"
       NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
-      API_KEY: "${API_KEY}"
       # Only for the first start, from an older .env: the settings screen decides from then on.
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
       TMDB_API_KEY: "${TMDB_API_KEY:-}"

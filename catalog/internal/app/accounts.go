@@ -1,9 +1,10 @@
 package app
 
-// Accounts: the first-run setup, logging in and out, each user's profile, and the administrator's management
-// of the accounts.
+// Accounts: the first-run setup, logging in and out (browsers, apps, API keys), each user's profile and
+// connected devices, and the administrator's management of the accounts.
 
 import (
+	"crypto/rand"
 	"errors"
 	"log"
 	"sync"
@@ -13,8 +14,8 @@ import (
 	"streamiso/internal/ports"
 )
 
-// SessionIdle is how long a session lasts unused.
-const SessionIdle = 90 * 24 * time.Hour
+// SessionIdle is how long a browser's session lasts unused.
+var SessionIdle = (&domain.Session{Kind: domain.SessionWeb}).Idle()
 
 // The login throttle: after this many wrong passwords from one address within the window, it waits.
 const (
@@ -28,10 +29,29 @@ type Accounts struct {
 	mu       sync.Mutex // one setup at a time
 	failMu   sync.Mutex
 	failures map[string][]time.Time // by client address
+
+	mediaSecret func() []byte
+}
+
+// Client is who logs in: the User-Agent, the address, and the name an app gives its device.
+type Client struct {
+	Agent, Addr, Name string
 }
 
 func NewAccounts(users ports.Users) *Accounts {
-	return &Accounts{users: users, failures: map[string][]time.Time{}}
+	a := &Accounts{users: users, failures: map[string][]time.Time{}}
+	a.mediaSecret = sync.OnceValue(func() []byte {
+		v, err := users.Secret("media", func() []byte {
+			b := make([]byte, 32)
+			_, _ = rand.Read(b)
+			return b
+		})
+		if err != nil {
+			panic(err)
+		}
+		return v
+	})
+	return a
 }
 
 // SetupNeeded tells whether there is no account yet: everything leads to the setup.
@@ -44,7 +64,7 @@ func (a *Accounts) SetupNeeded() bool {
 }
 
 // Setup makes the first account, an administrator, and logs it in. It fails once there is an account.
-func (a *Accounts) Setup(name, password, lang, device string) (*domain.User, string, error) {
+func (a *Accounts) Setup(name, password, lang string, c Client) (*domain.User, string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !a.SetupNeeded() {
@@ -55,7 +75,7 @@ func (a *Accounts) Setup(name, password, lang, device string) (*domain.User, str
 		return nil, "", err
 	}
 	log.Printf("Set up: %q is the administrator", u.Name)
-	token, err := a.newSession(u.ID, device)
+	token, _, err := a.newSession(u.ID, domain.SessionWeb, c)
 	return u, token, err
 }
 
@@ -76,16 +96,22 @@ func (a *Accounts) create(u *domain.User, name, password string) error {
 	return a.users.CreateUser(u, domain.HashPassword(password))
 }
 
-func (a *Accounts) newSession(uid int64, device string) (string, error) {
+func (a *Accounts) newSession(uid int64, kind string, c Client) (string, *domain.Session, error) {
 	token, hash := domain.NewToken()
-	if len(device) > 200 {
-		device = device[:200]
+	agent := c.Agent
+	if len(agent) > 200 {
+		agent = agent[:200]
 	}
-	return token, a.users.CreateSession(hash, uid, device, now())
+	t := now()
+	ss := &domain.Session{UserID: uid, Kind: kind, Name: domain.CleanDeviceName(c.Name), Agent: agent, Addr: c.Addr,
+		Created: t, Seen: t}
+	return token, ss, a.users.CreateSession(hash, ss)
 }
 
-// Login checks a name and password and opens a session; from is the client's address, for the throttle.
-func (a *Accounts) Login(name, password, device, from string) (*domain.User, string, error) {
+// Login checks a name and password and opens a session of that kind (a browser's or an app's). The client's
+// address counts the wrong passwords.
+func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, string, error) {
+	from := c.Addr
 	if a.SetupNeeded() {
 		return nil, "", fail(409, "setup_required", "StreamISO is not set up yet")
 	}
@@ -103,7 +129,7 @@ func (a *Accounts) Login(name, password, device, from string) (*domain.User, str
 		a.failed(from)
 		return nil, "", fail(401, "wrong_login", "Wrong name or password")
 	}
-	token, err := a.newSession(u.ID, device)
+	token, _, err := a.newSession(u.ID, kind, c)
 	return u, token, err
 }
 
@@ -134,22 +160,44 @@ func (a *Accounts) failed(from string) {
 	a.failMu.Unlock()
 }
 
-// SessionUser is the user of a session token, or nil.
-func (a *Accounts) SessionUser(token string) *domain.User {
+// Who is the user and session of a token, or nils. A cookie (bearer false) holds a browser's session; the
+// Authorization header (bearer true) an app's or an API key. A session unused too long ends here. Its last
+// use is written at most once a minute, so the status poll does not write every second.
+func (a *Accounts) Who(token string, bearer bool, addr string) (*domain.User, *domain.Session) {
 	if token == "" {
-		return nil
+		return nil, nil
 	}
-	t := now()
-	u, err := a.users.SessionUser(domain.TokenHash(token), t, t-int64(SessionIdle/time.Second))
+	ss, u, err := a.users.SessionByToken(domain.TokenHash(token))
 	if err != nil {
 		panic(err)
 	}
-	return u
+	if ss == nil || (ss.Kind == domain.SessionWeb) == bearer {
+		return nil, nil
+	}
+	t := now()
+	if ss.Lapsed(t) {
+		_ = a.users.DeleteSessionByID(ss.ID)
+		return nil, nil
+	}
+	if t-ss.Seen >= 60 || ss.Addr != addr {
+		_ = a.users.TouchSession(ss.ID, t, addr)
+		ss.Seen, ss.Addr = t, addr
+	}
+	return u, ss
 }
 
-// AppUser is who a call with the API key acts as, until the apps log in themselves: the first administrator.
-func (a *Accounts) AppUser() *domain.User {
-	u, err := a.users.FirstAdmin()
+// MediaToken is a token for the user's covers and plain video, for a day (domain.MediaToken).
+func (a *Accounts) MediaToken(uid int64) string {
+	return domain.MediaToken(a.mediaSecret(), uid, now()+int64(domain.MediaTokenLife/time.Second))
+}
+
+// MediaUser is the user of a media token, or nil.
+func (a *Accounts) MediaUser(token string) *domain.User {
+	uid := domain.MediaTokenUser(a.mediaSecret(), token, now())
+	if uid == 0 {
+		return nil
+	}
+	u, err := a.users.UserByID(uid)
 	if err != nil {
 		panic(err)
 	}
@@ -160,6 +208,36 @@ func (a *Accounts) Logout(token string) {
 	if token != "" {
 		_ = a.users.DeleteSession(domain.TokenHash(token))
 	}
+}
+
+// ---------------------------------------------------------------------------------- devices and API keys
+
+// Sessions lists the logins of a user (of everyone for uid 0), or with keys the API keys.
+func (a *Accounts) Sessions(uid int64, keys bool) ([]domain.Session, error) {
+	return a.users.ListSessions(uid, keys)
+}
+
+// Revoke ends a login (keys false) or deletes an API key (keys true). Anyone may end their own logins; an
+// administrator, anyone's.
+func (a *Accounts) Revoke(by *domain.User, id int64, keys bool) error {
+	ss, err := a.users.SessionByID(id)
+	if err != nil {
+		return err
+	}
+	if ss == nil || (ss.Kind == domain.SessionKey) != keys || (!by.Admin && ss.UserID != by.ID) {
+		return fail(404, "no_such_device", "There is no such device or key")
+	}
+	return a.users.DeleteSessionByID(id)
+}
+
+// CreateKey makes an API key, which acts as the administrator who made it. The token is shown only now.
+func (a *Accounts) CreateKey(by *domain.User, name string) (*domain.Session, string, error) {
+	name = domain.CleanDeviceName(name)
+	if name == "" {
+		return nil, "", fail(400, "bad_key_name", "Give the key a name")
+	}
+	token, ss, err := a.newSession(by.ID, domain.SessionKey, Client{Name: name})
+	return ss, token, err
 }
 
 // ---------------------------------------------------------------------------------- one's own profile
