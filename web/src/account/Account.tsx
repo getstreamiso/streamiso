@@ -5,7 +5,7 @@ import { api, errorText, json } from "../shared/api";
 import { pickLang, setLang, t } from "../shared/i18n";
 import type { Lang } from "../shared/i18n";
 import type { AccessKind, Me } from "../shared/session";
-import { ApiKeys, Devices } from "./Devices";
+import { ApiKeys, Devices, QuickConnect } from "./Devices";
 import { Settings } from "./Settings";
 
 const KINDS: AccessKind[] = ["dvd", "bluray", "cd"];
@@ -217,6 +217,11 @@ function Users({ me }: { me: Me }) {
 
 export function Account({ me: first }: { me: Me }) {
   const [me, setMe] = useState(first);
+  const [devices, setDevices] = useState(0); // Quick Connect adds a device: the list reloads
+
+  useEffect(() => { // a link with a Quick Connect code (/account?code=) opens at it
+    if (new URLSearchParams(window.location.search).has("code")) document.getElementById("quickconnect")?.scrollIntoView();
+  }, []);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -235,7 +240,8 @@ export function Account({ me: first }: { me: Me }) {
         <h2>{t("acc.title")}</h2>
         <Profile me={me} onChange={setMe} />
         <Password />
-        <Devices everyone={me.admin} />
+        <QuickConnect onDone={() => setDevices((v) => v + 1)} />
+        <Devices everyone={me.admin} version={devices} />
         {me.admin && <Users me={me} />}
         {me.admin && <ApiKeys />}
         {me.admin && <Settings />}

@@ -23,7 +23,8 @@ import (
 //   - it carries a token in "Authorization: Bearer" (an app's login or an API key; auth.go checks it). This is
 //     how the TV apps call it: they run from a packaged page and send the origin "null", which any website can
 //     send too, from a sandboxed frame, so the origin alone proves nothing;
-//   - it is how an app logs in or finds the server (POST /api/auth/token, GET /api/info).
+//   - it is how an app logs in or finds the server (POST /api/auth/token, GET /api/info, and Quick Connect:
+//     POST /api/quickconnect, GET /api/quickconnect/{secret}).
 //
 // Every other origin gets the CORS headers, without credentials, so an app can read the answers (and why it
 // was refused); only a token lets it do anything. Images (<img>) and the plain video (<video>) send no Origin;
@@ -89,8 +90,13 @@ func foreign(r *http.Request) bool {
 
 // openToApps are the calls an app makes before it has a token.
 func openToApps(r *http.Request) bool {
-	return (r.Method == http.MethodPost && r.URL.Path == "/api/auth/token") ||
-		(r.Method == http.MethodGet && r.URL.Path == "/api/info")
+	switch r.Method {
+	case http.MethodPost:
+		return r.URL.Path == "/api/auth/token" || r.URL.Path == "/api/quickconnect"
+	case http.MethodGet:
+		return r.URL.Path == "/api/info" || strings.HasPrefix(r.URL.Path, "/api/quickconnect/")
+	}
+	return false
 }
 
 // guard checks a request to /api/ (see above) and sets the CORS headers. false means it was answered already

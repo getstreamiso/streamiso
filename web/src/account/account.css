@@ -34,6 +34,15 @@
 .key-made input { width: 100%; font-family: ui-monospace, monospace; }
 .key-form { margin-top: 8px; }
 
+/* Quick Connect: the code a TV shows */
+.qc-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.qc-form input { display: block; margin-top: 6px; width: 170px; height: 48px; box-sizing: border-box; padding-block: 0;
+  font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: .25em; text-align: center; }
+.qc-form button { height: 48px; box-sizing: border-box; }
+.qc-form .primary { color: #111; background: var(--accent); font-weight: 700; }
+.qc-form .primary:disabled { opacity: .5; }
+.qc-done { margin: 14px 0 0; padding: 12px; border-radius: 8px; background: var(--panel-2); }
+
 /* The settings */
 .acc-page h4 { margin: 28px 0 4px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
 .set-field { margin-top: 14px; }
