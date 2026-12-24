@@ -28,8 +28,9 @@ var hlsFileName = regexp.MustCompile(`^(index\.m3u8|seg\d{5}\.ts)$`)
 
 // HLS starts and stops the player's broadcast and serves what it writes.
 type HLS struct {
-	folder, playerURL, user, password string
-	idle                              time.Duration
+	folder, playerURL, user string
+	password                func() string // the player's admin password, "" while there is none
+	idle                    time.Duration
 
 	mu        sync.Mutex
 	token     string
@@ -39,9 +40,9 @@ type HLS struct {
 	client    *http.Client
 }
 
-// New uses the player at playerURL (inside the Docker network) with its admin password, and the folder its
-// broadcast writes to.
-func New(folder, playerURL, adminPassword string) *HLS {
+// New uses the player at playerURL (inside the Docker network) with the admin password that adminPassword
+// gives, and the folder its broadcast writes to.
+func New(folder, playerURL string, adminPassword func() string) *HLS {
 	return &HLS{
 		folder:    folder,
 		playerURL: strings.TrimRight(playerURL, "/"),
@@ -55,7 +56,7 @@ func New(folder, playerURL, adminPassword string) *HLS {
 // Available: the folder is mounted and there is an admin password to start the broadcast with.
 func (h *HLS) Available() bool {
 	st, err := os.Stat(h.folder)
-	return err == nil && st.IsDir() && h.password != ""
+	return err == nil && st.IsDir() && h.password() != ""
 }
 
 func (h *HLS) request(method, path string, body any, token string) (int, map[string]any, error) {
@@ -88,7 +89,7 @@ func (h *HLS) request(method, path string, body any, token string) (int, map[str
 func (h *HLS) call(method, path string, body any) (int, map[string]any, error) {
 	for i := 0; i < 2; i++ {
 		if h.token == "" {
-			status, data, err := h.request("POST", "/api/login", map[string]any{"username": h.user, "password": h.password}, "")
+			status, data, err := h.request("POST", "/api/login", map[string]any{"username": h.user, "password": h.password()}, "")
 			if err != nil {
 				return 0, nil, err
 			}

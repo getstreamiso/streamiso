@@ -1,5 +1,5 @@
 // The settings screen (administrators only): the libraries, metadata, video quality, DVDs, the server's names
-// and the login with Jellyfin accounts. The first start took them from .env; from then on this screen decides (GET and PUT
+// and the login with Jellyfin accounts. This screen decides them (GET and PUT
 // /api/settings).
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
@@ -26,6 +26,7 @@ export interface SettingsValues {
   dvd_subtitle_language: string;
   server_name: string;
   allowed_hosts: string[];
+  player_url: string;
   jellyfin_url: string;
   jellyfin_login: boolean;
   jellyfin_admins: boolean;
@@ -244,6 +245,10 @@ export function Settings() {
       <Field id="allowed_hosts" help={t("set.hostsHelp")}>
         <textarea id="set-allowed_hosts" rows={3} spellcheck={false} placeholder="streamiso.example.com" value={hosts}
           onInput={(e) => setHosts(text(e))} />
+      </Field>
+      <Field id="player_url" help={t("set.playerUrlHelp")}>
+        <input id="set-player_url" type="url" spellcheck={false} placeholder="https://player.example.com" value={values.player_url}
+          onInput={(e) => set({ player_url: text(e).trim() })} />
       </Field>
 
       <h4>{t("set.jellyfin")}</h4>

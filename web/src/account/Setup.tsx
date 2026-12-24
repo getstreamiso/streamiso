@@ -47,7 +47,7 @@ export function Setup() {
     try {
       await api("/api/setup", json("POST", { name: name.trim(), password, lang }));
       setStep(3);
-      // What .env gave, with the interface's language where .env left the default.
+      // The defaults, with the interface's language.
       loadSettings().then((res) => {
         const s = res.settings;
         if (s.tmdb_language === "en-US" && lang !== "en") s.tmdb_language = lang;

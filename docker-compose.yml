@@ -1,11 +1,13 @@
 name: streamiso
 
-# Settings come from .env (copy .env.example). The libraries (which folders hold which discs), video quality, the
-# DVD options, TMDB, MusicBrainz and the server's public names are set on the settings screen; .env gives some of
-# them only on the first start.
+# Change the two lines marked "<-": the folder with your discs and the server's IP. Everything else is set in the
+# app (Account > Settings).
+
+# <- the folder with your disc images, seen read-only at /media by both containers (e.g. D:/Media on Windows)
+x-discs: &discs "/path/to/your/discs:/media:ro"
 
 services:
-  # Player: libVLC with disc menus and no window, streamed over WebRTC by the player itself (see player/README.md)
+  # The player: libVLC with disc menus and no window, streamed over WebRTC (see player/README.md)
   player:
     build:
       context: ./player
@@ -13,67 +15,35 @@ services:
     container_name: streamiso-player
     restart: unless-stopped
     ports:
-      - "${NEKO_PORT}:8080"
+      - "8081:8080"
       - "52000-52100:52000-52100/udp"
     environment:
-      SERVER_IP: "${SERVER_IP:?set SERVER_IP in .env}" # the addresses the browsers reach the server at
-      RTC_PORTS: "52000-52100"
-      NEKO_PASSWORD: "${NEKO_PASSWORD}"
-      NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
-      # Video quality and the DVD options: state/settings.json, which the catalog writes from the settings screen
-      # and the player reads each time it opens a disc.
+      # <- the IP browsers and TVs reach this server at; several separated by commas (e.g. LAN IP,Tailscale IP)
+      SERVER_IP: "192.168.0.10"
     volumes:
-      # The folder with the discs: the libraries are chosen inside it on the settings screen. The player opens the
-      # same paths, so both see it at /media.
-      - "${MEDIA_ROOT:-./empty}:/media:ro"
+      - *discs
       - "./state:/state:ro"
       - "hls:/hls"
       - "player-info:/info"
 
-  # Library, web UI and the API that drives the player (Go service + web page, see catalog/Dockerfile)
+  # The library, the web page and the API (see catalog/README.md)
   catalog:
     build:
       context: .
       dockerfile: catalog/Dockerfile
+    image: streamiso-catalog
     container_name: streamiso-catalog
     restart: unless-stopped
     ports:
-      - "${CATALOG_PORT}:8080"
-      # Apps find the server on the network by asking this UDP port
-      - "7360:7360/udp"
-    environment:
-      PUBLIC_PORT: "${CATALOG_PORT}"
-      DISCOVERY_PORT: "${DISCOVERY_PORT:-}"
-      NEKO_PORT: "${NEKO_PORT}"
-      NEKO_PUBLIC_URL: "${NEKO_PUBLIC_URL}"
-      NEKO_PASSWORD: "${NEKO_PASSWORD}"
-      NEKO_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD}"
-      # Only for the first start, from an older .env: the settings screen decides from then on.
-      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
-      TMDB_API_KEY: "${TMDB_API_KEY:-}"
-      TMDB_LANGUAGE: "${TMDB_LANGUAGE:-}"
-      MUSICBRAINZ_CONTACT: "${MUSICBRAINZ_CONTACT:-}"
-      STREAM_RESOLUTION: "${STREAM_RESOLUTION:-}"
-      BLURAY_RESOLUTION: "${BLURAY_RESOLUTION:-}"
-      STREAM_FPS: "${STREAM_FPS:-}"
-      STREAM_BITRATE: "${STREAM_BITRATE:-}"
-      BLURAY_BITRATE: "${BLURAY_BITRATE:-}"
-      ENCODER_THREADS: "${ENCODER_THREADS:-}"
-      STREAM_KEYINT: "${STREAM_KEYINT:-}"
-      STREAM_H264_PROFILE: "${STREAM_H264_PROFILE:-}"
-      DVD_DEINTERLACE: "${DVD_DEINTERLACE:-}"
-      DVD_MENU_LANGUAGE: "${DVD_MENU_LANGUAGE:-}"
-      DVD_AUDIO_LANGUAGE: "${DVD_AUDIO_LANGUAGE:-}"
-      DVD_SUBTITLE_LANGUAGE: "${DVD_SUBTITLE_LANGUAGE:-}"
+      - "8080:8080"
+      - "7360:7360/udp" # apps find the server on the network by asking this port
     volumes:
-      # The folder with the discs: the libraries are chosen inside it on the settings screen. The player opens the
-      # same paths, so both see it at /media.
-      - "${MEDIA_ROOT:-./empty}:/media:ro"
+      - *discs
       - "./data:/data"
       - "./state:/state"
       - "hls:/hls"
       - "player-info:/info:ro"
 
 volumes:
-  hls:         # HLS segments: written by the player, served by the catalog
-  player-info: # Blu-ray track languages: written by the player, read by the catalog
+  hls:         # plain video (HLS) segments: written by the player, served by the catalog
+  player-info: # the player's passwords and Blu-ray track languages: written by the player, read by the catalog

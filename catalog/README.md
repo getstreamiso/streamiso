@@ -54,7 +54,7 @@ only point inwards.
 | Folder | What is in it |
 |---|---|
 | `cmd/catalog` | `main.go`, the only place that knows every piece: it builds the adapters and hands them to the use cases |
-| `internal/config` | What is read once from the environment (`.env` through `docker-compose.yml`), and the first settings of a new install |
+| `internal/config` | What is read once from the environment (`docker-compose.yml`), the player's passwords, and the first settings of a new install |
 | `internal/domain` | The rules, with no I/O: titles from file names, seasons and discs, genre tags, valid edits, CD tracks, the placeholder cover |
 | `internal/compat` | Text and JSON rules the API's answers and the stored files depend on (strip, title case, truthiness, rounding half to even, text wrapping), kept from the first version |
 | `internal/ports` | The interfaces the use cases need |

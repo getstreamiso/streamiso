@@ -54,7 +54,7 @@ func (sessDiscs) Scan() *domain.Catalog {
 }
 
 func TestSessionsAPI(t *testing.T) {
-	s := newAuthServer(t, config.Config{NekoPort: "8081"})
+	s := newAuthServer(t, config.Config{PlayerPort: "8081"})
 	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "p.db"))
 	if err != nil {
 		t.Fatal(err)

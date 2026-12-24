@@ -1,5 +1,5 @@
 # Checks every push to master and every pull request: the catalog (Go), the web page, the compose files, the
-# images and `make env`. Nothing is published.
+# images. Nothing is published.
 name: CI
 
 on:
@@ -71,11 +71,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: make env writes a .env from the defaults
-        run: |
-          make env YES=1 SERVER_IP=192.168.0.10,100.101.102.103
-          grep -qx 'SERVER_IP=192.168.0.10,100.101.102.103' .env
 
       - name: The compose file
         run: docker compose -f docker-compose.yml config -q

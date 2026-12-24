@@ -1,7 +1,7 @@
 package app
 
-// Settings: what the administrator sets on the settings screen. The first start stores the values of .env;
-// from then on the screen decides. Each change is stored, handed to the player (which takes it with the next
+// Settings: what the administrator sets on the settings screen. The first start stores the defaults; from then
+// on the screen decides. Each change is stored, handed to the player (which takes it with the next
 // disc it opens) and passed to whoever asked to know (OnChange).
 
 import (
@@ -26,7 +26,7 @@ type Settings struct {
 	listeners []func(old, cur domain.Settings)
 }
 
-// NewSettings loads the stored settings. With none stored yet it stores initial (from .env), keeping the default
+// NewSettings loads the stored settings. With none stored yet it stores initial, keeping the default
 // of any value there that is not valid. It also writes the player's copy, which may be missing or older.
 func NewSettings(store ports.SettingsStore, player ports.PlayerSettings, initial domain.Settings) (*Settings, error) {
 	s := &Settings{store: store, player: player}

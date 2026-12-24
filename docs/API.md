@@ -1,6 +1,6 @@
 # StreamISO HTTP API
 
-The catalog service (`catalog/`, port `CATALOG_PORT`, 8080 by default) serves both the web page and
+The catalog service (`catalog/`, port 8080 by default) serves both the web page and
 a small JSON API. The web page uses nothing else, so any other client (a TV app, a phone remote, a script)
 can do the same. Everything below is relative to `http://<server>:8080`.
 
@@ -109,7 +109,7 @@ second or two. Every server there answers, to the address and port the question 
   "hosts": ["streamiso.example.com"] }
 ```
 
-The server is at the address the answer came from, on `port` (the web page's and the API's, `CATALOG_PORT`).
+The server is at the address the answer came from, on `port` (the web page's and the API's).
 `hosts` are the other names it is reached by (the settings' `allowed_hosts`). The server answers only addresses of a
 home network: private ones, loopback, link-local and Tailscale's (`100.64.0.0/10`).
 
@@ -131,8 +131,7 @@ The codes live in the server's memory: a restart forgets them. At most 50 wait a
 
 ### Settings
 
-The settings live in the database. On the first start they come from `.env` (the names in the README's
-"Settings screen" section); after that, only from the settings screen or this API.
+The settings live in the database, and change only from the settings screen or this API.
 
 | Field | Meaning |
 |---|---|
@@ -147,6 +146,7 @@ The settings live in the database. On the first start they come from `.env` (the
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
 | `server_name` | What apps list the server as, up to 60 characters (`StreamISO` when empty) |
 | `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
+| `player_url` | The player's address behind a reverse proxy (`http://` or `https://`), for the stream page's `url`; empty for the server's own address, port 8081 |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
 | `libraries` | The libraries, a list (at most 50) of `{"name", "kind", "folders"}`: a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`). None at first |
@@ -395,7 +395,7 @@ The session (above), and in `player` what is open now (before: `GET /api/player`
 
 ```json
 {
-  "url": "http://192.168.0.10:8081/?usr=tv&pwd=neko&cast=1",
+  "url": "http://192.168.0.10:8081/?usr=tv&pwd=streamiso&cast=1",
   "title": "Disc title",
   "id": "3dca5f54c298",
   "kind": "dvd",
@@ -411,7 +411,7 @@ the automatic one), `year`, `season` and `disc` (the grouping fields, as in the 
 (`[{n, title, artist, start, length}]`, seconds). Nothing open: `title` and `id` are `null`.
 
 `url` is built from the `Host` the request used, so ask the server by the same address the video will be
-reached at (or set `NEKO_PUBLIC_URL`). It contains the player password; it is meant for the viewer.
+reached at (or set the settings' `player_url`). It contains the player password; it is meant for the viewer.
 
 ### `GET /api/sessions/<id>/status`
 

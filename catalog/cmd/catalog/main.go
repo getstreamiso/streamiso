@@ -52,7 +52,7 @@ func main() {
 		log.Fatalf("The database: %v", err)
 	}
 	defer db.Close()
-	// The settings screen's values: .env gives them only the first time.
+	// The settings screen's values: the first start stores the defaults (fitted to this machine's CPU).
 	settings, err := app.NewSettings(db, store.State(), cfg.Initial)
 	if err != nil {
 		log.Fatalf("The settings: %v", err)
@@ -60,7 +60,7 @@ func main() {
 	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
 	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: func() string { return settings.Get().TMDBKey }}
 	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: func() string { return settings.Get().MBContact }}
-	video := playerapi.New(cfg.HLSDir, cfg.NekoInternalURL, cfg.NekoAdminPass)
+	video := playerapi.New(cfg.HLSDir, cfg.PlayerInternalURL, func() string { _, admin := cfg.PlayerPasswords(); return admin })
 
 	// The libraries are chosen on the settings screen, among the folders inside MediaRoot.
 	settings.LimitFolders(cfg.MediaRoot)
@@ -78,11 +78,7 @@ func main() {
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
-	if cfg.NekoAdminPass != "" {
-		playback.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
-	} else {
-		log.Printf("WARNING: No NEKO_ADMIN_PASSWORD: the player keeps one screen size, whatever the settings say")
-	}
+	playback.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
 	playback.UseDVDMenus(&media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }})
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).

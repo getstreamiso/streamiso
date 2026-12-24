@@ -254,9 +254,10 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 
 // streamURL is the address of the player's stream page, as the client reaches the server.
 func (s *Server) streamURL(r *http.Request) string {
-	query := "usr=" + url.QueryEscape(s.cfg.NekoUser) + "&pwd=" + url.QueryEscape(s.cfg.NekoPassword) + "&cast=1"
-	if s.cfg.NekoPublicURL != "" {
-		return s.cfg.NekoPublicURL + "/?" + query
+	viewer, _ := s.cfg.PlayerPasswords()
+	query := "usr=" + url.QueryEscape(s.cfg.PlayerUser) + "&pwd=" + url.QueryEscape(viewer) + "&cast=1"
+	if public := s.settings.Get().PlayerURL; public != "" {
+		return public + "/?" + query
 	}
 	host := r.Host
 	if at := strings.LastIndex(host, "@"); at >= 0 {
@@ -276,7 +277,7 @@ func (s *Server) streamURL(r *http.Request) string {
 	if strings.Contains(host, ":") { // IPv6
 		host = "[" + host + "]"
 	}
-	return "http://" + host + ":" + s.cfg.NekoPort + "/?" + query
+	return "http://" + host + ":" + s.cfg.PlayerPort + "/?" + query
 }
 
 func (s *Server) handlePlayer(w http.ResponseWriter, r *http.Request) {

@@ -6,8 +6,8 @@ import "fmt"
 // rebuilds its encoding for the new size. Nothing is done if it already has it.
 // It implements ports.Screen.
 func (h *HLS) SetScreenSize(width, height int) error {
-	if h.password == "" {
-		return fmt.Errorf("no NEKO_ADMIN_PASSWORD to change the screen with")
+	if h.password() == "" {
+		return fmt.Errorf("the player has not made its admin password yet")
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
