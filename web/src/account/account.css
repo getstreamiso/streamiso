@@ -26,6 +26,13 @@
 .acc-users button { padding: 6px 12px; font-size: 14px; background: var(--panel-2); }
 .acc-kinds { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
 .panel .acc-kinds label.check { margin-top: 0; }
+.dev-list .dev-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dev-list .dev-text > span { overflow: hidden; text-overflow: ellipsis; }
+.dev-list .tag { white-space: nowrap; }
+.key-made { margin-top: 14px; padding: 12px; border-radius: 8px; background: var(--panel-2); }
+.key-made p { margin: 0 0 8px; }
+.key-made input { width: 100%; font-family: ui-monospace, monospace; }
+.key-form { margin-top: 8px; }
 
 /* The settings */
 .acc-page h4 { margin: 28px 0 4px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }

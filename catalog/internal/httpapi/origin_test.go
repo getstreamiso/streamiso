@@ -61,8 +61,8 @@ func TestCheckHostRefusesUnknownNames(t *testing.T) {
 }
 
 func TestGuard(t *testing.T) {
-	keyed := config.Config{APIKey: "s3cret"}
 	closed := config.Config{}
+	bearer := map[string]string{"Authorization": "Bearer some-token"}
 	cases := []struct {
 		name    string
 		cfg     config.Config
@@ -77,18 +77,15 @@ func TestGuard(t *testing.T) {
 		{"same origin", closed, "POST", "/api/stop", "http://192.168.0.10:8080", nil, true, ""},
 		{"same origin through a proxy", closed, "POST", "/api/stop", "https://player.example",
 			map[string]string{"X-Forwarded-Host": "player.example"}, true, ""},
-		{"other website", closed, "POST", "/api/stop", "https://evil.example", nil, false, ""},
-		{"other port of the same host", closed, "POST", "/api/stop", "http://192.168.0.10:8081", nil, false, ""},
-		{"sandboxed frame or TV app, no key set", closed, "GET", "/api/player", "null", nil, false, ""},
+		{"other website", closed, "POST", "/api/stop", "https://evil.example", nil, false, "https://evil.example"},
+		{"other port of the same host", closed, "POST", "/api/stop", "http://192.168.0.10:8081", nil, false, "http://192.168.0.10:8081"},
+		{"TV app without a token", closed, "GET", "/api/player", "null", nil, false, "null"},
+		{"TV app with a token (checked later)", closed, "GET", "/api/player", "null", bearer, true, "null"},
+		{"TV app logging in", closed, "POST", "/api/auth/token", "null", nil, true, "null"},
+		{"TV app finding the server", closed, "GET", "/api/info", "null", nil, true, "null"},
+		{"the browser login is not for other origins", closed, "POST", "/api/auth/login", "null", nil, false, "null"},
+		{"preflight is answered", closed, "OPTIONS", "/api/discs", "null", nil, true, "null"},
 		{"pages outside /api/ are not checked", closed, "GET", "/player", "https://evil.example", nil, true, ""},
-
-		{"key: null without key", keyed, "GET", "/api/player", "null", nil, false, "null"},
-		{"key: null with key", keyed, "GET", "/api/player", "null", map[string]string{keyHeader: "s3cret"}, true, "null"},
-		{"key: wrong key", keyed, "GET", "/api/player", "null", map[string]string{keyHeader: "nope"}, false, "null"},
-		{"key: in the query (sendBeacon)", keyed, "POST", "/api/stop?key=s3cret", "null", nil, true, "null"},
-		{"key: other website without key", keyed, "POST", "/api/stop", "https://evil.example", nil, false, "https://evil.example"},
-		{"key: preflight is answered", keyed, "OPTIONS", "/api/discs", "null", nil, true, "null"},
-		{"key: same origin needs no key", keyed, "POST", "/api/stop", "http://192.168.0.10:8080", nil, true, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -21,7 +21,7 @@ only point inwards.
 
 ```
                          ┌──────────────────────── internal/httpapi ───────────────────────┐
-  web page, TV apps ───▶ │  routes, JSON in and out, who may call (Origin/API_KEY), errors │
+  web page, TV apps ───▶ │  routes, JSON in and out, who may call (Origin, tokens), errors  │
                          └──────────────────────────────┬──────────────────────────────────┘
                                                         ▼
                          ┌────────────────────────── internal/app ─────────────────────────┐
@@ -84,7 +84,7 @@ It formats the imports, then runs `go vet` and `go test`. [`internal/golden`](in
 (titles, seasons, search queries, placeholder covers, edits, rounding, text wrapping) against
 [`testdata/golden.json`](testdata/golden.json): the answers the first version gave for the same inputs, which the
 service must keep giving. [`internal/httpapi`](internal/httpapi) checks which callers may use the API (same
-origin, no origin, `API_KEY`) and the accounts (setup, login, rights, the API key's user, the login throttle),
+origin, no origin, bearer tokens) and the accounts (setup, login, app tokens, devices, API keys, media tokens, rights, the login throttle),
 [`internal/adapters/sqlitestore`](internal/adapters/sqlitestore) checks the database (accounts and sessions, saving
 and reopening, a schema from a newer version), and the media and player API
 adapters check Blu-ray detection, disc labels and screen sizes.

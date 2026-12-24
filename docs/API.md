@@ -5,17 +5,17 @@ a small JSON API. The web page uses nothing else, so any other client (a TV app,
 can do the same. Everything below is relative to `http://<server>:8080`.
 
 **Everything needs a login.** The first time, the server has no account, and every page leads to `/setup`, which
-makes the administrator. After that, a browser logs in at `/login`. See [Accounts](#accounts).
+makes the administrator. After that, a browser logs in at `/login`, and an app with `POST /api/auth/token`. See
+[Accounts](#accounts) and [Apps](#apps).
 
 ## Accounts
 
 A browser logs in with `POST /api/auth/login`, and is then known by a session cookie (`HttpOnly`,
-`SameSite=Strict`) that lasts 90 days after its last use. Every route below needs a user, except: `/api/setup`,
-`/api/auth/*`, `/healthz`, and the covers and plain-video files (`<img>` and `<video>` send no key; a short token
-in their URLs will cover them). Without a user, the API answers `401` with the code `login_required`, or
-`setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
-
-Until the apps log in themselves, a call that carries `API_KEY` (see below) acts as the **first administrator**.
+`SameSite=Strict`) that lasts 90 days after its last use. An app logs in with `POST /api/auth/token` and sends the
+token it gets as `Authorization: Bearer <token>`; it lasts a year after its last use. An administrator's **API
+key**, for scripts, is sent the same way and never lapses. Every route below needs a user, except: `/api/setup`,
+`/api/auth/*`, `/api/info` and `/healthz`. Without a user, the API answers `401` with the code
+`login_required`, or `setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
 
 What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
 were given (`dvd`, `bluray`, `cd`; a disc they may not see answers `404`), and edits the discs' details, covers
@@ -36,10 +36,19 @@ A user, as these routes give it:
 | `GET /api/setup` | anyone | `{"needed": true, "folders": [{"path", "dvd", "bluray", "cd"}]}` while there is no account (the media folders and the discs found in each), else `{"needed": false}` |
 | `POST /api/setup` | anyone, once | `{"name", "password", "lang"}`: makes the administrator and logs in (`409 setup_done` afterwards) |
 | `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
-| `POST /api/auth/logout` | anyone | Ends the session |
-| `GET /api/me` | a user | The user |
+| `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
+| `POST /api/auth/logout` | anyone | Ends the session: the cookie's, or the bearer token's |
+| `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "setup_needed"}`, for an app to recognise the server |
+| `GET /api/me` | a user | The user, and a `media_token` |
 | `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name or language |
-| `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions |
+| `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) |
+| `GET /api/me/devices` | a user | `{"devices": [...]}`: one's browsers and apps, last used first (below) |
+| `DELETE /api/me/devices/<id>` | a user | Logs one of them out (`404 no_such_device` for anyone else's) |
+| `GET /api/devices` | administrator | Everyone's, each with its `user` (`{"id", "name"}`) |
+| `DELETE /api/devices/<id>` | administrator | Logs anyone's device out |
+| `GET /api/keys` | administrator | `{"keys": [...]}`: the API keys, as devices of kind `key` |
+| `POST /api/keys` | administrator | `{"name"}`: a new key, `{"key", "token"}`. The token is shown only this once; the key acts as the administrator who made it (`400 bad_key_name` without a name) |
+| `DELETE /api/keys/<id>` | administrator | Deletes a key |
 | `GET /api/users` | administrator | `{"users": [...]}`, by name |
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
@@ -48,7 +57,31 @@ A user, as these routes give it:
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 
 Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
-random salt); sessions as the SHA-256 of their token.
+random salt); sessions and keys as the SHA-256 of their token.
+
+A device, as these routes give it:
+
+```json
+{"id": 12, "kind": "app", "name": "Living room TV", "agent": "Mozilla/5.0 (SMART-TV; Tizen 6.0) ...", "addr": "192.168.0.31", "created": 1798026620, "seen": 1798113020, "current": false}
+```
+
+`kind` is `web` (a browser), `app` or `key`; `name` is what the app called its device (empty for a browser:
+the page names it from `agent`); `addr` and `seen` are where and when it was last used (`seen` is kept to
+the minute); `current` marks the device that asked.
+
+## Apps
+
+An app (a TV, a phone) talks to the API as a browser page of another origin, or as no page at all:
+
+1. `GET /api/info` to check the address is a StreamISO server.
+2. `POST /api/auth/token` with the user's name and password, and a name for the device. Keep the `token`: it is
+   the login, until the user logs the device out (from the account page) or it goes unused for a year.
+3. Send it on every call as `Authorization: Bearer <token>`. A `401` means the login ended: ask for the password
+   again. `POST /api/auth/logout` with it ends it.
+4. Covers (`/api/cover/<id>`) and the plain video (`/api/hls/...`) are loaded by `<img>` and `<video>`, which
+   cannot send the header: add `t=<media_token>` to their URLs. A media token is good for 24 hours and opens only
+   those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/stream/hls` answers
+   carries one already, and the playlist it names passes it on to its segments.
 
 ### Settings
 
@@ -78,14 +111,17 @@ opened on the same network, cannot use it. A request under `/api/` is accepted w
 
 - it has **no `Origin`**: a native app or a script (`curl`), or a same-origin `GET`;
 - its `Origin` is **this server**, as the browser reached it (`Host`, or `X-Forwarded-Host` behind a reverse proxy);
-- it carries **`API_KEY`**, in the `X-StreamISO-Key` header, or as `?key=` for `navigator.sendBeacon`, which
-  cannot set headers. This is the way for apps that run from a `file://` URL (the TV apps), which send the
-  origin `null`. Any website can send `null` too, from a sandboxed frame, so the origin alone proves nothing.
+- it carries a token in **`Authorization: Bearer`** (an app's login or an API key). This is the way for apps that
+  run from a `file://` URL (the TV apps), which send the origin `null`. Any website can send `null` too, from a
+  sandboxed frame, so the origin alone proves nothing: the token does;
+- it is `POST /api/auth/token` or `GET /api/info`, which an app calls before it has a token.
 
-Anything else gets `403` with `{"error": ...}`. With `API_KEY` set, every origin gets the CORS headers, so an app
-can read that error ("Missing or wrong API key"); without it, no other origin gets them.
+Anything else gets `403` (`foreign_origin`). Every other origin gets the CORS headers, without credentials, so
+an app can read the answers. The browser's cookie counts only for this server's own pages: a page of another
+origin, even another port of the same address (the player's page), is never taken for the user.
 
-`<img>` and `<video>` send no `Origin`, so covers and the plain video load from anywhere.
+`<img>` and `<video>` send no `Origin` and no header: covers and the plain video need the browser's cookie (the
+server's own pages) or a media token in their URL (`?t=`, see [Apps](#apps)).
 
 **The name the server is reached by.** Every request, pages included, must name the server in its `Host` header by
 an IP address, `localhost`, a name without dots (`nas`), a home-network name (`.local`, `.lan`, `.home`, `.internal`,
@@ -136,8 +172,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `hls_failed` | 502 | | Plain video could not start |
 | `hls_timeout` | 504 | | Plain video did not start in time |
 | `unknown_host` | 403 | `host` | The server is reached by a name it does not know (above) |
-| `foreign_origin` | 403 | | Another website's call, and no `API_KEY` is set |
-| `bad_api_key` | 403 | | Another origin's call without the right `API_KEY` |
+| `foreign_origin` | 403 | | Another origin's call without a token |
 | `setup_required` | 401 | | No account yet: open `/setup` |
 | `login_required` | 401 | | No session (or it ended) |
 | `setup_done` | 409 | | `POST /api/setup` once there is an account |
@@ -153,6 +188,8 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_password` | 400 | | A password under 4 or over 256 characters |
 | `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
+| `no_such_device` | 404 | | No device or key with that id (or another user's) |
+| `bad_key_name` | 400 | | An API key without a name |
 
 ## The playback flow
 
@@ -178,11 +215,13 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "genre_aliases": { "Documentary": "Documentário" },
   "media_dir": "/media/dvds and /media/cds",
   "tmdb": true,
-  "playing": "3dca5f54c298"
+  "playing": "3dca5f54c298",
+  "media_token": "1.1798113020.Xc3..."
 }
 ```
 
-`playing` is the id of the disc that is open right now, or `null`.
+`playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
+video's URLs (see [Apps](#apps)).
 
 A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
 does not translate, such as its series genre "Kids") is named in that language, TMDB's series genres that join two
@@ -214,8 +253,8 @@ A disc:
 ### `GET /api/cover/<id>`
 
 The cover image (JPEG, PNG or WebP). Without a real cover you get a generated SVG placeholder (square for
-CDs). Use `?v=<cover_v>` so a changed cover is not served from the cache. Images load across origins without
-CORS, so `<img>` works from any client.
+CDs). Use `?v=<cover_v>` so a changed cover is not served from the cache. It needs a user who may see the disc:
+the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from any client.
 
 ### Editing
 
@@ -342,7 +381,7 @@ Plain video for a client whose WebRTC cannot connect to the player (see [Plain v
 or keeps it if it runs, and answers once two segments are ready, usually in about 5 seconds:
 
 ```json
-{ "url": "/api/hls/index.m3u8" }
+{ "url": "/api/hls/index.m3u8?t=1.1798113020.Xc3..." }
 ```
 
 `501` when the server is not set up for it, `502` when the player refused, `504` when no segment came in 10 seconds.
@@ -350,7 +389,8 @@ or keeps it if it runs, and answers once two segments are ready, usually in abou
 ### `GET /api/hls/<file>`
 
 The plain video's playlist (`index.m3u8`) and its segments (`seg00042.ts`). Each request counts as watching: once no
-file has been fetched for 30 seconds, the server stops the plain video.
+file has been fetched for 30 seconds, the server stops the plain video. Like the covers, they need the cookie or a
+media token (`?t=`); a playlist asked with one names its segments with it.
 
 ### `GET /healthz`
 

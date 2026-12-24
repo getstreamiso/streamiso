@@ -1,12 +1,15 @@
 package httpapi
 
 // Who is calling. A browser logs in (POST /api/auth/login) and is then known by a session cookie, HttpOnly
-// and SameSite=Strict, so another website's page can neither read it nor send it. Until the TV apps log in
-// themselves, a call that carries API_KEY acts as the first administrator.
+// and SameSite=Strict, so another website's page can neither read it nor send it. An app logs in with
+// POST /api/auth/token and keeps the token it gets, which it sends as "Authorization: Bearer"; an
+// administrator's API key (for scripts) is sent the same way. Each login is a device the user can see and end.
 //
-// Everything needs a user, except: the login and setup pages and their API, the static files, /healthz, the
-// covers and the plain video's files (fetched by <img> and <video>, which send no key; a short token in their
-// URLs will cover them). While there is no account at all, every page leads to /setup.
+// Covers and the plain video's files are fetched by <img> and <video>, which send no header: an app adds the
+// media token it gets with the library (?t=, a day long) to their URLs; a browser's own pages send the cookie.
+//
+// Everything else needs a user, except: the login and setup pages and their API, the static files, /healthz and
+// /api/info. While there is no account at all, every page leads to /setup.
 
 import (
 	"context"
@@ -19,12 +22,14 @@ import (
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
+	"streamiso/internal/config"
 	"streamiso/internal/domain"
 )
 
 const sessionCookie = "streamiso_session"
 
 type userKey struct{}
+type sessionKey struct{}
 
 // userOf is the user a handler wrapped by need runs for.
 func userOf(r *http.Request) *domain.User {
@@ -32,34 +37,83 @@ func userOf(r *http.Request) *domain.User {
 	return u
 }
 
-// whoIs is the caller: the session's user, the API key's, or nil.
-func (s *Server) whoIs(r *http.Request) *domain.User {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		if u := s.accounts.SessionUser(c.Value); u != nil {
-			return u
-		}
+// sessionOf is the login a handler wrapped by need runs for (nil for a media token).
+func sessionOf(r *http.Request) *domain.Session {
+	ss, _ := r.Context().Value(sessionKey{}).(*domain.Session)
+	return ss
+}
+
+// bearerToken is the token of an "Authorization: Bearer" header, or "".
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
 	}
-	if s.keyOK(r) {
-		return s.accounts.AppUser()
+	return ""
+}
+
+// currentToken is the token the caller logged in with: its bearer token, or the cookie of a page of this server.
+func currentToken(r *http.Request) string {
+	if t := bearerToken(r); t != "" {
+		return t
 	}
-	return nil
+	if c, err := r.Cookie(sessionCookie); err == nil && !foreign(r) {
+		return c.Value
+	}
+	return ""
+}
+
+// whoIs is the caller and its login: an app's or a key's bearer token, else the cookie of a page of this
+// server (never of another origin, see origin.go); nils for nobody.
+func (s *Server) whoIs(r *http.Request) (*domain.User, *domain.Session) {
+	if t := bearerToken(r); t != "" {
+		return s.accounts.Who(t, true, clientAddr(r))
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil && !foreign(r) {
+		return s.accounts.Who(c.Value, false, clientAddr(r))
+	}
+	return nil, nil
 }
 
 // need runs a handler for a user who may: 401 without one (setup_required while there is no account), 403 when
 // may says no.
 func (s *Server) need(may func(*domain.User) bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		u := s.whoIs(r)
+		u, ss := s.whoIs(r)
 		if u == nil {
-			if s.accounts.SetupNeeded() {
-				jsonError(w, 401, "setup_required", "StreamISO is not set up yet: open it in a browser")
-			} else {
-				jsonError(w, 401, "login_required", "Log in first")
-			}
+			s.unknown(w)
 			return
 		}
 		if may != nil && !may(u) {
 			jsonError(w, 403, "not_allowed", "Your account may not do this")
+			return
+		}
+		ctx := context.WithValue(context.WithValue(r.Context(), userKey{}, u), sessionKey{}, ss)
+		h(w, r.WithContext(ctx))
+	}
+}
+
+// unknown answers a call with no user: 401, setup_required while there is no account.
+func (s *Server) unknown(w http.ResponseWriter) {
+	if s.accounts.SetupNeeded() {
+		jsonError(w, 401, "setup_required", "StreamISO is not set up yet: open it in a browser")
+	} else {
+		jsonError(w, 401, "login_required", "Log in first")
+	}
+}
+
+// needMedia runs a handler of covers and plain video for a logged-in caller, or one whose URL holds a media
+// token (?t=).
+func (s *Server) needMedia(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, _ := s.whoIs(r)
+		if u == nil {
+			if t := r.URL.Query().Get("t"); t != "" {
+				u = s.accounts.MediaUser(t)
+			}
+		}
+		if u == nil {
+			s.unknown(w)
 			return
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
@@ -77,7 +131,7 @@ func (s *Server) page(name string) http.HandlerFunc {
 			http.Redirect(w, r, "/setup", http.StatusFound)
 			return
 		}
-		if s.whoIs(r) == nil {
+		if u, _ := s.whoIs(r); u == nil {
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 			return
 		}
@@ -135,7 +189,10 @@ func clientAddr(r *http.Request) string {
 	return host
 }
 
-func device(r *http.Request) string { return r.UserAgent() }
+// client is who logs in, for the list of devices: name is what an app calls its device.
+func client(r *http.Request, name string) app.Client {
+	return app.Client{Agent: r.UserAgent(), Addr: clientAddr(r), Name: name}
+}
 
 func str(payload map[string]any, key string) string {
 	if payload == nil {
@@ -199,7 +256,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.Setup(str(payload, "name"), str(payload, "password"), str(payload, "lang"), device(r))
+	u, token, err := s.accounts.Setup(str(payload, "name"), str(payload, "password"), str(payload, "lang"), client(r, ""))
 	if err != nil {
 		answerError(w, err)
 		return
@@ -213,7 +270,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.Login(str(payload, "name"), str(payload, "password"), device(r), clientAddr(r))
+	u, token, err := s.accounts.Login(str(payload, "name"), str(payload, "password"), domain.SessionWeb, client(r, ""))
 	if err != nil {
 		answerError(w, err)
 		return
@@ -222,18 +279,41 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, userView(u))
 }
 
-func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		s.accounts.Logout(c.Value)
+// handleToken logs an app in: {"name", "password", "device"} gives the token it keeps and sends as
+// "Authorization: Bearer", and a first media token.
+func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
 	}
+	u, token, err := s.accounts.Login(str(payload, "name"), str(payload, "password"), domain.SessionApp,
+		client(r, str(payload, "device")))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"token": token, "user": userView(u), "media_token": s.accounts.MediaToken(u.ID)})
+}
+
+// handleLogout ends the caller's login: the app's token, or the browser's cookie.
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	s.accounts.Logout(currentToken(r))
 	clearSession(w, r)
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// handleInfo is what an app needs to know before it logs in. It is open to every origin.
+func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"product": "StreamISO", "version": config.Version,
+		"setup_needed": s.accounts.SetupNeeded()})
 }
 
 // ---------------------------------------------------------------------------------- one's own account
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, userView(userOf(r)))
+	out := userView(userOf(r))
+	out["media_token"] = s.accounts.MediaToken(userOf(r).ID)
+	writeJSON(w, 200, out)
 }
 
 func (s *Server) handleMePut(w http.ResponseWriter, r *http.Request) {
@@ -254,11 +334,7 @@ func (s *Server) handleMePassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	keep := ""
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		keep = c.Value
-	}
-	if err := s.accounts.ChangePassword(userOf(r), str(payload, "current"), str(payload, "new"), keep); err != nil {
+	if err := s.accounts.ChangePassword(userOf(r), str(payload, "current"), str(payload, "new"), currentToken(r)); err != nil {
 		answerError(w, err)
 		return
 	}
@@ -344,4 +420,79 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// ---------------------------------------------------------------------------------- devices and API keys
+
+func (s *Server) sessionView(ss *domain.Session, current *domain.Session, names map[int64]string) map[string]any {
+	out := map[string]any{"id": ss.ID, "kind": ss.Kind, "name": ss.Name, "agent": ss.Agent, "addr": ss.Addr,
+		"created": ss.Created, "seen": ss.Seen, "current": current != nil && current.ID == ss.ID}
+	if names != nil {
+		out["user"] = map[string]any{"id": ss.UserID, "name": names[ss.UserID]}
+	}
+	return out
+}
+
+// listSessions answers {"devices"} or {"keys"}: one user's, or with all, everyone's, with their user.
+func (s *Server) listSessions(w http.ResponseWriter, r *http.Request, all, keys bool) {
+	uid := userOf(r).ID
+	var names map[int64]string
+	if all {
+		uid = 0
+		users, err := s.accounts.List()
+		if err != nil {
+			panic(err)
+		}
+		names = map[int64]string{}
+		for _, u := range users {
+			names[u.ID] = u.Name
+		}
+	}
+	list, err := s.accounts.Sessions(uid, keys)
+	if err != nil {
+		panic(err)
+	}
+	out := make([]any, len(list))
+	for i := range list {
+		out[i] = s.sessionView(&list[i], sessionOf(r), names)
+	}
+	field := "devices"
+	if keys {
+		field = "keys"
+	}
+	writeJSON(w, 200, map[string]any{field: out})
+}
+
+func (s *Server) handleMyDevices(w http.ResponseWriter, r *http.Request) {
+	s.listSessions(w, r, false, false)
+}
+func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
+	s.listSessions(w, r, true, false)
+}
+func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) { s.listSessions(w, r, true, true) }
+
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request, keys bool) {
+	id, _ := strconv.ParseInt(r.PathValue("did"), 10, 64)
+	if err := s.accounts.Revoke(userOf(r), id, keys); err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) { s.revoke(w, r, false) }
+func (s *Server) handleKeyDelete(w http.ResponseWriter, r *http.Request)    { s.revoke(w, r, true) }
+
+// handleKeyCreate makes an API key: {"name"} gives the key, and its token, shown only this once.
+func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	ss, token, err := s.accounts.CreateKey(userOf(r), str(payload, "name"))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"key": s.sessionView(ss, nil, map[int64]string{ss.UserID: userOf(r).Name}), "token": token})
 }

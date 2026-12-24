@@ -215,7 +215,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
   fi
 
   secret=0
-  case $key in NEKO_PASSWORD|NEKO_ADMIN_PASSWORD|API_KEY) secret=1 ;; esac
+  case $key in NEKO_PASSWORD|NEKO_ADMIN_PASSWORD) secret=1 ;; esac
 
   while :; do
     ans=

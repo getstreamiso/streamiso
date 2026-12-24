@@ -51,13 +51,19 @@ type Users interface {
 	UpdateUser(u *domain.User) error                      // name, rights, language
 	SetPasswordHash(id int64, hash string) error
 	DeleteUser(id int64) error
-	FirstAdmin() (*domain.User, error) // the oldest administrator, or nil
 
-	CreateSession(hash string, uid int64, device string, now int64) error
-	// SessionUser is the user of a session last used after notBefore (else nil), and marks it used now.
-	SessionUser(hash string, now, notBefore int64) (*domain.User, error)
+	// Sessions are stored under the hash of their token (domain.TokenHash).
+	CreateSession(hash string, s *domain.Session) error                // sets its ID
+	SessionByToken(hash string) (*domain.Session, *domain.User, error) // nil when there is none
+	SessionByID(id int64) (*domain.Session, error)                     // nil when there is none
+	TouchSession(id, now int64, addr string) error                     // marks it used
+	ListSessions(uid int64, keys bool) ([]domain.Session, error)       // uid 0: everyone's; keys: the API keys, else the logins
 	DeleteSession(hash string) error
-	DeleteUserSessions(uid int64, except string) error // all of a user's sessions but one ("" for none)
+	DeleteSessionByID(id int64) error
+	DeleteUserSessions(uid int64, except string) error // a user's logins but one ("" for none); API keys stay
+
+	// Secret is the server's secret of that name, made by fresh the first time.
+	Secret(name string, fresh func() []byte) ([]byte, error)
 }
 
 // SettingsStore keeps the settings of the settings screen.

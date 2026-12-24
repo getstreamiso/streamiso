@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,7 +30,7 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 		mediaDir = strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "media_dir": mediaDir,
-		"tmdb": s.metadata.TMDB(), "playing": playing})
+		"tmdb": s.metadata.TMDB(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
@@ -314,7 +315,7 @@ func (s *Server) handleStreamHLS(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"url": u})
+	writeJSON(w, 200, map[string]any{"url": u + "?t=" + url.QueryEscape(s.accounts.MediaToken(userOf(r).ID))})
 }
 
 func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
@@ -324,9 +325,26 @@ func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		htmlError(w, 404)
 		return
 	}
-	kind := "video/mp2t"
-	if strings.HasSuffix(name, ".m3u8") {
-		kind = "application/vnd.apple.mpegurl"
+	if !strings.HasSuffix(name, ".m3u8") {
+		serveFile(w, r, p, -1, "video/mp2t")
+		return
 	}
-	serveFile(w, r, p, -1, kind)
+	data, err := os.ReadFile(p)
+	if err != nil {
+		htmlError(w, 404)
+		return
+	}
+	// The segments' URLs carry the media token the playlist was asked with, so the player can fetch them.
+	if t := r.URL.Query().Get("t"); t != "" {
+		lines := strings.Split(string(data), "\n")
+		for i, l := range lines {
+			if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+				lines[i] = l + "?t=" + url.QueryEscape(t)
+			}
+		}
+		data = []byte(strings.Join(lines, "\n"))
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(data)
 }

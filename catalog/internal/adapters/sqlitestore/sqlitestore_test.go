@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"sync"
@@ -46,33 +47,67 @@ func TestUsersAndSessions(t *testing.T) {
 	if err := s.CreateUser(&domain.User{Name: "ANA"}, "x"); err == nil {
 		t.Error("a second Ana (another case) was let in")
 	}
-	if err := s.CreateSession("h1", ana.ID, "Firefox", 1000); err != nil {
+	web := &domain.Session{UserID: ana.ID, Kind: domain.SessionWeb, Agent: "Firefox", Created: 1000, Seen: 1000}
+	if err := s.CreateSession("h1", web); err != nil || web.ID == 0 {
+		t.Fatalf("CreateSession: %v (id %d)", err, web.ID)
+	}
+	tv := &domain.Session{UserID: ana.ID, Kind: domain.SessionApp, Name: "TV", Created: 1000, Seen: 1100}
+	key := &domain.Session{UserID: ana.ID, Kind: domain.SessionKey, Name: "backup", Created: 1000, Seen: 1000}
+	_ = s.CreateSession("h2", tv)
+	_ = s.CreateSession("h3", key)
+	if ss, u, _ := s.SessionByToken("h1"); u == nil || u.Name != "Ana" || ss.ID != web.ID || ss.Agent != "Firefox" {
+		t.Errorf("SessionByToken(h1) = %v, %v, want Ana's browser", ss, u)
+	}
+	if err := s.TouchSession(web.ID, 2000, "10.0.0.2"); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := s.SessionUser("h1", 2000, 500); u == nil || u.Name != "Ana" {
-		t.Errorf("SessionUser(h1) = %v, want Ana", u)
+	if ss, _ := s.SessionByID(web.ID); ss == nil || ss.Seen != 2000 || ss.Addr != "10.0.0.2" {
+		t.Errorf("after TouchSession: %+v", ss)
 	}
-	if u, _ := s.SessionUser("h1", 9000, 5000); u != nil {
-		t.Error("a session unused for too long still let in")
+	if list, _ := s.ListSessions(ana.ID, false); len(list) != 2 || list[0].ID != web.ID || list[1].ID != tv.ID {
+		t.Errorf("ListSessions(logins) = %+v, want the browser (used last) then the TV", list)
 	}
-	if u, _ := s.SessionUser("h1", 2000, 0); u != nil {
-		t.Error("an expired session was not deleted")
+	if list, _ := s.ListSessions(0, true); len(list) != 1 || list[0].Name != "backup" {
+		t.Errorf("ListSessions(keys) = %+v, want the backup key", list)
+	}
+	if err := s.DeleteUserSessions(ana.ID, "h1"); err != nil {
+		t.Fatal(err)
+	}
+	if ss, _, _ := s.SessionByToken("h2"); ss != nil {
+		t.Error("DeleteUserSessions left the TV logged in")
+	}
+	if ss, _, _ := s.SessionByToken("h1"); ss == nil {
+		t.Error("DeleteUserSessions ended the session it was told to keep")
+	}
+	if ss, _, _ := s.SessionByToken("h3"); ss == nil {
+		t.Error("DeleteUserSessions deleted an API key")
 	}
 
 	bia := addUser(t, s, "Bia", false)
-	_ = s.CreateSession("h2", bia.ID, "", 1000)
+	_ = s.CreateSession("h4", &domain.Session{UserID: bia.ID, Kind: domain.SessionWeb, Created: 1000, Seen: 1000})
 	_ = s.UserDiscs().SetWatched(bia.ID, "fp1", true)
 	if err := s.DeleteUser(bia.ID); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := s.SessionUser("h2", 1000, 0); u != nil {
+	if ss, _, _ := s.SessionByToken("h4"); ss != nil {
 		t.Error("a deleted user's session still let in")
 	}
 	if len(s.UserDiscs().Watched(bia.ID)) != 0 {
 		t.Error("a deleted user's discs stayed")
 	}
-	if first, _ := s.FirstAdmin(); first == nil || first.ID != ana.ID {
-		t.Errorf("FirstAdmin = %v, want Ana", first)
+}
+
+func TestSecretIsMadeOnce(t *testing.T) {
+	f := files(t)
+	s := open(t, f)
+	a, err := s.Secret("media", func() []byte { return []byte("first") })
+	if err != nil || string(a) != "first" {
+		t.Fatalf("Secret = %q, %v", a, err)
+	}
+	s.Close()
+	s = open(t, f)
+	if b, _ := s.Secret("media", func() []byte { return []byte("second") }); string(b) != "first" {
+		t.Errorf("after reopening, Secret = %q, want the first one", b)
 	}
 }
 
@@ -162,5 +197,31 @@ func TestSettingsSurviveReopening(t *testing.T) {
 	if got.TMDBKey != "abc" || got.StreamFPS != 25 || got.StreamBitrate != def.StreamBitrate ||
 		len(got.AllowedHosts) != 1 || got.AllowedHosts[0] != "movies.example.com" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A database of schema 2 keeps its sessions, as browsers' sessions, when the sessions table is rebuilt.
+func TestMigrationKeepsSessions(t *testing.T) {
+	f := files(t)
+	db, err := sql.Open("sqlite", "file:"+f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:2] {
+		if _, err := db.Exec(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = db.Exec(`PRAGMA user_version = 2;
+		INSERT INTO users (id, name, password, created) VALUES (7, 'Ana', 'x', 1);
+		INSERT INTO sessions (token, user_id, device, created, seen) VALUES ('h1', 7, 'Firefox', 10, 20);`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, f)
+	ss, u, err := s.SessionByToken("h1")
+	if err != nil || u == nil || u.ID != 7 || ss.Kind != domain.SessionWeb || ss.Agent != "Firefox" || ss.Seen != 20 || ss.ID == 0 {
+		t.Fatalf("after the migration: %+v, %v, %v", ss, u, err)
 	}
 }

@@ -183,10 +183,11 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 (an ordinary audio file referenced by a cue sheet), or an empty file (close the disc). The player refuses any path outside
 `/media/` or containing `/../`.
 
-**HTTP API** (used by the web UI and the apps; everything needs a login, and pages on other origins need `API_KEY`, see [`docs/API.md`](docs/API.md#accounts))
+**HTTP API** (used by the web UI and the apps; everything needs a login: a browser's cookie, or an app's token, see [`docs/API.md`](docs/API.md#accounts))
 
 | Endpoint | Purpose |
 |---|---|
+| `POST /api/auth/token` | An app logs in, and gets the token it sends as `Authorization: Bearer` |
 | `GET /api/discs` | The library |
 | `GET /api/cover/<id>` | Cover image (custom, next to the disc, downloaded, or generated) |
 | `PUT /api/disc/<id>/meta` | Save or clear your edits |
@@ -240,7 +241,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 - Docker Compose setup, project logo and icons
 
 **Known gaps**
-- The TV apps do not log in yet: they use `API_KEY`, which acts as the first administrator
+- The TV apps released so far still send `API_KEY`, which is gone: they need their next versions, which log in
 - One viewing session at a time
 - Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
@@ -257,7 +258,6 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    - `DVD_DIR`: folder with your DVD `.iso` images, and `CD_DIR`: folder with your audio CD images (`.cue` + `.bin`). Subfolders are scanned too. They can be the same folder or different ones, and either can be left empty if you have only one kind.
    - `SERVER_IP`: the server's IP on your network (the address your browser/TV uses to reach it)
    - `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD`: any passwords of your own, instead of the defaults
-   - `API_KEY`, if you will use the TV apps (see [Apps](#apps))
 
    Or run `make env`: it asks for each setting, with defaults found on this machine (IP and Tailscale IP, free
    ports, media folders, random passwords), and writes `.env`. Run it again to change settings: the current values
@@ -288,7 +288,6 @@ Test in a desktop browser first, then on the TV.
 | `CATALOG_PORT` | `8080` | Catalog web UI port |
 | `NEKO_PORT` | `8081` | Player web port (the `NEKO_` names stay from when the player was Neko) |
 | `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
-| `API_KEY` | empty | Key the TV apps send to call the API (type it in their Settings). Without it, the API refuses other origins. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 
 Apply changes with `docker compose up -d`.
 
@@ -546,16 +545,19 @@ Give the PC a fixed IP in your router, otherwise `SERVER_IP` goes stale when the
 
 Any browser works, but these apps add what a browser tab cannot (the remote's keys, full screen, a screen that stays on):
 
-| App | Repository | Server setting |
-|---|---|---|
-| Android phones | [streamiso-android](https://github.com/rubinhos/streamiso-android) | none |
-| Samsung TVs (Tizen) | [streamiso-tizen](https://github.com/rubinhos/streamiso-tizen) | `API_KEY` |
-| LG TVs (webOS) | [streamiso-webos](https://github.com/rubinhos/streamiso-webos) | `API_KEY` |
+| App | Repository |
+|---|---|
+| Android phones | [streamiso-android](https://github.com/rubinhos/streamiso-android) |
+| Samsung TVs (Tizen) | [streamiso-tizen](https://github.com/rubinhos/streamiso-tizen) |
+| LG TVs (webOS) | [streamiso-webos](https://github.com/rubinhos/streamiso-webos) |
 
-The TV apps run from a packaged page, which the API only answers when it carries `API_KEY` (see
-[`docs/API.md`](docs/API.md#who-may-call-the-api)): set it in `.env` and type the same key in the app's Settings. Each
-app also takes a second address for the same server, such as its [Tailscale](#watching-from-another-network-tailscale)
-address, used when the first one does not answer, or always if you choose it.
+Each app logs in with a StreamISO account and keeps its login, so nobody types a key. The account page lists the
+logged-in devices (browsers and apps), and logs any of them out; an administrator sees everyone's. Each app also takes
+a second address for the same server, such as its [Tailscale](#watching-from-another-network-tailscale) address,
+used when the first one does not answer, or always if you choose it.
+
+For scripts and integrations (Home Assistant, a backup), an administrator makes an **API key** on the account page;
+see [`docs/API.md`](docs/API.md#accounts).
 
 ## Watching from another network (Tailscale)
 
@@ -631,10 +633,10 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Limitations and security
 
-- Everyone logs in, and each account sees only the kinds of disc it was given and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL, the covers and the plain video are not behind the login yet, and `API_KEY` acts as the first administrator. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
+- Everyone logs in, and each account sees only the kinds of disc it was given and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
 - The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Other websites cannot use the API with a user's session (the cookie is `SameSite=Strict`), and the API
-  refuses requests from pages on other origins unless they carry `API_KEY`, and requests that name the server by a
+  refuses requests from pages on other origins unless they carry an app's login token, and requests that name the server by a
   public name it was not given in the server names of the settings, which a website could point at it (DNS rebinding). See
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Change `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD` from their defaults: port 8081 (the player) is reachable by anyone
@@ -643,7 +645,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Roadmap
 
-- The TV apps log in themselves (tokens), so `API_KEY` can go
+- Quick Connect: a TV shows a code, and a phone already logged in lets it in
 - More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
 - Cover from the DVD menu frame when no image exists

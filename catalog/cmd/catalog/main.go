@@ -86,9 +86,6 @@ func main() {
 	})
 
 	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
-	if cfg.APIKey == "" {
-		log.Printf("No API_KEY: the TV apps cannot call the API (the browser and the Android app log in)")
-	}
 	addr := "0.0.0.0:" + cfg.Port
 	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}
