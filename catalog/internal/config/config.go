@@ -1,7 +1,8 @@
-// Package config reads the settings from the environment (set by docker-compose.yml from .env).
+// Package config reads what Docker gives the catalog: its folders and ports, from the environment.
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,30 +10,30 @@ import (
 	"strconv"
 	"strings"
 
-	"streamiso/internal/compat"
 	"streamiso/internal/domain"
 )
 
 const Version = "0.7.0"
 
 type Config struct {
-	MediaRoot                      string // the folder Docker gives the catalog (MEDIA_ROOT); the libraries are inside it
-	DataDir, StateFile             string
-	VLCHost                        string
-	VLCPort                        int
-	NekoPort, NekoPublicURL        string
-	NekoUser, NekoPassword         string
-	NekoInternalURL, NekoAdminPass string
-	HLSDir                         string
-	PlayerInfoDir                  string // what the player writes for the catalog (the player-info volume)
-	TMDBAPI, TMDBImg               string
-	MBURL, CAAURL                  string
-	Port, StaticDir                string
-	PublicPort                     int // the port apps reach the catalog by (CATALOG_PORT), for discovery
-	DiscoveryPort                  int // the UDP port that answers apps looking for servers; 0 for none
+	MediaRoot         string // the folder Docker mounts the discs at; the libraries are inside it
+	DataDir           string
+	StateFile         string
+	VLCHost           string
+	VLCPort           int
+	PlayerPort        string // the port browsers reach the player's stream page at
+	PlayerUser        string
+	PlayerInternalURL string
+	HLSDir            string
+	PlayerInfoDir     string // what the player writes for the catalog (the player-info volume)
+	TMDBAPI, TMDBImg  string
+	MBURL, CAAURL     string
+	Port, StaticDir   string
+	PublicPort        int // the port apps reach the catalog by, for discovery
+	DiscoveryPort     int // the UDP port that answers apps looking for servers; 0 for none
 
-	// Initial are the settings the first start stores, from .env (TMDB_API_KEY, STREAM_RESOLUTION...). From
-	// then on the settings screen decides, and these are not read again.
+	// Initial are the settings the first start stores: the defaults, with some fitted to this machine's CPU.
+	// From then on the settings screen decides.
 	Initial domain.Settings
 
 	// Under DataDir
@@ -68,12 +69,9 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("VLC_RC_PORT: %v", err)
 	}
 	c.VLCPort = port
-	c.NekoPort = env("NEKO_PORT", "8081")
-	c.NekoPublicURL = strings.TrimRight(env("NEKO_PUBLIC_URL", ""), "/")
-	c.NekoUser = env("NEKO_USER", "tv")
-	c.NekoPassword = env("NEKO_PASSWORD", "neko")
-	c.NekoInternalURL = strings.TrimRight(env("NEKO_INTERNAL_URL", "http://player:8080"), "/")
-	c.NekoAdminPass = env("NEKO_ADMIN_PASSWORD", "")
+	c.PlayerPort = env("PLAYER_PORT", "8081")
+	c.PlayerUser = "tv"
+	c.PlayerInternalURL = strings.TrimRight(env("PLAYER_INTERNAL_URL", "http://player:8080"), "/")
 	c.HLSDir = env("HLS_DIR", "/hls")
 	c.PlayerInfoDir = env("PLAYER_INFO_DIR", "/info")
 	c.Initial = initial()
@@ -102,23 +100,10 @@ func Load() (Config, error) {
 	return c, nil
 }
 
-// initial reads the settings of the settings screen from .env; an empty or missing one keeps its default.
+// initial are the settings of the first start: the defaults, with what costs the CPU the most fitted to it
+// (Blu-rays at 1080p, and the encoder's threads).
 func initial() domain.Settings {
 	s := domain.DefaultSettings()
-	text := func(key string, to *string) {
-		if v := compat.Strip(env(key, "")); v != "" {
-			*to = v
-		}
-	}
-	number := func(key string, to *int) {
-		if v, err := strconv.Atoi(strings.TrimSpace(env(key, ""))); err == nil {
-			*to = v
-		}
-	}
-	text("TMDB_API_KEY", &s.TMDBKey)
-	text("TMDB_LANGUAGE", &s.TMDBLanguage)
-	text("MUSICBRAINZ_CONTACT", &s.MBContact)
-	// With nothing in .env, the CPU decides what costs it the most: Blu-rays at 1080p, and the encoder's threads.
 	switch n := runtime.NumCPU(); {
 	case n >= 8:
 		s.BlurayResolution = "1920x1080"
@@ -126,18 +111,19 @@ func initial() domain.Settings {
 		s.BlurayResolution = "1280x720"
 	}
 	s.EncoderThreads = min(s.EncoderThreads, runtime.NumCPU())
-	text("STREAM_RESOLUTION", &s.StreamResolution)
-	text("BLURAY_RESOLUTION", &s.BlurayResolution)
-	number("STREAM_FPS", &s.StreamFPS)
-	number("STREAM_BITRATE", &s.StreamBitrate)
-	number("BLURAY_BITRATE", &s.BlurayBitrate)
-	number("ENCODER_THREADS", &s.EncoderThreads)
-	number("STREAM_KEYINT", &s.StreamKeyint)
-	text("STREAM_H264_PROFILE", &s.H264Profile)
-	text("DVD_DEINTERLACE", &s.Deinterlace)
-	text("DVD_MENU_LANGUAGE", &s.DVDMenuLanguage)
-	text("DVD_AUDIO_LANGUAGE", &s.DVDAudioLanguage)
-	text("DVD_SUBTITLE_LANGUAGE", &s.DVDSubtitleLanguage)
-	s.AllowedHosts = domain.SplitHosts(env("ALLOWED_HOSTS", ""))
 	return s
+}
+
+// PlayerPasswords are the passwords the player made for its stream page and its admin calls (see
+// player/src/Settings.cs, Secrets); both are empty until the player has started once.
+func (c Config) PlayerPasswords() (viewer, admin string) {
+	data, err := os.ReadFile(filepath.Join(c.PlayerInfoDir, "secrets.json"))
+	if err != nil {
+		return "", ""
+	}
+	var saved struct{ Viewer, Admin string }
+	if json.Unmarshal(data, &saved) != nil {
+		return "", ""
+	}
+	return saved.Viewer, saved.Admin
 }

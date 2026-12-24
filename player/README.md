@@ -32,7 +32,7 @@ Neko's WebSocket, and now posts its offer to `POST /api/webrtc/offer` first:
 | `state/command`: `popup`, `menu-title`, `menu-<n>` (the menus the remote-control port cannot open) | `src/Launcher.cs` |
 | `state/settings.json`: frames per second, bit rates, encoder threads, key frames, H.264 profile, deinterlacing and the DVD languages, written by the catalog from its settings screen. Read before each disc; libVLC starts again when the deinterlacing or a language changed. Without the file, the environment variables of the same names (`STREAM_FPS`, ...) | `src/Launcher.cs`, `src/Tuning.cs` |
 | Port 4212: VLC's rc commands and reply texts, as `catalog/internal/adapters/vlc` reads them. Closed while no disc is open | `src/Rc.cs` |
-| Port 8080 (`NEKO_PORT` outside): the stream page, `POST /api/webrtc/offer` (open to any origin, for the TV apps' own client), and the admin calls of Neko's API the catalog uses (`/api/login`, `/api/room/broadcast[/start,/stop]`, `/api/room/screen`) | `src/Web.cs`, `www/index.html` |
+| Port 8080 (`PLAYER_PORT` outside): the stream page, `POST /api/webrtc/offer` (open to any origin, for the TV apps' own client), and the admin calls of Neko's API the catalog uses (`/api/login`, `/api/room/broadcast[/start,/stop]`, `/api/room/screen`) | `src/Web.cs`, `www/index.html` |
 | UDP 52000-52100: WebRTC media, one even port per viewer, offered on every address of `SERVER_IP` | `src/Broadcaster.cs` |
 
 | File | What it does |

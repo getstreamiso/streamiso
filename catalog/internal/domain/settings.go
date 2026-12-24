@@ -12,8 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-// Settings are what the administrator sets on the settings screen. The first time the catalog starts, they
-// come from .env; from then on the screen decides (see app.Settings).
+// Settings are what the administrator sets on the settings screen (see app.Settings).
 type Settings struct {
 	// Metadata
 	TMDBKey      string `json:"tmdb_key"`      // DVDs and Blu-rays are only looked up with one
@@ -39,6 +38,7 @@ type Settings struct {
 	// Access
 	ServerName   string   `json:"server_name"`   // what apps list this server as
 	AllowedHosts []string `json:"allowed_hosts"` // public names the server is reached by
+	PlayerURL    string   `json:"player_url"`    // the player's address behind a reverse proxy; "" for this server's, port 8081
 
 	// Jellyfin accounts: a name that is not a StreamISO account's may log in with a Jellyfin server's user
 	JellyfinURL    string `json:"jellyfin_url"`    // the server, such as http://192.168.0.10:8096; "" for none
@@ -130,7 +130,6 @@ var (
 	}
 )
 
-// DefaultSettings are the values with nothing in .env.
 // DefaultServerName is the server's name until the settings give it another.
 const DefaultServerName = "StreamISO"
 
@@ -250,6 +249,7 @@ func (s *Settings) Clean() error {
 		s.ServerName = DefaultServerName
 	}
 	s.JellyfinURL = strings.TrimRight(strings.TrimSpace(s.JellyfinURL), "/")
+	s.PlayerURL = strings.TrimRight(strings.TrimSpace(s.PlayerURL), "/")
 	if err := s.cleanLibraries(); err != nil {
 		return err
 	}
@@ -304,6 +304,9 @@ func (s *Settings) Clean() error {
 			return &ValueError{Code: "bad_host", Msg: "Not a host name: " + h, Params: map[string]any{"host": h}}
 		}
 	}
+	if s.PlayerURL != "" && !webAddress(s.PlayerURL) {
+		return badSetting("player_url", "use an address such as https://player.example.com")
+	}
 	if s.JellyfinURL != "" {
 		u, err := url.Parse(s.JellyfinURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
@@ -314,6 +317,13 @@ func (s *Settings) Clean() error {
 		return badSetting("jellyfin_login", "Jellyfin login needs the Jellyfin server's address")
 	}
 	return nil
+}
+
+// webAddress is an http:// or https:// address with a host and no name, password, query or fragment.
+func webAddress(a string) bool {
+	u, err := url.Parse(a)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil &&
+		u.RawQuery == "" && u.Fragment == "" && len(a) <= 500
 }
 
 func badLibrary(code, msg, name string) *ValueError {

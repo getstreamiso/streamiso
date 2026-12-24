@@ -1,5 +1,5 @@
-# Local configuration and secrets
-.env
+# Local changes to docker-compose.yml (the discs' folder, the IP), kept out of git
+docker-compose.override.yml
 
 # Runtime data (library edits, covers, TMDB cache, playback state)
 data/
@@ -8,9 +8,6 @@ state/
 # Python
 __pycache__/
 *.pyc
-
-# Placeholder mount while MEDIA_ROOT is not set
-empty/
 
 # Raw screen recording (35 MB); the README uses the optimized GIF next to it
 assets/screenshots/demo.mp4

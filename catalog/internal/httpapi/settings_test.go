@@ -107,7 +107,7 @@ func TestSettingsRoutes(t *testing.T) {
 	}
 }
 
-func TestSettingsStartFromEnv(t *testing.T) {
+func TestSettingsStartFromInitial(t *testing.T) {
 	store, player := &memSettings{}, &playerFile{}
 	initial := domain.DefaultSettings()
 	initial.StreamFPS, initial.Deinterlace, initial.DVDAudioLanguage = 25, "bad", "PT"
@@ -117,16 +117,16 @@ func TestSettingsStartFromEnv(t *testing.T) {
 	}
 	got := s.Get()
 	if got.StreamFPS != 25 || got.Deinterlace != "yadif" || got.DVDAudioLanguage != "pt" {
-		t.Errorf("from .env, a bad value keeping its default: %+v", got)
+		t.Errorf("from the first settings, a bad value keeping its default: %+v", got)
 	}
 	if store.saved == nil || player.last["fps"] != 25 || player.last["audio_language"] != "pt" {
 		t.Errorf("not stored, or not handed to the player: %v %v", store.saved, player.last)
 	}
 
-	// the next start reads what was stored, not .env
+	// the next start reads what was stored, not the first settings
 	initial.StreamFPS = 60
 	if s, _ = app.NewSettings(store, player, initial); s.Get().StreamFPS != 25 {
-		t.Errorf("the next start took .env: %d", s.Get().StreamFPS)
+		t.Errorf("the next start took the first settings: %d", s.Get().StreamFPS)
 	}
 }
 

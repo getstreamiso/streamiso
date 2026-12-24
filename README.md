@@ -138,7 +138,6 @@ Some of the decisions behind the code, for anyone reading or contributing:
 | TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
 | HTML + JavaScript (ES5) | `player/www/index.html`: the stream page the player page embeds | ~250 |
 | CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
-| Make + POSIX shell | `Makefile` (`make env`, which asks for the settings and writes `.env`) | ~340 |
 | Config | `docker-compose.yml`, the Dockerfiles, the CI workflow | ~220 |
 | SVG | logo and icons in `assets/` and `web/public/` | |
 
@@ -158,8 +157,8 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 
 | Port | Service | Published |
 |---|---|---|
-| 8080 (`CATALOG_PORT`) | Catalog web UI and API | yes |
-| 8081 (`NEKO_PORT`) | Player: stream page and WebRTC signalling | yes |
+| 8080 | Catalog web UI and API | yes |
+| 8081 | Player: stream page and WebRTC signalling | yes |
 | 52000-52100/udp | WebRTC media (an even port per viewer) | yes |
 | 7360/udp | Answers the apps that look for servers on the network ([`docs/API.md`](docs/API.md#finding-servers)) | yes |
 | 4212 | Player remote control (VLC's rc commands), no authentication | **no**, internal network only |
@@ -259,14 +258,23 @@ See the [Roadmap](#roadmap).
 
 Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audio CD images.
 
-1. Copy `.env.example` to `.env` (keep every line: its values are the defaults) and set:
-   - `MEDIA_ROOT`: the folder that holds your disc images (DVD and Blu-ray `.iso`, audio CD `.cue` + `.bin`), in any subfolders. StreamISO sees it read-only, at `/media`; which folders inside it are libraries, and of which kind, you choose in the app.
-   - `SERVER_IP`: the server's IP on your network (the address your browser/TV uses to reach it)
-   - `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD`: any passwords of your own, instead of the defaults
+1. In `docker-compose.yml`, change the two lines marked `<-`:
+   - `x-discs`: the folder that holds your disc images (DVD and Blu-ray `.iso`, audio CD `.cue` + `.bin`), in
+     any subfolders, e.g. `/home/you/Media:/media:ro` or `D:/Media:/media:ro` on Windows. StreamISO sees it
+     read-only, at `/media`; which folders inside it are libraries, and of which kind, you choose in the app.
+   - `SERVER_IP`: the server's IP on your network (the address your browser or TV uses to reach it).
 
-   Or run `make env`: it asks for each setting, with defaults found on this machine (IP and Tailscale IP, free
-   ports, the media folder, random passwords), and writes `.env`. Run it again to change settings: the current values
-   become the defaults and the old file is kept as `.env.bak`.
+   To keep these changes out of git, put them in a `docker-compose.override.yml` next to it instead (Compose reads
+   it by itself), e.g.:
+
+   ```yaml
+   services:
+     player:
+       environment: { SERVER_IP: "192.168.0.10" }
+       volumes: ["/home/you/Media:/media:ro"]
+     catalog:
+       volumes: ["/home/you/Media:/media:ro"]
+   ```
 2. Start it:
 
    ```bash
@@ -274,47 +282,45 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    ```
 3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
    administrator's account (name and password), lets you make the libraries (a name, a kind, and folders chosen
-   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users, and change the other settings, on the
-   account page (the button with your initial, top right).
+   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users, and
+   change the other settings, on the account page (the button with your initial, top right).
 4. Pick a disc.
 
 Test in a desktop browser first, then on the TV.
 
-## Configuration (`.env`)
+## Configuration (`docker-compose.yml`)
 
-| Variable | Default | Description |
+Only what Docker itself must know is there; the rest is on the [settings screen](#settings-screen).
+
+| Where | Default | What it is |
 |---|---|---|
-| `MEDIA_ROOT` | empty | The folder with your disc images, mounted read-only at `/media` in the catalog and the player. The libraries are folders inside it, chosen on the setup and settings screens (see [Libraries](#libraries)) |
-| `SERVER_IP` | (required) | Server IP on your network; used for WebRTC. Several IPs are separated by commas, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
-| `NEKO_PASSWORD` | `neko` | Password of the player's stream page (the catalog puts it in the page's address) |
-| `NEKO_ADMIN_PASSWORD` | `change-this-password` | Password the catalog uses for the player's admin calls (plain video, picture size) |
-| `CATALOG_PORT` | `8080` | Catalog web UI port |
-| `NEKO_PORT` | `8081` | Player web port (the `NEKO_` names stay from when the player was Neko) |
-| `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
-| `DISCOVERY_PORT` | `7360` | UDP port where the apps find the server on the network; `off` to turn it off (and remove the `7360:7360/udp` line of `docker-compose.yml`) |
+| `x-discs` | `/path/to/your/discs` | The folder with your disc images, mounted read-only at `/media` in the catalog and the player. The libraries are folders inside it (see [Libraries](#libraries)) |
+| `SERVER_IP` (player) | `192.168.0.10` | The server's IP on your network, for WebRTC. Several IPs are separated by commas, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
+| `ports` | `8080`, `8081`, `7360/udp`, `52000-52100/udp` | The library, the player's stream page, the apps' search on the network, and WebRTC. To use another port than 8080 or 8081 on the host, change the number before the colon and tell the catalog: `PUBLIC_PORT` (the library's) or `PLAYER_PORT` (the player's) under its `environment:` |
 
-Apply changes with `docker compose up -d`.
+The catalog and the player talk with passwords the player makes the first time it starts, and keeps in the
+`player-info` volume: there is nothing to set. Apply changes with `docker compose up -d`.
 
 ## Settings screen
 
 The rest is set in the browser, by an administrator: the account page (the button with your initial, top right),
-**Settings**. Each option there says what it does. The first start takes these values from `.env` when an older one
-still has them (the variable names below); from then on only the screen counts.
+**Settings**. Each option there says what it does.
 
 **Covers and details**
 
-| Setting | Was | Default | What it does |
-|---|---|---|---|
-| TMDB API key | `TMDB_API_KEY` | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
-| Language of titles and synopses | `TMDB_LANGUAGE` | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
-| Contact for MusicBrainz | `MUSICBRAINZ_CONTACT` | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
+| Setting | Default | What it does |
+|---|---|---|
+| TMDB API key | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
+| Language of titles and synopses | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
+| Contact for MusicBrainz | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
 
 **Server names**
 
-| Setting | Was | Default | What it does |
-|---|---|---|---|
-| This server's name | | `StreamISO` | What the apps list this server as when they find it on the network |
-| Server names | `ALLOWED_HOSTS` | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
+| Setting | Default | What it does |
+|---|---|---|
+| This server's name | `StreamISO` | What the apps list this server as when they find it on the network |
+| The player's address | empty | Only behind a reverse proxy: the address the stream page is opened at (e.g. `https://player.example.com`). Empty: this server's address, port 8081 |
+| Server names | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 
 **Jellyfin accounts**
 
@@ -334,16 +340,16 @@ A StreamISO account always logs in with its own password, even when a Jellyfin u
 libVLC decodes the disc into memory and the player encodes each picture live as H.264 for WebRTC, at the disc's own
 size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x480. These settings set the rest:
 
-| Setting | Was | Default | What it does |
-|---|---|---|---|
-| Largest picture | `STREAM_RESOLUTION` | `1024x576` | The largest picture sent for DVDs and CDs. A picture is never scaled up, so at `1024x576` or more a DVD (720x480 NTSC, 720x576 PAL) keeps all its detail |
-| Frames per second | `STREAM_FPS` | `30` | `30` suits NTSC discs, `25` suits PAL discs |
-| Bit rate | `STREAM_BITRATE` | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
-| Largest picture for Blu-rays | `BLURAY_RESOLUTION` | by CPU | The catalog sets it when a Blu-ray opens, and goes back to the other size for any other disc, through the player's admin calls (they need `NEKO_ADMIN_PASSWORD`). The first start picks `1920x1080` with 8 CPU threads or more, `1280x720` with 4, else the size of the other discs. `1280x720` costs far less CPU |
-| Bit rate above 720 lines | `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
-| Encoder threads | `ENCODER_THREADS` | 4, or fewer CPU threads | Threads of the video encoder (x264) |
-| Frames between keyframes | `STREAM_KEYINT` | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
-| H.264 profile | `STREAM_H264_PROFILE` | constrained baseline | Constrained baseline is what every WebRTC client takes. Main or high compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
+| Setting | Default | What it does |
+|---|---|---|
+| Largest picture | `1024x576` | The largest picture sent for DVDs and CDs. A picture is never scaled up, so at `1024x576` or more a DVD (720x480 NTSC, 720x576 PAL) keeps all its detail |
+| Frames per second | `30` | `30` suits NTSC discs, `25` suits PAL discs |
+| Bit rate | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
+| Largest picture for Blu-rays | by CPU | The catalog sets it when a Blu-ray opens, and goes back to the other size for any other disc, through the player's admin calls. The first start picks `1920x1080` with 8 CPU threads or more, `1280x720` with 4, else the size of the other discs. `1280x720` costs far less CPU |
+| Bit rate above 720 lines | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
+| Encoder threads | 4, or fewer CPU threads | Threads of the video encoder (x264) |
+| Frames between keyframes | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
+| H.264 profile | constrained baseline | Constrained baseline is what every WebRTC client takes. Main or high compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
 The catalog hands these to the player in `state/settings.json`; the player takes them when it opens the next disc.
 
@@ -356,19 +362,19 @@ such as the 24TL520S) only have DTLS 1.0, and the player requires DTLS 1.2. For 
 picture and sound as an ordinary HLS stream, which the TV app asks for on its own. It carries the very H.264 of the
 WebRTC stream (only the sound is encoded again, as AAC), runs only while such a TV plays a disc, and is ready in about
 5 seconds. The picture arrives a few seconds late, so DVD menus answer slowly. Nothing needs to be set up; the catalog
-starts and stops it with `NEKO_ADMIN_PASSWORD` from `.env`. See "Plain video" in [docs/API.md](docs/API.md).
+starts and stops it. See "Plain video" in [docs/API.md](docs/API.md).
 
 ### DVD language
 
 Like the settings of a DVD player, these take two-letter codes such as `pt`, `es` or `fr`. Empty leaves the choice to
 the disc. They are in the DVD part of the settings screen (and a step of the first setup), with the deinterlacing:
 
-| Setting | Was | What it does |
-|---|---|---|
-| Menus | `DVD_MENU_LANGUAGE` | Language of the disc's menus. Many discs have a single set of menus and pick their text from this setting, so without it they open in English even when they have your language |
-| Audio | `DVD_AUDIO_LANGUAGE` | Audio track the disc starts with |
-| Subtitles | `DVD_SUBTITLE_LANGUAGE` | Turns subtitles on in that language |
-| Deinterlacing | `DVD_DEINTERLACE` | How libVLC removes the combing of interlaced DVDs: Yadif (the default), Yadif double rate (smoother, twice the frames, more CPU), blend, bob, others, or off. Discs flagged as progressive are left alone |
+| Setting | What it does |
+|---|---|
+| Menus | Language of the disc's menus. Many discs have a single set of menus and pick their text from this setting, so without it they open in English even when they have your language |
+| Audio | Audio track the disc starts with |
+| Subtitles | Turns subtitles on in that language |
+| Deinterlacing | How libVLC removes the combing of interlaced DVDs: Yadif (the default), Yadif double rate (smoother, twice the frames, more CPU), blend, bob, others, or off. Discs flagged as progressive are left alone |
 
 A disc's own **Languages** menu still works, and the audio and subtitle buttons of the player bar can change them during
 playback.
@@ -400,9 +406,9 @@ For audio CDs the lookup uses MusicBrainz: it tries the title with the artist fr
 A library is a name, a kind and folders, as in Jellyfin. **DVDs and Blu-rays** libraries are scanned for `.iso`
 images (a DVD and a Blu-ray are told apart by their content), **Audio CDs** libraries for `.cue` sheets with
 their `.bin`. Subfolders are scanned too. Make them at the setup, or later in Account > Settings > Libraries: the
-folder browser lists what is inside `MEDIA_ROOT`, and the new folders are scanned as soon as you save. A folder
-outside `MEDIA_ROOT` cannot be chosen: to use another disk, point `MEDIA_ROOT` at a folder that holds both, or
-at the disk itself, and run `docker compose up -d`.
+folder browser lists what is inside `/media` (the `x-discs` folder of `docker-compose.yml`), and the new folders
+are scanned as soon as you save. A folder outside it cannot be chosen: to use another disk, point `x-discs` at a
+folder that holds both, or at the disk itself, and run `docker compose up -d`.
 
 ### Titles
 
@@ -532,7 +538,7 @@ browser on the same Wi-Fi (WSL 3.0.3, Docker 29.9.2). The catalog is plain HTTP,
 
 **Same PC only**
 
-1. In `.env` set `SERVER_IP=127.0.0.1` (and your media folder with forward slashes, e.g. `MEDIA_ROOT=D:/Media`).
+1. In `docker-compose.yml` set `SERVER_IP: "127.0.0.1"` (and your discs' folder with forward slashes, e.g. `D:/Media:/media:ro`).
 2. `docker compose up -d --build`, then open `http://localhost:8080`.
 
 **Other devices (phone, TV) on your network**
@@ -559,7 +565,7 @@ What worked:
    ```
 
 3. Run `wsl --shutdown`, quit Docker Desktop from the tray icon and start it again.
-4. In `.env` set `SERVER_IP` to the PC's IPv4 address on your network (`ipconfig`, the adapter with a default gateway),
+4. In `docker-compose.yml` set `SERVER_IP` to the PC's IPv4 address on your network (`ipconfig`, the adapter with a default gateway),
    then `docker compose up -d --force-recreate`.
 5. Open `http://<that-ip>:8080` on the phone. A guest Wi-Fi with client isolation will not work.
 
@@ -598,10 +604,10 @@ alone.
    Windows server use the Tailscale app for Windows: with the [mirrored networking](#running-on-windows) set up above,
    the ports Docker publishes are reachable on the Tailscale address too.
 2. Find the server's Tailscale IP: `tailscale ip -4` (it starts with `100.` and does not change).
-3. In `.env`, add it to `SERVER_IP` after the LAN IP, separated by a **comma**, so devices at home keep working:
+3. In `docker-compose.yml`, add it to `SERVER_IP` after the LAN IP, separated by a **comma**, so devices at home keep working:
 
-   ```ini
-   SERVER_IP=192.168.0.10,100.101.102.103
+   ```yaml
+   SERVER_IP: "192.168.0.10,100.101.102.103"
    ```
 
    The player offers the video on every address listed and each viewer uses the one it can reach. Then
@@ -668,8 +674,8 @@ image. Whether you may use it depends on your country. Unprotected images work o
   refuses requests from pages on other origins unless they carry an app's login token, and requests that name the server by a
   public name it was not given in the server names of the settings, which a website could point at it (DNS rebinding). See
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
-- Change `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD` from their defaults: port 8081 (the player) is reachable by anyone
-  on the network, and the player password is all it asks for.
+- Port 8081 (the player) is reachable by anyone on the network, and asks for the player's password, which the
+  player makes at random the first time and the catalog puts in the stream page's address.
 - One viewing session at a time. The server encodes video live, so CPU use grows with resolution.
 
 ## Roadmap
@@ -684,8 +690,6 @@ image. Whether you may use it depends on your country. Unprotected images work o
 ```
 streamiso/
 ├── docker-compose.yml     the two services (catalog, player)
-├── .env.example           configuration template
-├── Makefile               make env: asks for the paths and passwords and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
 │   ├── cmd/catalog/       start-up: puts the pieces together
 │   ├── internal/domain/   the rules: titles, seasons, genres, edits, CD tracks
