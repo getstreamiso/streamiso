@@ -15,10 +15,13 @@ package main
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
+	"streamiso/internal/adapters/discovery"
 	"streamiso/internal/adapters/fsstore"
 	"streamiso/internal/adapters/jellyfin"
 	"streamiso/internal/adapters/media"
@@ -86,6 +89,24 @@ func main() {
 			go metadata.EnrichAll()
 		}
 	})
+
+	if cfg.DiscoveryPort != 0 {
+		// Apps find the server on the network by asking this port (see internal/adapters/discovery).
+		conn, err := net.ListenPacket("udp", ":"+strconv.Itoa(cfg.DiscoveryPort))
+		if err != nil {
+			log.Printf("WARNING: Apps cannot find this server on the network (UDP port %d): %v", cfg.DiscoveryPort, err)
+		} else {
+			go func() {
+				if err := discovery.Serve(conn, func() discovery.Answer {
+					s := settings.Get()
+					return discovery.Answer{Product: "StreamISO", Version: config.Version, ID: accounts.ServerID(),
+						Name: s.ServerName, Port: cfg.PublicPort, Hosts: s.AllowedHosts}
+				}); err != nil {
+					log.Printf("Discovery stopped: %v", err)
+				}
+			}()
+		}
+	}
 
 	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
 	addr := "0.0.0.0:" + cfg.Port

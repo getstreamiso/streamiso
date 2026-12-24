@@ -22,6 +22,7 @@ export interface SettingsValues {
   dvd_menu_language: string;
   dvd_audio_language: string;
   dvd_subtitle_language: string;
+  server_name: string;
   allowed_hosts: string[];
   jellyfin_url: string;
   jellyfin_login: boolean;
@@ -228,6 +229,10 @@ export function Settings() {
       </div>
 
       <h4>{t("set.access")}</h4>
+      <Field id="server_name" help={t("set.serverNameHelp")}>
+        <input id="set-server_name" type="text" maxLength={60} placeholder="StreamISO" value={values.server_name}
+          onInput={(e) => set({ server_name: text(e) })} />
+      </Field>
       <Field id="allowed_hosts" help={t("set.hostsHelp")}>
         <textarea id="set-allowed_hosts" rows={3} spellcheck={false} placeholder="streamiso.example.com" value={hosts}
           onInput={(e) => setHosts(text(e))} />

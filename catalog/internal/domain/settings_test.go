@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,12 +31,17 @@ func TestSettingsClean(t *testing.T) {
 
 	s.TMDBLanguage, s.H264Profile, s.Deinterlace = " PT-br ", "constrained-baseline", ""
 	s.DVDAudioLanguage = " PT "
+	s.ServerName = "  Living \t room "
 	s.AllowedHosts = []string{"Movies.Example.com:443, tv.example.com.", "movies.example.com"}
 	if err := s.Clean(); err != nil {
 		t.Fatal(err)
 	}
-	if s.TMDBLanguage != "pt-BR" || s.H264Profile != "baseline" || s.Deinterlace != "off" || s.DVDAudioLanguage != "pt" {
+	if s.TMDBLanguage != "pt-BR" || s.H264Profile != "baseline" || s.Deinterlace != "off" || s.DVDAudioLanguage != "pt" ||
+		s.ServerName != "Living room" {
 		t.Errorf("not tidied: %+v", s)
+	}
+	if s.ServerName = " "; s.Clean() != nil || s.ServerName != DefaultServerName {
+		t.Errorf("an empty name: %q", s.ServerName)
 	}
 	if !slices.Equal(s.AllowedHosts, []string{"movies.example.com", "tv.example.com"}) {
 		t.Errorf("hosts: %q", s.AllowedHosts)
@@ -51,6 +57,7 @@ func TestSettingsClean(t *testing.T) {
 		"deinterlace":       func(s *Settings) { s.Deinterlace = "magic" },
 		"dvd_menu_language": func(s *Settings) { s.DVDMenuLanguage = "pt-BR" },
 		"tmdb_key":          func(s *Settings) { s.TMDBKey = "a b" },
+		"server_name":       func(s *Settings) { s.ServerName = strings.Repeat("é", MaxServerName+1) },
 	} {
 		s := DefaultSettings()
 		change(&s)

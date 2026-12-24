@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Settings are what the administrator sets on the settings screen. The first time the catalog starts, they
@@ -35,6 +36,7 @@ type Settings struct {
 	DVDSubtitleLanguage string `json:"dvd_subtitle_language"`
 
 	// Access
+	ServerName   string   `json:"server_name"`   // what apps list this server as
 	AllowedHosts []string `json:"allowed_hosts"` // public names the server is reached by
 
 	// Jellyfin accounts: a name that is not a StreamISO account's may log in with a Jellyfin server's user
@@ -58,6 +60,12 @@ var (
 )
 
 // DefaultSettings are the values with nothing in .env.
+// DefaultServerName is the server's name until the settings give it another.
+const DefaultServerName = "StreamISO"
+
+// MaxServerName is the longest server name, in characters.
+const MaxServerName = 60
+
 func DefaultSettings() Settings {
 	return Settings{
 		TMDBLanguage:     "en-US",
@@ -68,6 +76,7 @@ func DefaultSettings() Settings {
 		EncoderThreads:   4,
 		H264Profile:      "baseline",
 		Deinterlace:      "yadif",
+		ServerName:       DefaultServerName,
 		AllowedHosts:     []string{},
 	}
 }
@@ -164,6 +173,10 @@ func (s *Settings) Clean() error {
 		}
 	}
 	s.AllowedHosts = hosts
+	s.ServerName = strings.Join(strings.Fields(s.ServerName), " ")
+	if s.ServerName == "" {
+		s.ServerName = DefaultServerName
+	}
 	s.JellyfinURL = strings.TrimRight(strings.TrimSpace(s.JellyfinURL), "/")
 
 	switch {
@@ -173,6 +186,8 @@ func (s *Settings) Clean() error {
 		return badSetting("tmdb_language", "use a language such as en-US or pt-BR")
 	case len(s.MBContact) > 200:
 		return badSetting("musicbrainz_contact", "too long")
+	case utf8.RuneCountInString(s.ServerName) > MaxServerName:
+		return badSetting("server_name", "too long")
 	}
 	for _, r := range []struct {
 		field, value string

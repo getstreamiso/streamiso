@@ -327,6 +327,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "set.discDecides": "O do disco",
   "set.discLanguagesHelp": "Duas letras: pt, en, es… Vazio: o disco decide. Um disco sem esse idioma usa o dele.",
   "set.access": "Acesso",
+  "set.serverNameHelp": "Como os apps mostram este servidor quando o encontram na rede.",
   "set.hostsHelp": "Nomes públicos pelos quais este servidor é acessado, um por linha, como streamiso.exemplo.com atrás de um proxy reverso. Endereços IP, nomes sem ponto e nomes .local, .lan, .home.arpa e .ts.net sempre funcionam.",
 
   // ------------------------------------------------------------------ the API's errors, by code (docs/API.md)
@@ -349,6 +350,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "field.dvd_menu_language": "Menus",
   "field.dvd_audio_language": "Áudio",
   "field.dvd_subtitle_language": "Legendas",
+  "field.server_name": "Nome deste servidor",
   "field.allowed_hosts": "Nomes do servidor",
   "field.jellyfin_url": "Servidor Jellyfin",
   "field.jellyfin_login": "Usuários do Jellyfin podem entrar",

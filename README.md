@@ -161,6 +161,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | 8080 (`CATALOG_PORT`) | Catalog web UI and API | yes |
 | 8081 (`NEKO_PORT`) | Player: stream page and WebRTC signalling | yes |
 | 52000-52100/udp | WebRTC media (an even port per viewer) | yes |
+| 7360/udp | Answers the apps that look for servers on the network ([`docs/API.md`](docs/API.md#finding-servers)) | yes |
 | 4212 | Player remote control (VLC's rc commands), no authentication | **no**, internal network only |
 
 **Files the app writes**
@@ -292,6 +293,7 @@ Test in a desktop browser first, then on the TV.
 | `CATALOG_PORT` | `8080` | Catalog web UI port |
 | `NEKO_PORT` | `8081` | Player web port (the `NEKO_` names stay from when the player was Neko) |
 | `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
+| `DISCOVERY_PORT` | `7360` | UDP port where the apps find the server on the network; `off` to turn it off (and remove the `7360:7360/udp` line of `docker-compose.yml`) |
 
 Apply changes with `docker compose up -d`.
 
@@ -313,6 +315,7 @@ still has them (the variable names below); from then on only the screen counts.
 
 | Setting | Was | Default | What it does |
 |---|---|---|---|
+| This server's name | | `StreamISO` | What the apps list this server as when they find it on the network |
 | Server names | `ALLOWED_HOSTS` | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 
 **Jellyfin accounts**

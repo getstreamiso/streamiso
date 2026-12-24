@@ -28,6 +28,8 @@ type Config struct {
 	TMDBAPI, TMDBImg               string
 	MBURL, CAAURL                  string
 	Port, StaticDir                string
+	PublicPort                     int // the port apps reach the catalog by (CATALOG_PORT), for discovery
+	DiscoveryPort                  int // the UDP port that answers apps looking for servers; 0 for none
 
 	// Initial are the settings the first start stores, from .env (TMDB_API_KEY, STREAM_RESOLUTION...). From
 	// then on the settings screen decides, and these are not read again.
@@ -92,6 +94,18 @@ func Load() (Config, error) {
 	c.CAAURL = strings.TrimRight(env("COVERART_URL", "https://coverartarchive.org"), "/")
 	c.Port = env("PORT", "8080")
 	c.StaticDir = env("STATIC_DIR", "static")
+	if c.PublicPort, err = strconv.Atoi(env("PUBLIC_PORT", c.Port)); err != nil {
+		return c, fmt.Errorf("PUBLIC_PORT: %v", err)
+	}
+	switch v := strings.ToLower(strings.TrimSpace(env("DISCOVERY_PORT", ""))); v {
+	case "0", "off", "no", "false":
+	case "":
+		c.DiscoveryPort = 7360
+	default:
+		if c.DiscoveryPort, err = strconv.Atoi(v); err != nil {
+			return c, fmt.Errorf("DISCOVERY_PORT: %v", err)
+		}
+	}
 	c.CoverDir = filepath.Join(c.DataDir, "covers")
 	c.CustomCoverDir = filepath.Join(c.DataDir, "covers_custom")
 	c.MetaDir = filepath.Join(c.DataDir, "meta")

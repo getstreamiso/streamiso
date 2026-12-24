@@ -47,6 +47,7 @@ only point inwards.
                          │  musicbrainz  MusicBrainz and the Cover Art Archive               │
                          │  jellyfin     a Jellyfin server's logins (Jellyfin accounts)      │
                          │  playerapi    the player's plain video (HLS) and picture size     │
+                         │  discovery    answers the apps that look for servers (UDP)        │
                          └──────────────────────────────────────────────────────────────────┘
 ```
 

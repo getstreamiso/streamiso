@@ -46,7 +46,7 @@ A user, as these routes give it:
 | `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
 | `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
 | `POST /api/auth/logout` | anyone | Ends the session: the cookie's, or the bearer token's |
-| `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "setup_needed", "jellyfin_login"}`, for an app to recognise the server (and to say that Jellyfin accounts work too) |
+| `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "id", "name", "setup_needed", "jellyfin_login"}`, for an app to recognise the server (and to say that Jellyfin accounts work too). `id` is the same at every address the server is reached by, and across restarts; `name` is the settings' `server_name` |
 | `POST /api/quickconnect` | anyone, any origin | `{"device"?}`: a Quick Connect code for an app to show, `{"code", "secret", "expires"}` (below) |
 | `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
@@ -85,7 +85,9 @@ the minute); `current` marks the device that asked.
 
 An app (a TV, a phone) talks to the API as a browser page of another origin, or as no page at all:
 
-1. `GET /api/info` to check the address is a StreamISO server.
+1. Find the server on the network ([below](#finding-servers)) or ask the user for its address, and `GET /api/info`
+   to check it is a StreamISO server. Keep its `id`: two addresses with the same one (the home network's and
+   Tailscale's, say) are one server.
 2. `POST /api/auth/token` with the user's name and password, and a name for the device. Keep the `token`: it is
    the login, until the user logs the device out (from the account page) or it goes unused for a year.
 3. Send it on every call as `Authorization: Bearer <token>`. A `401` means the login ended: ask for the password
@@ -94,6 +96,24 @@ An app (a TV, a phone) talks to the API as a browser page of another origin, or 
    cannot send the header: add `t=<media_token>` to their URLs. A media token is good for 24 hours and opens only
    those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/sessions/main/hls` answers
    carries one already, and the playlist it names passes it on to its segments.
+
+### Finding servers
+
+An app finds the servers on its network without asking for an address: it sends `who is StreamISO?` by UDP to
+port 7360, to the network's broadcast address (`255.255.255.255` or one like `192.168.0.255`), and listens for a
+second or two. Every server there answers, to the address and port the question came from:
+
+```json
+{ "product": "StreamISO", "version": "0.7.0", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+  "hosts": ["streamiso.example.com"] }
+```
+
+The server is at the address the answer came from, on `port` (the web page's and the API's, `CATALOG_PORT`).
+`hosts` are the other names it is reached by (the settings' `allowed_hosts`). The server answers only addresses of a
+home network: private ones, loopback, link-local and Tailscale's (`100.64.0.0/10`).
+
+Broadcasts do not cross Tailscale or routers, and some Docker setups do not pass them to the container: an app
+should also let the user type an address.
 
 ### Quick Connect
 
@@ -124,6 +144,7 @@ The settings live in the database. On the first start they come from `.env` (the
 | `h264_profile` | One of `choices.h264_profile` |
 | `deinterlace` | One of `choices.deinterlace` (`off` for none) |
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
+| `server_name` | What apps list the server as, up to 60 characters (`StreamISO` when empty) |
 | `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |

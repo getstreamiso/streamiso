@@ -358,6 +358,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	set := s.settings.Get()
 	writeJSON(w, 200, map[string]any{"product": "StreamISO", "version": config.Version,
+		"id": s.accounts.ServerID(), "name": set.ServerName,
 		"setup_needed": s.accounts.SetupNeeded(), "jellyfin_login": set.JellyfinLogin && set.JellyfinURL != ""})
 }
 

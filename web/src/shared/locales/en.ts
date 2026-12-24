@@ -326,6 +326,7 @@ export const en = {
   "set.discDecides": "The disc's",
   "set.discLanguagesHelp": "Two letters: pt, en, es… Empty: the disc decides. A disc without that language uses its own.",
   "set.access": "Access",
+  "set.serverNameHelp": "What the apps list this server as when they find it on the network.",
   "set.hostsHelp": "Public names this server is reached by, one per line, such as streamiso.example.com behind a reverse proxy. IP addresses, names without dots and .local, .lan, .home.arpa and .ts.net names always work.",
 
   // ------------------------------------------------------------------ the API's errors, by code (docs/API.md)
@@ -348,6 +349,7 @@ export const en = {
   "field.dvd_menu_language": "Menus",
   "field.dvd_audio_language": "Audio",
   "field.dvd_subtitle_language": "Subtitles",
+  "field.server_name": "This server's name",
   "field.allowed_hosts": "Server names",
   "field.jellyfin_url": "Jellyfin server",
   "field.jellyfin_login": "Jellyfin users may log in",

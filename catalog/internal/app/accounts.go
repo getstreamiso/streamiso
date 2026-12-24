@@ -5,6 +5,7 @@ package app
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log"
 	"sync"
@@ -31,6 +32,7 @@ type Accounts struct {
 	failures map[string][]time.Time // by client address
 
 	mediaSecret func() []byte
+	serverID    func() string
 
 	qcMu         sync.Mutex
 	quickConnect map[string]*quickConnect // by secret (quickconnect.go)
@@ -57,7 +59,24 @@ func NewAccounts(users ports.Users) *Accounts {
 		}
 		return v
 	})
+	a.serverID = sync.OnceValue(func() string {
+		v, err := users.Secret("server-id", func() []byte {
+			b := make([]byte, 16)
+			_, _ = rand.Read(b)
+			return []byte(hex.EncodeToString(b))
+		})
+		if err != nil {
+			panic(err)
+		}
+		return string(v)
+	})
 	return a
+}
+
+// ServerID tells this server apart from others, the same at every address it is reached by and across
+// restarts: an app that finds it on the network and by its Tailscale name knows it is one server.
+func (a *Accounts) ServerID() string {
+	return a.serverID()
 }
 
 // SetupNeeded tells whether there is no account yet: everything leads to the setup.
