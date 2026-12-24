@@ -1,7 +1,8 @@
 name: streamiso
 
-# Settings come from .env (copy .env.example). Video quality, the DVD options, TMDB, MusicBrainz and the server's
-# public names are set on the settings screen; .env gives them only on the first start.
+# Settings come from .env (copy .env.example). The libraries (which folders hold which discs), video quality, the
+# DVD options, TMDB, MusicBrainz and the server's public names are set on the settings screen; .env gives some of
+# them only on the first start.
 
 services:
   # Player: libVLC with disc menus and no window, streamed over WebRTC by the player itself (see player/README.md)
@@ -22,9 +23,9 @@ services:
       # Video quality and the DVD options: state/settings.json, which the catalog writes from the settings screen
       # and the player reads each time it opens a disc.
     volumes:
-      - "${DVD_DIR:-./empty}:/media/dvds:ro"
-      - "${CD_DIR:-./empty}:/media/cds:ro"
-      - "${BLURAY_DIR:-./empty}:/media/blurays:ro"
+      # The folder with the discs: the libraries are chosen inside it on the settings screen. The player opens the
+      # same paths, so both see it at /media.
+      - "${MEDIA_ROOT:-./empty}:/media:ro"
       - "./state:/state:ro"
       - "hls:/hls"
       - "player-info:/info"
@@ -65,9 +66,9 @@ services:
       DVD_AUDIO_LANGUAGE: "${DVD_AUDIO_LANGUAGE:-}"
       DVD_SUBTITLE_LANGUAGE: "${DVD_SUBTITLE_LANGUAGE:-}"
     volumes:
-      - "${DVD_DIR:-./empty}:/media/dvds:ro"
-      - "${CD_DIR:-./empty}:/media/cds:ro"
-      - "${BLURAY_DIR:-./empty}:/media/blurays:ro"
+      # The folder with the discs: the libraries are chosen inside it on the settings screen. The player opens the
+      # same paths, so both see it at /media.
+      - "${MEDIA_ROOT:-./empty}:/media:ro"
       - "./data:/data"
       - "./state:/state"
       - "hls:/hls"

@@ -41,7 +41,7 @@ A user, as these routes give it:
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/setup` | anyone | `{"needed": true, "folders": [{"path", "dvd", "bluray", "cd"}]}` while there is no account (the media folders and the discs found in each), else `{"needed": false}` |
+| `GET /api/setup` | anyone | `{"needed": true}` while there is no account, else `{"needed": false}` |
 | `POST /api/setup` | anyone, once | `{"name", "password", "lang"}`: makes the administrator and logs in (`409 setup_done` afterwards) |
 | `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
 | `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
@@ -64,8 +64,9 @@ A user, as these routes give it:
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks and positions; not oneself (`409 own_account`) |
-| `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...]}}`: the server's settings (below) |
+| `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
+| `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
 | `POST /api/settings/jellyfin/test` | administrator | `{"url"}`: checks a Jellyfin server's address before it is saved, `{"name", "version"}` (`502 jellyfin_unreachable`) |
 
 Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
@@ -148,9 +149,10 @@ The settings live in the database. On the first start they come from `.env` (the
 | `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
+| `libraries` | The libraries, a list (at most 50) of `{"name", "kind", "folders"}`: a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`). None at first |
 
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
-library again.
+library again. Other library folders are scanned at once.
 
 ## Who may call the API
 
@@ -237,6 +239,13 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_password` | 400 | | A password under 4 or over 256 characters |
 | `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
+| `bad_library` | 400 | `field`, `library` | A library of an unknown kind, too many libraries, or too many folders in one |
+| `bad_library_folder` | 400 | `field`, `library` | A library's folder that is not an absolute path |
+| `library_name` | 400 | `field`, `library` | A library with no name, or a name over 60 characters |
+| `library_twice` | 400 | `field`, `library` | Two libraries with the same name |
+| `library_no_folder` | 400 | `field`, `library` | A library with no folder |
+| `folder_outside_media` | 400 | `folder`, `root` (and `library` from `PUT /api/settings`) | A folder that is not inside the media root |
+| `folder_not_found` | 404 | `folder` | `GET /api/folders` for a folder that does not exist |
 | `jellyfin_unreachable` | 502 | | The Jellyfin server did not answer (a login with a Jellyfin account, or its test) |
 | `jellyfin_account` | 409 | | A Jellyfin account's password, which is changed in Jellyfin |
 | `jellyfin_name_taken` | 409 | `name` | A Jellyfin user logs in for the first time with a StreamISO account's name |
@@ -269,14 +278,14 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "discs": [ { "...": "see below" } ],
   "genres": ["Animation", "Comedy"],
   "genre_aliases": { "Documentary": "Documentário" },
-  "media_dir": "/media/dvds and /media/cds",
+  "folders": ["/media/Movies", "/media/Music"],
   "tmdb": true,
   "playing": "3dca5f54c298",
   "media_token": "1.1798113020.Xc3..."
 }
 ```
 
-`playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
+`folders` are the libraries' folders, empty while there is no library. `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
 video's URLs (see [Apps](#apps)).
 
 A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
@@ -290,7 +299,7 @@ A disc:
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable id (12 hex characters, from the file path) |
+| `id` | Stable id (12 hex characters, from the file's path inside the container) |
 | `kind` | `"dvd"` or `"cd"` |
 | `title`, `year`, `genres`, `synopsis` | Effective values (your edits over the automatic ones) |
 | `sort_title` | What the disc sorts by: the sort title set in the editor, or else `title`. `discs` come in this order |

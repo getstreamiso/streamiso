@@ -9,7 +9,7 @@ state/
 __pycache__/
 *.pyc
 
-# Placeholder mount when only one of DVD_DIR / CD_DIR is set
+# Placeholder mount while MEDIA_ROOT is not set
 empty/
 
 # Raw screen recording (35 MB); the README uses the optimized GIF next to it

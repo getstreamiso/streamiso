@@ -72,7 +72,7 @@ export interface LibraryAnswer {
   discs: Disc[];
   genres: string[];
   genre_aliases: Record<string, string>;
-  media_dir: string;
+  folders: string[]; // the libraries' folders; none while no library is set
   tmdb: boolean;
   playing: string | null;
 }

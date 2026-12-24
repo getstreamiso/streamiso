@@ -20,17 +20,14 @@ import (
 
 func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 	discs, genres, aliases, playing := s.library.Discs(userOf(r))
-	dirs := []string{s.cfg.DVDDir}
-	for _, d := range []string{s.cfg.BlurayDir, s.cfg.CDDir} {
-		if d != "" && !slices.Contains(dirs, d) {
-			dirs = append(dirs, d)
+	set := s.settings.Get()
+	folders := set.Folders(domain.LibraryVideo)
+	for _, f := range set.Folders(domain.LibraryMusic) {
+		if !slices.Contains(folders, f) {
+			folders = append(folders, f)
 		}
 	}
-	mediaDir := dirs[0]
-	if len(dirs) > 1 {
-		mediaDir = strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
-	}
-	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "media_dir": mediaDir,
+	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"tmdb": s.metadata.TMDB(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 

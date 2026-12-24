@@ -1,6 +1,6 @@
 // StreamISO's catalog service.
 //
-// Scans a folder for DVD images (.iso) and one for audio CD images (.cue + .bin), builds the library with
+// Scans the libraries' folders for DVD and Blu-ray images (.iso) and audio CD images (.cue + .bin), builds the library with
 // covers (custom cover > image next to the disc > TMDB or the Cover Art Archive > generated placeholder),
 // and stores the user's edits in DATA_DIR/streamiso.db (SQLite), tied to a fingerprint of each image so
 // renaming or moving a file does not lose them.
@@ -62,7 +62,9 @@ func main() {
 	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: func() string { return settings.Get().MBContact }}
 	video := playerapi.New(cfg.HLSDir, cfg.NekoInternalURL, cfg.NekoAdminPass)
 
-	catalog := app.NewCatalog(media.New(cfg.DVDDir, cfg.CDDir, cfg.BlurayDir))
+	// The libraries are chosen on the settings screen, among the folders inside MediaRoot.
+	settings.LimitFolders(cfg.MediaRoot)
+	catalog := app.NewCatalog(media.New(func() []domain.Library { return settings.Get().Libraries }))
 	metadata := app.NewMetadata(func() app.MetadataConfig {
 		s := settings.Get()
 		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage}
@@ -87,6 +89,10 @@ func main() {
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {
 			metadata.Forget()
 			go metadata.EnrichAll()
+		}
+		// Other folders: scan them now, not at the next automatic rescan.
+		if !domain.SameFolders(old, cur) {
+			go catalog.Get(true)
 		}
 	})
 

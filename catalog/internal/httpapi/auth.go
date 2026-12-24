@@ -212,44 +212,7 @@ func strPtr(payload map[string]any, key string) *string {
 }
 
 func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"needed": s.accounts.SetupNeeded()}
-	if out["needed"] == true {
-		out["folders"] = s.mediaFolders()
-	}
-	writeJSON(w, 200, out)
-}
-
-// mediaFolders are the media folders the container sees, with the number of discs of each kind found in each.
-func (s *Server) mediaFolders() []any {
-	type folder struct {
-		path   string
-		counts map[string]int
-	}
-	var list []*folder
-	byPath := map[string]*folder{}
-	for _, p := range []string{s.cfg.DVDDir, s.cfg.BlurayDir, s.cfg.CDDir} {
-		if p != "" && byPath[p] == nil {
-			byPath[p] = &folder{path: p, counts: map[string]int{}}
-			list = append(list, byPath[p])
-		}
-	}
-	for _, d := range s.catalog.Get(false).Values() {
-		var best *folder // the longest folder that holds the image
-		for _, f := range list {
-			if strings.HasPrefix(d.Path, strings.TrimSuffix(f.path, "/")+"/") && (best == nil || len(f.path) > len(best.path)) {
-				best = f
-			}
-		}
-		if best != nil {
-			best.counts[domain.AccessKind(d)]++
-		}
-	}
-	out := make([]any, 0, len(list))
-	for _, f := range list {
-		out = append(out, map[string]any{"path": f.path, "dvd": f.counts[domain.KindDVD],
-			"bluray": f.counts[domain.KindBluray], "cd": f.counts[domain.KindCD]})
-	}
-	return out
+	writeJSON(w, 200, map[string]any{"needed": s.accounts.SetupNeeded()})
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,5 @@
-// Package media reads the media folders: DVD images (.iso) in DVD_DIR, Blu-ray images (.iso) in BLURAY_DIR,
-// audio CD images (.cue + .bin) in CD_DIR. It implements ports.MediaScanner.
+// Package media reads the libraries' folders: DVD and Blu-ray images (.iso) in the video libraries, audio CD
+// images (.cue + .bin) in the music libraries. It implements ports.MediaScanner.
 package media
 
 import (
@@ -18,9 +18,9 @@ import (
 	"sync"
 )
 
-// Scanner reads DVDDir, BlurayDir and CDDir.
+// Scanner reads the folders of the libraries that Libraries gives, at each scan.
 type Scanner struct {
-	DVDDir, CDDir, BlurayDir string
+	Libraries func() []domain.Library
 
 	warnMu sync.Mutex
 	warned map[string]bool // cue sheets already reported as unusable
@@ -29,8 +29,8 @@ type Scanner struct {
 	cache   map[string]isoHeader // what the last scan read inside each image, by path
 }
 
-func New(dvdDir, cdDir, blurayDir string) *Scanner {
-	return &Scanner{DVDDir: dvdDir, CDDir: cdDir, BlurayDir: blurayDir, warned: map[string]bool{}}
+func New(libraries func() []domain.Library) *Scanner {
+	return &Scanner{Libraries: libraries, warned: map[string]bool{}}
 }
 
 func sha1Hex(data []byte) string {
@@ -219,7 +219,7 @@ func resolvePath(p string) (string, error) {
 }
 
 // scanCue turns one audio CD image (BIN/CUE) into a disc entry, or nil if the sheet is unusable.
-func (s *Scanner) scanCue(p string, perDir map[string]int) *domain.Disc {
+func (s *Scanner) scanCue(root, p string, perDir map[string]int) *domain.Disc {
 	fail := func(err error) *domain.Disc {
 		var mtime int64
 		if st, e := os.Stat(p); e == nil {
@@ -246,18 +246,18 @@ func (s *Scanner) scanCue(p string, perDir map[string]int) *domain.Disc {
 	if err != nil {
 		return fail(err)
 	}
-	cdRoot, err := resolvePath(s.CDDir)
+	cdRoot, err := resolvePath(root)
 	if err != nil {
 		return fail(err)
 	}
 	if rel, err := filepath.Rel(cdRoot, binPath); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fail(cueErr("'%s' is not in the subpath of '%s'", binPath, cdRoot)) // the image must live inside the CD folder
+		return fail(cueErr("'%s' is not in the subpath of '%s'", binPath, cdRoot)) // the image must live inside the library's folder
 	}
 	bst, err := os.Stat(binPath)
 	if err != nil {
 		return fail(err)
 	}
-	rel := relPosix(s.CDDir, p)
+	rel := relPosix(root, p)
 	title, year := domain.CleanTitle(compat.Stem(rel))
 	if info.Album != "" {
 		title = info.Album
@@ -275,7 +275,7 @@ func (s *Scanner) scanCue(p string, perDir map[string]int) *domain.Disc {
 		genres = []string{info.Genre}
 	}
 	return &domain.Disc{
-		ID:         sha1Hex([]byte(rel))[:12],
+		ID:         discID(p),
 		FP:         sha1Hex(append([]byte(info.Text), []byte(strconv.FormatInt(bst.Size(), 10))...))[:16],
 		Kind:       "cd",
 		Path:       p,
@@ -294,18 +294,8 @@ func (s *Scanner) scanCue(p string, perDir map[string]int) *domain.Disc {
 	}
 }
 
-// isoRoot is one folder of disc images, and the prefix that keeps its disc IDs apart from another folder's.
-type isoRoot struct{ dir, idPrefix string }
-
-// isoRoots are DVD_DIR and BLURAY_DIR, once each: with MEDIA_DIR they are the same folder. Each image is
-// told apart by its content, so a Blu-ray in DVD_DIR (or a DVD in BLURAY_DIR) still opens as what it is.
-func (s *Scanner) isoRoots() []isoRoot {
-	roots := []isoRoot{{dir: s.DVDDir}}
-	if s.BlurayDir != "" && filepath.Clean(s.BlurayDir) != filepath.Clean(s.DVDDir) {
-		roots = append(roots, isoRoot{dir: s.BlurayDir, idPrefix: "bluray/"})
-	}
-	return roots
-}
+// discID is a disc's ID: from its path, which no other disc has, in whichever library it is.
+func discID(p string) string { return sha1Hex([]byte(filepath.ToSlash(p)))[:12] }
 
 // isoHeader is what a scan reads inside an image: its volume label, its volume descriptor (the source of its
 // fingerprint, nil if there is none) and whether it is a Blu-ray. It is kept for the next scans until the
@@ -359,9 +349,9 @@ func (s *Scanner) header(p string, next map[string]isoHeader) (h isoHeader, size
 }
 
 // scanISO turns one DVD or Blu-ray image into a disc entry. next collects the headers read (see header).
-func (s *Scanner) scanISO(root isoRoot, p string, perDir map[string]int, next map[string]isoHeader) *domain.Disc {
-	rel := relPosix(root.dir, p)
-	id := sha1Hex([]byte(root.idPrefix + rel))[:12]
+func (s *Scanner) scanISO(root, p string, perDir map[string]int, next map[string]isoHeader) *domain.Disc {
+	rel := relPosix(root, p)
+	id := discID(p)
 	h, size, added := s.header(p, next)
 	format, state, label, pvd := "", p, h.label, h.pvd
 	if h.bluray {
@@ -379,7 +369,7 @@ func (s *Scanner) scanISO(root isoRoot, p string, perDir map[string]int, next ma
 	if domain.IsGeneric(title) {
 		// generic file name: try the folder name (if it holds a single ISO), then the volume label
 		parent := filepath.Dir(p)
-		if perDir[parent] == 1 && filepath.Clean(parent) != filepath.Clean(root.dir) {
+		if perDir[parent] == 1 && filepath.Clean(parent) != filepath.Clean(root) {
 			ft, fy := domain.CleanTitle(filepath.Base(parent))
 			if ft != "" && !domain.IsGeneric(ft) {
 				title = ft
@@ -417,37 +407,51 @@ func (s *Scanner) scanISO(root isoRoot, p string, perDir map[string]int, next ma
 	}
 }
 
-// Scan reads DVD_DIR and BLURAY_DIR for ISOs and CD_DIR for cue sheets.
-func (s *Scanner) Scan() *domain.Catalog {
-	roots := s.isoRoots()
-	isos := make([][]string, len(roots))
-	cues := walkFiles(s.CDDir, ".cue")
-	perDir := map[string]int{}
-	for i, r := range roots {
-		isos[i] = walkFiles(r.dir, ".iso")
-		for _, p := range isos[i] {
-			perDir[filepath.Dir(p)]++
+// found is a file a scan found, and the library folder it was found in.
+type found struct{ root, path string }
+
+// walk lists the files with the given suffix in the folders, each file once: a folder inside another, or named
+// by two libraries, adds nothing.
+func walk(folders []string, suffix string, seen map[string]bool) []found {
+	var out []found
+	for _, root := range folders {
+		for _, p := range walkFiles(root, suffix) {
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, found{root, p})
+			}
 		}
 	}
-	for _, p := range cues {
-		perDir[filepath.Dir(p)]++
+	return out
+}
+
+// Scan reads the video libraries' folders for ISOs and the music libraries' for cue sheets.
+func (s *Scanner) Scan() *domain.Catalog {
+	set := domain.Settings{}
+	if s.Libraries != nil {
+		set.Libraries = s.Libraries()
 	}
-	found := domain.NewCatalog()
-	for _, p := range cues {
-		if d := s.scanCue(p, perDir); d != nil {
-			found.Put(d)
+	seen := map[string]bool{}
+	isos := walk(set.Folders(domain.LibraryVideo), ".iso", seen)
+	cues := walk(set.Folders(domain.LibraryMusic), ".cue", seen)
+	perDir := map[string]int{}
+	for _, f := range append(append([]found{}, isos...), cues...) {
+		perDir[filepath.Dir(f.path)]++
+	}
+	cat := domain.NewCatalog()
+	for _, f := range cues {
+		if d := s.scanCue(f.root, f.path, perDir); d != nil {
+			cat.Put(d)
 		}
 	}
 	next := map[string]isoHeader{}
-	for i, r := range roots {
-		for _, p := range isos[i] {
-			found.Put(s.scanISO(r, p, perDir, next))
-		}
+	for _, f := range isos {
+		cat.Put(s.scanISO(f.root, f.path, perDir, next))
 	}
 	s.cacheMu.Lock()
 	s.cache = next // images that are gone leave the cache
 	s.cacheMu.Unlock()
-	return found
+	return cat
 }
 
 var (
