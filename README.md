@@ -188,6 +188,7 @@ an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/auth/token` | An app logs in, and gets the token it sends as `Authorization: Bearer` |
+| `POST /api/quickconnect` | An app logs in without a password: it shows a code that a user types on the account page |
 | `GET /api/discs` | The library |
 | `GET /api/cover/<id>` | Cover image (custom, next to the disc, downloaded, or generated) |
 | `PUT /api/disc/<id>/meta` | Save or clear your edits |
@@ -551,7 +552,9 @@ Any browser works, but these apps add what a browser tab cannot (the remote's ke
 | Samsung TVs (Tizen) | [streamiso-tizen](https://github.com/rubinhos/streamiso-tizen) |
 | LG TVs (webOS) | [streamiso-webos](https://github.com/rubinhos/streamiso-webos) |
 
-Each app logs in with a StreamISO account and keeps its login, so nobody types a key. The account page lists the
+Each app logs in with a StreamISO account and keeps its login, so nobody types a key. On a TV, **Quick Connect**
+saves typing the password with the remote: the TV shows a 6-digit code, and someone already logged in types it on
+the account page, on a phone or a computer; the TV is then logged in to that account. The account page lists the
 logged-in devices (browsers and apps), and logs any of them out; an administrator sees everyone's. Each app also takes
 a second address for the same server, such as its [Tailscale](#watching-from-another-network-tailscale) address,
 used when the first one does not answer, or always if you choose it.
@@ -645,7 +648,6 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Roadmap
 
-- Quick Connect: a TV shows a code, and a phone already logged in lets it in
 - More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
 - Cover from the DVD menu frame when no image exists

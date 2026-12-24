@@ -31,6 +31,9 @@ type Accounts struct {
 	failures map[string][]time.Time // by client address
 
 	mediaSecret func() []byte
+
+	qcMu         sync.Mutex
+	quickConnect map[string]*quickConnect // by secret (quickconnect.go)
 }
 
 // Client is who logs in: the User-Agent, the address, and the name an app gives its device.
@@ -39,7 +42,7 @@ type Client struct {
 }
 
 func NewAccounts(users ports.Users) *Accounts {
-	a := &Accounts{users: users, failures: map[string][]time.Time{}}
+	a := &Accounts{users: users, failures: map[string][]time.Time{}, quickConnect: map[string]*quickConnect{}}
 	a.mediaSecret = sync.OnceValue(func() []byte {
 		v, err := users.Secret("media", func() []byte {
 			b := make([]byte, 32)

@@ -2,7 +2,8 @@ package httpapi
 
 // Who is calling. A browser logs in (POST /api/auth/login) and is then known by a session cookie, HttpOnly
 // and SameSite=Strict, so another website's page can neither read it nor send it. An app logs in with
-// POST /api/auth/token and keeps the token it gets, which it sends as "Authorization: Bearer"; an
+// POST /api/auth/token (or Quick Connect, without a password: see app/quickconnect.go) and keeps the token
+// it gets, which it sends as "Authorization: Bearer"; an
 // administrator's API key (for scripts) is sent the same way. Each login is a device the user can see and end.
 //
 // Covers and the plain video's files are fetched by <img> and <video>, which send no header: an app adds the
@@ -293,6 +294,56 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"token": token, "user": userView(u), "media_token": s.accounts.MediaToken(u.ID)})
+}
+
+// handleQuickConnect gives an app a Quick Connect code to show: {"device"} gives {"code", "secret", "expires"}.
+func (s *Server) handleQuickConnect(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	q, err := s.accounts.StartQuickConnect(client(r, str(payload, "device")))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"code": q.Code, "secret": q.Secret, "expires": q.Expires})
+}
+
+// handleQuickConnectPoll tells an app whether its code was used: {"authorized": false}, or true with what
+// POST /api/auth/token gives.
+func (s *Server) handleQuickConnectPoll(w http.ResponseWriter, r *http.Request) {
+	a, err := s.accounts.PollQuickConnect(r.PathValue("secret"))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	if a.User == nil {
+		writeJSON(w, 200, map[string]any{"authorized": false})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"authorized": true, "token": a.Token, "user": userView(a.User),
+		"media_token": s.accounts.MediaToken(a.User.ID)})
+}
+
+// handleQuickConnectAuthorize lets in the app showing {"code"}, as the caller; gives {"device"}, its name.
+func (s *Server) handleQuickConnectAuthorize(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	code := strings.Map(func(c rune) rune { // "123 456", "123-456"
+		if c >= '0' && c <= '9' {
+			return c
+		}
+		return -1
+	}, str(payload, "code"))
+	device, err := s.accounts.AuthorizeQuickConnect(userOf(r), code)
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"device": device})
 }
 
 // handleLogout ends the caller's login: the app's token, or the browser's cookie.

@@ -255,6 +255,87 @@ func TestAppTokensAndDevices(t *testing.T) {
 	}
 }
 
+func TestQuickConnect(t *testing.T) {
+	h := authServer(t, config.Config{})
+	if code, body, _ := callApp(h, "POST", "/api/quickconnect", `{"device":"TV"}`, "null", "", ""); code != 409 || !strings.Contains(body, "setup_required") {
+		t.Errorf("Quick Connect before the setup: %d %s", code, body)
+	}
+	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+
+	// the TV asks for a code, from the origin "null", without a token
+	code, body, cors := callApp(h, "POST", "/api/quickconnect", `{"device":"Bedroom TV"}`, "null", "", "")
+	qc, _ := field(t, body, "code").(string)
+	secret, _ := field(t, body, "secret").(string)
+	if code != 200 || len(qc) != 6 || secret == "" || cors != "null" || field(t, body, "expires").(float64) == 0 {
+		t.Fatalf("asking for a code: %d %s (CORS %q)", code, body, cors)
+	}
+	poll := "/api/quickconnect/" + secret
+	if code, body, _ := callApp(h, "GET", poll, "", "null", "", ""); code != 200 || field(t, body, "authorized") != false {
+		t.Errorf("polling before the code is used: %d %s", code, body)
+	}
+	if code, body, _ := callApp(h, "GET", "/api/quickconnect/made-up", "", "null", "", ""); code != 404 || !strings.Contains(body, "no_such_request") {
+		t.Errorf("polling with a made-up secret: %d %s", code, body)
+	}
+
+	// typing it needs a login; a wrong code is refused
+	if code, _, _ := call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+qc+`"}`, ""); code != 401 {
+		t.Errorf("authorizing without a login answered %d", code)
+	}
+	wrong := "000000"
+	if qc == wrong {
+		wrong = "000001"
+	}
+	if code, body, _ := call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+wrong+`"}`, bia); code != 404 || !strings.Contains(body, "bad_code") {
+		t.Errorf("a wrong code: %d %s", code, body)
+	}
+
+	// Bia types it (with a space in the middle); the TV is then logged in as her, once
+	code, body, _ = call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+qc[:3]+" "+qc[3:]+`"}`, bia)
+	if code != 200 || field(t, body, "device") != "Bedroom TV" {
+		t.Fatalf("authorizing: %d %s", code, body)
+	}
+	if code, _, _ := call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+qc+`"}`, admin); code != 404 {
+		t.Errorf("a code used twice answered %d", code)
+	}
+	if body := mustGet(t, h, "/api/me/devices", bia); !strings.Contains(body, "Bedroom TV") {
+		t.Errorf("the TV is not among Bia's devices once she typed the code: %s", body)
+	}
+	code, body, _ = callApp(h, "GET", poll, "", "null", "", "")
+	tv, _ := field(t, body, "token").(string)
+	if code != 200 || field(t, body, "authorized") != true || tv == "" || field(t, body, "user", "name") != "Bia" ||
+		field(t, body, "media_token") == "" {
+		t.Fatalf("polling after the code was used: %d %s", code, body)
+	}
+	if code, body, _ := callApp(h, "GET", "/api/me", "", "null", tv, ""); code != 200 || field(t, body, "name") != "Bia" {
+		t.Errorf("/api/me with the Quick Connect token: %d %s", code, body)
+	}
+	if code, _, _ := callApp(h, "GET", poll, "", "null", "", ""); code != 404 {
+		t.Errorf("polling once more answered %d: the token must be given once", code)
+	}
+	if body := mustGet(t, h, "/api/me/devices", bia); !strings.Contains(body, "Bedroom TV") || !strings.Contains(body, `"kind":"app"`) {
+		t.Errorf("Bia's devices after Quick Connect: %s", body)
+	}
+
+	// codes cannot be tried one by one: after a few wrong ones, even the right one waits
+	_, body, _ = callApp(h, "POST", "/api/quickconnect", `{"device":"Kitchen TV"}`, "null", "", "")
+	qc = field(t, body, "code").(string)
+	wrong = "999999"
+	if qc == wrong {
+		wrong = "999998"
+	}
+	for range 5 {
+		call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+wrong+`"}`, bia)
+	}
+	if code, body, _ := call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+qc+`"}`, bia); code != 429 {
+		t.Errorf("after 5 wrong codes: %d %s", code, body)
+	}
+	if code, _, _ := call(h, "POST", "/api/quickconnect/authorize", `{"code":"`+qc+`"}`, admin); code != 200 {
+		t.Errorf("another user typing the code answered %d", code)
+	}
+}
+
 func mustGet(t *testing.T, h http.Handler, path, cookie string) string {
 	t.Helper()
 	code, body, _ := call(h, "GET", path, "", cookie)

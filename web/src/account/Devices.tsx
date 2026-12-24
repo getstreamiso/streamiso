@@ -65,8 +65,57 @@ function DeviceRow({ d, everyone, onRevoke }: { d: Device; everyone: boolean; on
   );
 }
 
-/** The logged-in devices: one's own, or everyone's for an administrator. */
-export function Devices({ everyone }: { everyone: boolean }) {
+/** The code a device shows for Quick Connect, without spaces or dashes ("123 456" gives "123456"). */
+export function cleanCode(text: string): string {
+  return text.replace(/\D/g, "").slice(0, 6);
+}
+
+/**
+ * Quick Connect: a TV shows a code, and typing it here logs the TV in to this account. A link may bring the code
+ * along (/account?code=123456).
+ */
+export function QuickConnect({ onDone }: { onDone(): void }) {
+  const [code, setCode] = useState(() => cleanCode(new URLSearchParams(window.location.search).get("code") ?? ""));
+  const [done, setDone] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function authorize(e: Event) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api<{ device: string }>("/api/quickconnect/authorize", json("POST", { code }));
+      setDone(res.device);
+      setCode("");
+      setError("");
+      onDone();
+    } catch (err) {
+      setDone("");
+      setError(errorText(err, t("ed.saveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section class="panel" id="quickconnect">
+      <h3>{t("qc.title")}</h3>
+      <p class="muted small">{t("qc.text")}</p>
+      <form class="qc-form" onSubmit={authorize}>
+        <label>{t("qc.code")}
+          <input type="text" inputMode="numeric" autoComplete="one-time-code" required pattern="\d{6}" maxLength={7}
+            value={code} onInput={(e) => setCode(cleanCode((e.target as HTMLInputElement).value))} />
+        </label>
+        <button type="submit" class="primary" disabled={busy || code.length !== 6}>{t("qc.authorize")}</button>
+      </form>
+      {done && <p class="qc-done">{t("qc.done", { name: done })}</p>}
+      <p class="error" hidden={!error}>{error}</p>
+    </section>
+  );
+}
+
+/** The logged-in devices: one's own, or everyone's for an administrator. A new version reloads the list. */
+export function Devices({ everyone, version = 0 }: { everyone: boolean; version?: number }) {
   const [list, setList] = useState<Device[] | null>(null);
   const [error, setError] = useState("");
   const base = everyone ? "/api/devices" : "/api/me/devices";
@@ -74,7 +123,7 @@ export function Devices({ everyone }: { everyone: boolean }) {
   const load = () => api<{ devices: Device[] }>(base).then((res) => setList(res.devices), (err) => setError(errorText(err, t("dev.loadFailed"))));
   useEffect(() => {
     load();
-  }, [base]);
+  }, [base, version]);
 
   async function revoke(d: Device) {
     if (!window.confirm(t("dev.confirm", { name: deviceName(d) }))) return;

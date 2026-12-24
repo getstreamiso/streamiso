@@ -39,6 +39,9 @@ A user, as these routes give it:
 | `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
 | `POST /api/auth/logout` | anyone | Ends the session: the cookie's, or the bearer token's |
 | `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "setup_needed"}`, for an app to recognise the server |
+| `POST /api/quickconnect` | anyone, any origin | `{"device"?}`: a Quick Connect code for an app to show, `{"code", "secret", "expires"}` (below) |
+| `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
+| `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
 | `GET /api/me` | a user | The user, and a `media_token` |
 | `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name or language |
 | `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) |
@@ -83,6 +86,19 @@ An app (a TV, a phone) talks to the API as a browser page of another origin, or 
    those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/stream/hls` answers
    carries one already, and the playlist it names passes it on to its segments.
 
+### Quick Connect
+
+Typing a password with a TV remote is slow. Instead of step 2, an app can:
+
+1. `POST /api/quickconnect` with a name for the device. Show the `code` (6 digits) and tell the user to type it in
+   StreamISO on a phone or a computer: Account, Quick Connect (the link `/account?code=<code>` opens there with it).
+   Keep the `secret`, and show nobody.
+2. Every few seconds, `GET /api/quickconnect/<secret>`. When `authorized` is true, the answer is the same as the
+   token login's, and the device is logged in to the account of whoever typed the code.
+3. A code works for 5 minutes (`expires`, Unix seconds). On `404 no_such_request`, ask for a new one.
+
+The codes live in the server's memory: a restart forgets them. At most 50 wait at once (`429 quick_connect_busy`).
+
 ### Settings
 
 The settings live in the database. On the first start they come from `.env` (the names in the README's
@@ -114,7 +130,8 @@ opened on the same network, cannot use it. A request under `/api/` is accepted w
 - it carries a token in **`Authorization: Bearer`** (an app's login or an API key). This is the way for apps that
   run from a `file://` URL (the TV apps), which send the origin `null`. Any website can send `null` too, from a
   sandboxed frame, so the origin alone proves nothing: the token does;
-- it is `POST /api/auth/token` or `GET /api/info`, which an app calls before it has a token.
+- it is `POST /api/auth/token`, `GET /api/info` or Quick Connect (`POST /api/quickconnect`,
+  `GET /api/quickconnect/<secret>`), which an app calls before it has a token.
 
 Anything else gets `403` (`foreign_origin`). Every other origin gets the CORS headers, without credentials, so
 an app can read the answers. The browser's cookie counts only for this server's own pages: a page of another
@@ -177,7 +194,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `login_required` | 401 | | No session (or it ended) |
 | `setup_done` | 409 | | `POST /api/setup` once there is an account |
 | `wrong_login` | 401 | | Wrong name or password |
-| `too_many_attempts` | 429 | | Too many wrong passwords from this address |
+| `too_many_attempts` | 429 | | Too many wrong passwords from this address, or wrong Quick Connect codes from this user |
 | `wrong_password` | 403 | | The current password given to change it is wrong |
 | `not_allowed` | 403 | | The account may not do this |
 | `user_exists` | 409 | | Another user has that name (in any case) |
@@ -190,6 +207,9 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
 | `no_such_device` | 404 | | No device or key with that id (or another user's) |
 | `bad_key_name` | 400 | | An API key without a name |
+| `bad_code` | 404 | | No device is showing that Quick Connect code (or it expired) |
+| `no_such_request` | 404 | | The Quick Connect request expired, or its token was given already |
+| `quick_connect_busy` | 429 | | Too many devices wait for Quick Connect |
 
 ## The playback flow
 
