@@ -1,15 +1,11 @@
-# The catalog image is built from the repository root (it needs catalog/ and web/): keep the rest out.
+# The catalog image is built from the repository root (it needs catalog/): keep the rest out.
 .git
 data
 state
 empty
 assets
 docs
-player
-**/node_modules
-web/dist
 catalog/testdata
 catalog/tools
 **/*_test.go
-**/*.test.ts
 **/*.md

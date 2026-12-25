@@ -117,7 +117,7 @@ func initial() domain.Settings {
 }
 
 // PlayerPasswords are the passwords the player made for its stream page and its admin calls (see
-// player/src/Settings.cs, Secrets); both are empty until the player has started once.
+// src/Settings.cs in streamiso-player, Secrets); both are empty until the player has started once.
 func (c Config) PlayerPasswords() (viewer, admin string) {
 	data, err := os.ReadFile(filepath.Join(c.PlayerInfoDir, "secrets.json"))
 	if err != nil {

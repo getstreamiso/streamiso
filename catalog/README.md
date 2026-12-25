@@ -67,8 +67,8 @@ port; the use cases and the API stay as they are.
 
 ## Building and running
 
-It builds and runs with the rest of StreamISO, from the repository root (the image is built from there, because it
-also builds the web page in `web/`):
+It builds and runs with the rest of StreamISO, from the repository root (the image fetches the web page from
+[streamiso-web](https://github.com/getstreamiso/streamiso-web) and bundles it):
 
 ```sh
 docker compose up -d --build

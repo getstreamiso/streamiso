@@ -110,7 +110,7 @@ Browser / TV ──> catalog (port 8080) ── writes ──> state/current ─
 ```
 
 - **catalog**: a small Go service (standard library only), built in hexagonal layers (see [`catalog/README.md`](catalog/README.md)). Scans the images, serves the library UI and API, stores your edits and resume positions, looks up covers, and tells the player which disc to open.
-- **player**: a .NET program around libVLC (see [`player/README.md`](player/README.md)). libVLC opens the ISO with `dvdnav://`, so the disc menu is interpreted on the server exactly like a hardware player, and decodes it straight into memory: there is no window and no X server. The player encodes the picture (x264) and the sound (Opus) and streams them over WebRTC; the arrows and OK of your browser or remote go back to libVLC on a data channel. It watches the state file written by the catalog and opens the chosen disc.
+- **player**: a .NET program around libVLC (its own repository, [streamiso-player](https://github.com/getstreamiso/streamiso-player)). libVLC opens the ISO with `dvdnav://`, so the disc menu is interpreted on the server exactly like a hardware player, and decodes it straight into memory: there is no window and no X server. The player encodes the picture (x264) and the sound (Opus) and streams them over WebRTC; the arrows and OK of your browser or remote go back to libVLC on a data channel. It watches the state file written by the catalog and opens the chosen disc.
 - **library pages**: each has its own address, to keep as a bookmark or share: `/favorites`, `/library/<name>`, `/disc/<id>`, `/genre/<tag>`, `/person/<id>`, with `?q=` for a search. `/` shows the tab chosen last. Leaving the player goes back to the page the disc was opened from.
 - **player page** (`/player`): embeds the player's stream page and draws the control bar on top. The bar talks to the catalog, which relays commands to the player's remote-control port (the same text commands as VLC's rc interface), so seeking, volume, tracks and chapters are real libVLC operations.
 - One viewing session at a time: opening another disc replaces the current one.
@@ -121,12 +121,12 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 - **Do not re-implement a DVD player.** DVD menus are programs (a virtual machine on the disc). libVLC with libdvdnav already runs them, so StreamISO drives a real libVLC and streams its picture, instead of trying to play ISO files in the browser.
 - **No desktop to capture.** StreamISO first ran VLC on a virtual X desktop in [Neko](https://github.com/m1k1o/neko) and streamed that screen. Now libVLC hands each picture (with the menu highlights and subtitles already drawn in) and the sound straight to the player, which encodes and streams them itself. That leaves out the X server, the window manager and the screen capture, and the picture keeps the disc's own size and shape (854x480 for a 16:9 DVD) instead of being scaled to a screen.
-- **VLC's rc interface as the control channel.** Everything the control bar does (state, time, seek, volume, chapters, audio and subtitle tracks, DVD menu) goes through a text-based remote-control port, with the commands and replies of VLC's rc interface. `catalog/internal/adapters/vlc` is a small client for it, and `player/src/Rc.cs` answers it.
+- **VLC's rc interface as the control channel.** Everything the control bar does (state, time, seek, volume, chapters, audio and subtitle tracks, DVD menu) goes through a text-based remote-control port, with the commands and replies of VLC's rc interface. `catalog/internal/adapters/vlc` is a small client for it, and the player's `src/Rc.cs` answers it.
 - **Audio CDs as one continuous raw stream.** A BIN image is played with VLC's `rawaud` demuxer as a single 44.1 kHz stereo stream, and a track is just a time offset taken from the cue sheet (`catalog/internal/adapters/media/cue.go`). That gives gapless playback and cheap seeking.
 - **Discs open paused.** The browser's audio and video connect a moment after VLC starts, so the first seconds used to be lost. VLC now starts paused and is released once the browser is connected (CDs) or the viewer clicks the big play button (DVDs).
 - **Resume by position, not by file.** Positions are saved from the player's status poll and keyed by the image fingerprint, so they survive renames. A DVD is resumed by jumping to the saved title and time through rc while still paused.
 - **SQLite for your data, files for the rest.** The catalog is rebuilt in memory from a folder scan. Your edits and saved positions live in `data/streamiso.db` (SQLite, through a driver written in Go, so the catalog still builds without a C compiler); covers and lookup results are files in `data/`, and the "what is playing" state is a single file shared with the launcher.
-- **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It is built inside the catalog's Docker image, so nothing needs to be installed, and it makes no external requests. It speaks English and Brazilian Portuguese, following the browser's language, and the API's errors carry a code it translates. See [`web/README.md`](web/README.md).
+- **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It has its own repository, [streamiso-web](https://github.com/getstreamiso/streamiso-web), which the catalog's image fetches and bundles when it is built, so nothing needs to be installed, and it makes no external requests. It speaks English and Brazilian Portuguese, following the browser's language, and the API's errors carry a code it translates.
 - **Ports and adapters.** The catalog's rules and use cases talk to files, the player, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers, and kept the same files until the database came (the Python code is in the history).
 
 ## Technical overview
@@ -136,12 +136,12 @@ Some of the decisions behind the code, for anyone reading or contributing:
 | Language | Where | Lines |
 |---|---|---|
 | Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, the player, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
-| C# (.NET 10) | `player/src`: the player (libVLC, encoding, WebRTC, the remote-control port, HLS) | ~2,010 |
-| TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
-| HTML + JavaScript (ES5) | `player/www/index.html`: the stream page the player page embeds | ~250 |
-| CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
+| C# (.NET 10) | `src` of [streamiso-player](https://github.com/getstreamiso/streamiso-player): the player (libVLC, encoding, WebRTC, the remote-control port, HLS) | ~2,010 |
+| TypeScript + Preact | `src` of [streamiso-web](https://github.com/getstreamiso/streamiso-web): the library and the player pages | ~2,870 |
+| HTML + JavaScript (ES5) | `www/index.html` of streamiso-player: the stream page the player page embeds | ~250 |
+| CSS | streamiso-web's `src/library/library.css`, `src/player/player.css` | ~630 |
 | Config | `docker-compose.yml`, the Dockerfiles, the CI workflow | ~220 |
-| SVG | logo and icons in `assets/` and `web/public/` | |
+| SVG | logo and icons in `assets/` and streamiso-web's `public/` | |
 
 **Tools and components**
 
@@ -226,10 +226,10 @@ updates), with each one's last run and next time; each can run now, and its time
 | Dependency | Used for |
 |---|---|
 | Docker with Compose v2 | Runs both services |
-| `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image. Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
+| `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image, `ghcr.io/getstreamiso/streamiso-player`, built in [streamiso-player](https://github.com/getstreamiso/streamiso-player). Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
 | Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
 | FFmpeg 8.0 source (built in `alpine:3.23`, only MPEG decoding and JPEG encoding) | The chapters' thumbnails, in the catalog image |
-| Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built when the image is (`web/package.json`) |
+| Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, from [streamiso-web](https://github.com/getstreamiso/streamiso-web), built when the catalog image is |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
 **Optional online services** (the library works without them; you just get placeholder covers)
@@ -511,9 +511,9 @@ The first time, the browser may block sound until you click once: StreamISO then
 Unprotected Blu-ray images (`.iso`, decrypted when they were made) play with their menus. Put them in a DVDs and
 Blu-rays library, with the DVDs or in folders of their own: an image is recognized as a Blu-ray by its content (UDF 2.x), and its card says **Blu-ray**.
 
-Most Blu-ray menus are Java programs on the disc (BD-J). The player image (`player/Dockerfile`) adds what libVLC needs
+Most Blu-ray menus are Java programs on the disc (BD-J). The player image (streamiso-player's `Dockerfile`) adds what libVLC needs
 to run them: libbluray's BD-J module and a Java 11 runtime (Eclipse Temurin). Java 11 on purpose: with Debian's Java 21
-or 25 the disc's program starts but stops before the menu. The first `docker compose up -d --build` builds it.
+or 25 the disc's program starts but stops before the menu.
 
 **Not yet tested with the new player.** The notes below come from the earlier player (VLC on a virtual desktop, in
 Neko), which showed BD-J menus only through VLC's OpenGL output. The new player takes libVLC's pictures in memory, where
@@ -669,7 +669,7 @@ shows the disc opening.
 Enter, the remote, or the menu pad.
 
 **Media keys do nothing, or the open control bar collapses while the mouse moves over the video.** The stream page
-(`player/www/index.html`) reports keys and mouse activity to the player page; the handle at the bottom of the page
+(streamiso-player's `www/index.html`) reports keys and mouse activity to the player page; the handle at the bottom of the page
 always opens the bar.
 
 **The screen went black during a disc.** If libVLC gives up on the disc, the player opens it again (paused: press
@@ -706,19 +706,22 @@ streamiso/
 │   ├── internal/ports/    the interfaces the use cases need
 │   ├── internal/adapters/ files, ISO/CUE scanning, the player, TMDB, MusicBrainz
 │   └── internal/httpapi/  the HTTP API, which also serves the web page
-├── web/                   the web page (TypeScript + Preact, see web/README.md)
-│   ├── src/library/       the library: cards, seasons, filters, editor, poster picker
-│   ├── src/player/        the player: stream, controls, CD view
-│   ├── src/shared/        the API client and its types
-│   └── public/            icons, logo, web app manifest
-├── player/                the player service (C#, see player/README.md)
-│   ├── Dockerfile         Debian's libVLC and ffmpeg, plus Java 11 for Blu-ray menus
-│   ├── src/               libVLC, encoding, WebRTC, the remote-control port, HLS, the state files
-│   └── www/index.html     the stream page the player page embeds
 ├── docs/API.md            the HTTP API, and who may call it
-├── .github/workflows/     CI: the catalog's and the web page's checks, the compose files and the images
+├── .github/workflows/     CI: the catalog's checks, the compose file and the catalog image
 └── assets/                logo files and screenshots
 ```
+
+The other parts have their own repositories, each publishing its image or app:
+
+| Repository | What it is |
+|---|---|
+| [streamiso-web](https://github.com/getstreamiso/streamiso-web) | The web page (TypeScript + Preact), which the catalog image fetches and bundles (and the image `ghcr.io/getstreamiso/streamiso-web`) |
+| [streamiso-player](https://github.com/getstreamiso/streamiso-player) | The player service (C#), as the image `ghcr.io/getstreamiso/streamiso-player` |
+| [streamiso-packaging](https://github.com/getstreamiso/streamiso-packaging) | Installs StreamISO from the published images, with nothing to build |
+| [streamiso-android](https://github.com/getstreamiso/streamiso-android), [streamiso-tizen](https://github.com/getstreamiso/streamiso-tizen), [streamiso-webos](https://github.com/getstreamiso/streamiso-webos) | The apps for Android, Samsung TVs and LG TVs |
+
+A change to the API that the web page or the player also needs is made in each repository; the catalog image is built
+with the web page's `master` (`WEB_REF` in `catalog/Dockerfile`).
 
 ## Contributing
 

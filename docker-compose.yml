@@ -7,11 +7,9 @@ name: streamiso
 x-discs: &discs "/path/to/your/discs:/media:ro"
 
 services:
-  # The player: libVLC with disc menus and no window, streamed over WebRTC (see player/README.md)
+  # The player: libVLC with disc menus and no window, streamed over WebRTC (github.com/getstreamiso/streamiso-player)
   player:
-    build:
-      context: ./player
-    image: streamiso-player
+    image: ghcr.io/getstreamiso/streamiso-player:master
     container_name: streamiso-player
     restart: unless-stopped
     ports:

@@ -1,12 +1,12 @@
+# syntax=docker/dockerfile:1
 # Built from the repository root (see the catalog service in docker-compose.yml).
 
-# The web page: TypeScript and Preact, type-checked, tested and bundled into static files
+# The web page, from its repository (github.com/getstreamiso/streamiso-web): type-checked, tested and bundled
 FROM node:22-alpine AS web
+ARG WEB_REF=master
+ADD https://github.com/getstreamiso/streamiso-web.git#${WEB_REF} /web
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/ ./
-RUN npx tsc --noEmit && npx vite build
+RUN npm ci --no-audit --no-fund && npm run build
 
 # ffmpeg for the chapters' thumbnails, built with only what they need: reading an MPEG program stream (a piece of
 # a DVD's video), decoding MPEG-1/2, picking and scaling a frame, writing a JPEG. Static, about 2 MB.
