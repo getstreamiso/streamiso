@@ -95,7 +95,7 @@ func (c *memCovers) Version(*domain.Disc) int64 { return 0 }
 func newTestMetadata(movies ports.MovieDB, music ports.MusicDB) (*Metadata, *memMeta, *memCovers) {
 	meta := &memMeta{m: map[string]map[string]any{}}
 	covers := &memCovers{downloaded: map[string][]byte{}}
-	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US"} }
+	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US", MBContact: "a@b.c"} }
 	return NewMetadata(cfg, movies, music, meta, &memLib{lib: map[string]any{}}, covers, nil), meta, covers
 }
 
@@ -232,5 +232,30 @@ func TestSearchAsForACD(t *testing.T) {
 	}
 	if _, err := m.Match(d, map[string]any{"mbid": "33333333-3333-3333-3333-333333333333"}, true); errCode(err) != "match_not_found" {
 		t.Errorf("an album MusicBrainz does not have: %v", err)
+	}
+}
+
+func TestSearchAsNeedsTheKeyOrTheContact(t *testing.T) {
+	tmdb, music := &fakeTMDB{}, &fakeMusic{}
+	cfg := func() MetadataConfig { return MetadataConfig{TMDBLanguage: "pt-BR"} } // neither a TMDB key nor a contact
+	m := NewMetadata(cfg, tmdb, music, &memMeta{m: map[string]map[string]any{}}, &memLib{lib: map[string]any{}},
+		&memCovers{downloaded: map[string][]byte{}}, nil)
+	dvd := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Alien"}
+	cd := &domain.Disc{ID: "c1", FP: "g1", Kind: "cd", Title: "Kind of Blue"}
+	if _, err := m.Matches(dvd, ""); errCode(err) != "tmdb_not_set" {
+		t.Errorf("a DVD without a TMDB key: %v", err)
+	}
+	if _, err := m.Matches(cd, ""); errCode(err) != "musicbrainz_contact_not_set" {
+		t.Errorf("a CD without a contact: %v", err)
+	}
+	if _, err := m.Match(cd, map[string]any{"mbid": "11111111-1111-1111-1111-111111111111"}, true); errCode(err) != "musicbrainz_contact_not_set" {
+		t.Errorf("a CD's match without a contact: %v", err)
+	}
+	if len(tmdb.paths) != 0 || len(music.covers) != 0 {
+		t.Error("a service was called")
+	}
+	// the genre tags are in Portuguese without a key too
+	if a := m.GenreAliases(); a["Action"] != "Ação" || a["Science Fiction"] != "Ficção científica" || a["Drama"] != "" {
+		t.Errorf("aliases without a key: %v", a)
 	}
 }

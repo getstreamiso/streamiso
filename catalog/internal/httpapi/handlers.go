@@ -33,7 +33,7 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"libraries": libraries,
-		"tmdb":      s.metadata.TMDB(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
+		"tmdb":      s.metadata.TMDB(), "musicbrainz": s.metadata.MusicBrainz(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {

@@ -2,12 +2,19 @@ package domain
 
 import "streamiso/internal/compat"
 
-// Genres TMDB leaves in English in these languages (its pt-BR TV list says "Kids"), plus "Concert",
-// an editor suggestion TMDB does not have, and "Politics" (see CombinedGenres), named for the genre
-// tags. A genre TMDB translates is named from its own lists (see loadGenreAliases).
+// The genres' names in these languages, as TMDB writes them, so the genre tags are in the TMDB language
+// without a TMDB key too (CDs, a server without a key). Also the genres TMDB leaves in English (its pt-BR TV
+// list says "Kids"), "Concert", an editor suggestion TMDB does not have, and "Politics" (see
+// CombinedGenres). With a key, TMDB's own lists win (see loadGenreAliases).
 var LocalGenreNames = map[string]map[string]string{
-	"pt": {"Kids": "Infantil", "News": "Notícias", "Soap": "Novela", "Talk": "Talk Show",
-		"Concert": "Concerto", "Politics": "Política"},
+	"pt": {
+		"Action": "Ação", "Adventure": "Aventura", "Animation": "Animação", "Comedy": "Comédia",
+		"Documentary": "Documentário", "Family": "Família", "Fantasy": "Fantasia", "History": "História",
+		"Horror": "Terror", "Music": "Música", "Mystery": "Mistério", "Science Fiction": "Ficção científica",
+		"TV Movie": "Cinema TV", "War": "Guerra", "Western": "Faroeste",
+		"Kids": "Infantil", "News": "Notícias", "Soap": "Novela", "Talk": "Talk Show",
+		"Concert": "Concerto", "Politics": "Política",
+	},
 }
 
 // TMDB's series genres that join two genres. A disc's tags list them apart, so a series is found

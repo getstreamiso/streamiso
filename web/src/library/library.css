@@ -542,3 +542,6 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
   .mt-list { grid-template-columns: 1fr; }
   .mt-compare figure { width: 120px; }
 }
+.error a { color: inherit; font-weight: 600; text-decoration: underline; }
+#ed-lookup-off { margin: 8px 0 0; line-height: 1.4; }
+.lookup button:disabled, .lookup input:disabled { opacity: .45; cursor: not-allowed; }

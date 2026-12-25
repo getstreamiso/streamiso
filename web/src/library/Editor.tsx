@@ -15,6 +15,10 @@ interface Props {
   knownGenres: string[];
   aliases: Record<string, string>;
   tmdbOn: boolean;
+  /** CDs can be searched for: a contact for MusicBrainz is set. */
+  musicbrainzOn: boolean;
+  /** The user can change the settings: the reason "Search as" is off links to them. */
+  admin: boolean;
   reload(): Promise<void>;
   /** Closes the editor; saved tells the library to reload and focus the disc's card. */
   onClose(saved: boolean): void;
@@ -30,7 +34,7 @@ function numOrNull(v: string): number | null {
   return t === "" ? null : Number(t);
 }
 
-export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onClose, onPicker }: Props) {
+export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, musicbrainzOn, admin, reload, onClose, onPicker }: Props) {
   const c = d.custom || {};
   const a = d.auto || ({} as Disc["auto"]);
   const [title, setTitle] = useState(c.title || "");
@@ -161,6 +165,9 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
     closeMatches();
   }
 
+  // "Search as" needs TMDB's key (DVDs) or a contact for MusicBrainz (CDs): without it, why and where to set it
+  const searchOff = d.kind === "cd" ? (musicbrainzOn ? "" : "ed.needContact") : (tmdbOn ? "" : "ed.needTmdb");
+
   const coverUrl = "/api/cover/" + d.id + "?v=" + d.cover_v;
   const coverNote = pendingFile ? t("ed.coverPending") : removeCover ? t("ed.coverRemoving") : "";
   const siblings = groupSiblings(all, d);
@@ -236,6 +243,7 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
               <label>{t("ed.synopsis")}
                 <textarea id="ed-synopsis" rows={5} maxLength={4000} value={synopsis} placeholder={a.synopsis || ""} onInput={(e) => setSynopsis((e.target as HTMLTextAreaElement).value)} />
               </label>
+              <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{seenLabel(d)}</span></label>
               <div class="lookup">
                 <label class="grow">{t("ed.searchAs")}
                   <input
@@ -245,18 +253,26 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
                     placeholder={t("ed.queryPlaceholder")}
                     value={query}
                     onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+                    disabled={!!searchOff}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") { // searches, rather than saving the form
                         e.preventDefault();
-                        setMatching(true);
+                        if (!searchOff) setMatching(true);
                       }
                     }}
                   />
                 </label>
-                <button type="button" id="ed-lookup" ref={lookupRef} disabled={matching || (d.kind !== "cd" && !tmdbOn)} onClick={() => setMatching(true)}>{t("ed.search")}</button>
+                <button type="button" id="ed-lookup" ref={lookupRef} disabled={matching || !!searchOff} onClick={() => setMatching(true)}>{t("ed.search")}</button>
               </div>
+              {searchOff && (
+                <p id="ed-lookup-off" class="error small">
+                  {t(searchOff as "ed.needTmdb")}{" "}
+                  {admin
+                    ? <a href="/account#metadata">{t("ed.openSettings")}</a>
+                    : t("ed.askAdmin")}
+                </p>
+              )}
               <p id="ed-lookup-note" class="muted small" hidden={!lookupNote}>{lookupNote}</p>
-              <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{seenLabel(d)}</span></label>
             </div>
           </div>
 

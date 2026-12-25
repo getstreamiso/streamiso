@@ -27,6 +27,7 @@ interface Data {
   folders: string[];
   libraries: LibraryAnswer["libraries"];
   tmdb: boolean;
+  musicbrainz: boolean;
 }
 
 const FAVORITES = "favorites";
@@ -86,7 +87,7 @@ export function Library({ me }: { me: Me }) {
       setLoadFailed(false);
       setData({
         discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, folders: res.folders || [],
-        libraries: res.libraries || [], tmdb: !!res.tmdb,
+        libraries: res.libraries || [], tmdb: !!res.tmdb, musicbrainz: !!res.musicbrainz,
       });
       hideAppSplash();
     } catch {
@@ -436,6 +437,8 @@ export function Library({ me }: { me: Me }) {
           knownGenres={data.genres}
           aliases={aliases}
           tmdbOn={data.tmdb}
+          musicbrainzOn={data.musicbrainz}
+          admin={me.admin}
           reload={load}
           onClose={closeEditor}
           onPicker={setPickerOpen}
