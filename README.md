@@ -703,6 +703,8 @@ image. Whether you may use it depends on your country. Unprotected images work o
 - The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
   of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
   as on the web
+- Playlists and collections, as in Jellyfin: add discs, titles and episodes to a playlist, played one after the
+  other, or to a collection, shown in the library as one card
 - One address per server in every app: no second (Tailscale) address. The app asks for the server the first time it
   starts, and it is changed in the app's settings
 
