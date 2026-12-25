@@ -174,7 +174,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
 | `state/current` (the `state` volume) | The disc being played, read by the player (see below) |
-| `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`, `menu-<n>`), read by the player |
+| `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`), read by the player |
 | `state/settings.json` | The stream and DVD settings, written by the catalog whenever they change and read by the player before each disc |
 
 **Identifiers.** A disc `id` is the first 12 characters of the SHA-1 of its relative path. Your edits and positions use a

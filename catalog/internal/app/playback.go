@@ -38,14 +38,8 @@ type Playback struct {
 	screen  ports.Screen
 	screens func() (disc, bluray [2]int)
 
-	// A DVD's menus (from its IFO files), and the title set of the last title played on the open disc: VLC
-	// reports title 0 in every menu, and the menus of a title set are the ones of the last set played.
-	dvd     ports.DVDMenus
-	setMu   sync.Mutex
-	lastSet struct {
-		state string
-		set   int
-	}
+	// What a DVD's IFO files say (its tracks' languages).
+	dvd ports.DVDMenus
 
 	// pending is what the player still has to do for the disc that was just opened. VLC opens
 	// paused, so the first seconds are not lost before the viewer's audio and video connect.
@@ -111,48 +105,15 @@ func (p *Playback) rememberLang(d *domain.Disc, audio bool, id int64) {
 	}
 }
 
-// dvdMenus are the menus of the DVD d that can be opened now, title being the title playing (0 in a menu).
-// It also keeps the title set of the title playing. Nil when they cannot be read.
-func (p *Playback) dvdMenus(d *domain.Disc, title any) []string {
-	if p.dvd == nil || d == nil || d.Kind != "dvd" || d.Format == "bluray" {
-		return nil
-	}
-	layout, err := p.dvd.Layout(d.Path)
-	if err != nil {
-		return nil
-	}
-	t, _ := title.(int64)
-	p.setMu.Lock()
-	defer p.setMu.Unlock()
-	if p.lastSet.state != d.State {
-		p.lastSet.state, p.lastSet.set = d.State, 0
-	}
-	if s := layout.SetOf(t); s > 0 {
-		p.lastSet.set = s
-	}
-	return layout.Menus(t, p.lastSet.set)
-}
-
-// openMenu opens a DVD's menu by its id (see domain.MenuSeekpoint), or its main menu for "". The main menu is
-// the Title menu, else the Root menu of the part playing (the player's "menu-title", as the Menu button of
-// VLC's own window). VLC's menu key would call the Root menu first and, on a disc whose film has none, take the
-// Title menu's number as a chapter and jump inside the film.
-func (p *Playback) openMenu(d *domain.Disc, id string) error {
-	if id == "" || id == domain.MenuTitle {
-		return p.state.Signal("menu-title")
-	}
-	n, known := domain.MenuSeekpoint[id]
-	if !known {
+// openMenu opens a DVD's main menu: the Title menu (the player's "menu-title", as the Menu button of VLC's own
+// window), which opens the main menu on discs whose IFO lists no Title menu too. VLC's menu key would call the
+// Root menu first and, on a disc whose film has none, take the menu's number as a chapter and jump inside the
+// film. The disc's other menus are not offered (see domain.MenuTitle).
+func (p *Playback) openMenu(id string) error {
+	if id != "" && id != domain.MenuTitle {
 		return &domain.ValueError{Code: "unknown_menu", Msg: "Unknown menu"}
 	}
-	t, err := p.player.Status()
-	if err != nil {
-		return err
-	}
-	if menus := p.dvdMenus(d, t["title"]); !domain.HasMenu(menus, id) {
-		return &domain.ValueError{Code: "no_such_menu", Msg: "This part of the disc has no such menu"}
-	}
-	return p.state.Signal(fmt.Sprintf("menu-%d", n))
+	return p.state.Signal("menu-title")
 }
 
 // fitScreen sets the largest picture for the disc about to open. A Blu-ray is 1920x1080, so a bigger size keeps
@@ -590,11 +551,6 @@ func (p *Playback) Status() (map[string]any, error) {
 			p.nameBlurayTracks(d, st)
 			st["menus"] = domain.BlurayMenus
 		}
-		if err == nil {
-			if menus := p.dvdMenus(d, st["title"]); menus != nil {
-				st["menus"] = menus
-			}
-		}
 	}
 	if err != nil {
 		var u *ports.Unavailable
@@ -682,7 +638,7 @@ func (p *Playback) Command(payload map[string]any) error {
 			}
 			if action == "menu" {
 				id, _ := payload["value"].(string)
-				return p.openMenu(d, id)
+				return p.openMenu(id)
 			}
 			return p.player.PartMenu()
 		}

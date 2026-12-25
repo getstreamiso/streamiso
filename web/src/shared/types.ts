@@ -207,7 +207,7 @@ export interface TrackChoice {
 
 /** GET /api/sessions/<id>/status (and /api/player/status, before). */
 /** A disc menu, as the API names it ("popup": a Blu-ray's pop-up menu). */
-export type DVDMenuId = "title" | "root" | "chapters" | "audio" | "subtitles" | "angle" | "popup";
+export type DVDMenuId = "title" | "popup";
 
 export interface PlayerStatus {
   state: string;
