@@ -232,6 +232,10 @@ export const ptBR: Record<keyof typeof en, string> = {
   "setup.done.text": "O StreamISO está pronto. Você pode adicionar os outros usuários na página da sua conta.",
   "setup.open": "Abrir a biblioteca",
   "acc.title": "Conta",
+  "acc.navOwn": "Minha conta",
+  "acc.navServer": "Servidor",
+  "acc.devices": "Dispositivos",
+  "set.nextDisc": "As mudanças valem a partir do próximo disco aberto.",
   "acc.library": "Biblioteca",
   "acc.profile": "Perfil",
   "acc.lang": "Idioma",
@@ -292,8 +296,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   "setup.skip": "Pular",
 
   // ------------------------------------------------------------------ settings (administrators)
-  "set.title": "Configurações",
-  "set.intro": "Só administradores veem estas configurações. As mudanças de vídeo e de DVD valem a partir do próximo disco aberto.",
   "set.loadFailed": "Não foi possível carregar as configurações",
   "set.saved": "Configurações salvas.",
   "set.jellyfin": "Contas do Jellyfin",

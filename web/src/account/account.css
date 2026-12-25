@@ -10,6 +10,44 @@
 .acc-ok { margin: 14px 0 0; color: var(--accent); }
 [hidden] { display: none !important; }
 
+/* The account page: the sections on the left, the one chosen on the right */
+.acc-layout { display: flex; align-items: flex-start; gap: 32px; padding: 8px 40px 60px; }
+.acc-layout > main { flex: 1; min-width: 0; padding: 0; }
+.acc-nav {
+  position: sticky;
+  top: 100px;
+  flex: none;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acc-nav-group {
+  margin: 18px 0 6px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.acc-nav-group:first-child { margin-top: 0; }
+.acc-nav-item {
+  padding: 9px 14px;
+  color: var(--text);
+  text-decoration: none;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+}
+.acc-nav-item:hover { background: var(--panel); }
+.acc-nav-item:focus { outline: none; border-color: var(--accent); }
+.acc-nav-item[aria-current="page"] { color: #111; background: var(--accent); font-weight: 700; }
+@media (max-width: 760px) {
+  .acc-layout { flex-direction: column; gap: 16px; padding: 8px 16px 40px; }
+  .acc-nav { position: static; width: 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .acc-nav-group { display: none; }
+  .acc-nav-item { flex: none; }
+}
 .acc-page { max-width: 860px; }
 .acc-page .panel { max-width: none; }
 .acc-page .panel + .panel { margin-top: 24px; }
