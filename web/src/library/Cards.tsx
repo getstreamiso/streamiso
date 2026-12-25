@@ -60,10 +60,14 @@ function Cover({ id, v, fill, children }: { id: string; v: number; fill: boolean
 }
 
 /** inProgress: the card is in the "Continue watching" section, which gives it a button to leave it. */
-export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases: Record<string, string>; actions: DiscActions; inProgress?: boolean }) {
+/** A disc's card. inGroup: the key of the season it shows in, opened on the page (its discs follow its card). */
+export function DiscItem({ d, aliases, actions, inProgress, inGroup }: {
+  d: Disc; aliases: Record<string, string>; actions: DiscActions; inProgress?: boolean; inGroup?: string;
+}) {
   const pct = d.resume && d.resume.pct !== null && d.resume.pct !== undefined ? d.resume.pct : null;
   return (
-    <div class={"item" + (d.watched ? " watched" : "") + (d.kind === "cd" ? " cd" : "")} data-id={d.id} role="listitem">
+    <div class={"item" + (d.watched ? " watched" : "") + (d.kind === "cd" ? " cd" : "") + (inGroup ? " in-group" : "")} data-id={d.id}
+      data-in-group={inGroup} role="listitem">
       <button
         type="button"
         class="card"
@@ -111,17 +115,20 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
   );
 }
 
-export function GroupItem({ g, aliases, open }: { g: Group; aliases: Record<string, string>; open(key: string): void }) {
+/** A season's card (or a film's on several discs). A click opens its discs right after it, on the page; another
+ * closes them (expanded: they show). */
+export function GroupItem({ g, aliases, open, expanded }: { g: Group; aliases: Record<string, string>; open(key: string): void; expanded: boolean }) {
   const first = g.discs[0];
   const watched = g.discs.every((d) => d.watched);
   const resumed = g.discs.find((d) => d.resume) || null;
   const seen = g.discs.filter((d) => d.watched).length;
   const rs = resumed ? seasonOf(resumed) : null;
   return (
-    <div class={"item stack" + (watched ? " watched" : "")} data-group={g.key} role="listitem">
+    <div class={"item stack" + (watched ? " watched" : "") + (expanded ? " open" : "")} data-group={g.key} role="listitem">
       <button
         type="button"
         class="card"
+        aria-expanded={expanded}
         title={groupHeading(g) + " · " + tn("discs", g.discs.length) + (first.synopsis ? "\n\n" + first.synopsis.slice(0, 300) : "")}
         onClick={() => open(g.key)}
       >
@@ -129,6 +136,9 @@ export function GroupItem({ g, aliases, open }: { g: Group; aliases: Record<stri
           <span class="badges">
             <span class="kindtag">{"📀 " + tn("discs", g.discs.length)}</span>
             <span class="ribbon">{"✓ " + t("watched.dvd")}</span>
+          </span>
+          <span class="group-toggle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z" /></svg>
           </span>
         </Cover>
         <span class="title">{g.name}</span>

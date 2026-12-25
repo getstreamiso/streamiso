@@ -1,6 +1,6 @@
 // The library page: a tab for the favorites and one for each library, the discs as cards with a menu each, and
-// the windows (a season's discs, the editor).
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+// the windows (the editor). A season's card opens its discs right after it.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json, SESSION } from "../shared/api";
 import { hideAppSplash } from "../shared/appSplash";
@@ -12,8 +12,8 @@ import type { IconName } from "../shared/icons";
 import { libraryIcon } from "../shared/icons";
 import type { DiscActions } from "./Cards";
 import { DiscItem, discMenu, GroupItem } from "./Cards";
-import type { Prefs, SortKey, Tab } from "./catalog";
-import { byDiscNumber, discCount, isGroup, layout, seasonOf, tabDiscs, visibleList } from "./catalog";
+import type { Item, Prefs, SortKey, Tab } from "./catalog";
+import { discCount, isGroup, layout } from "./catalog";
 import { DiscPage } from "./DiscPage";
 import { BrowsePage } from "./BrowsePage";
 
@@ -26,7 +26,8 @@ import type { MenuEntry, OpenMenu } from "./Menu";
 import { Menu } from "./Menu";
 import { focusCard, focusGroup, move } from "./navigation";
 import { loadPrefs, markPlaying, savePrefs, stopIfWeStartedIt } from "./prefs";
-import { SeasonDialog } from "./SeasonDialog";
+import type { Places } from "./unfold";
+import { fold, places, settle } from "./unfold";
 import { returnHere } from "../shared/returnTo";
 import { pageTitle } from "../shared/pageTitle";
 import type { Me } from "../shared/session";
@@ -104,6 +105,10 @@ function splashOf(d: Disc): SplashDisc {
   };
 }
 
+function sectionKey(sec: { progress: boolean; items: Item[] }): string {
+  return sec.progress ? "progress" : "kind:" + (isGroup(sec.items[0]) ? "dvd" : sec.items[0].kind);
+}
+
 function tabOf(key: string): Tab {
   return key === FAVORITES ? { favorites: true } : { library: key.slice(LIBRARY.length) };
 }
@@ -129,7 +134,7 @@ export function Library({ me }: { me: Me }) {
   const [searchOpen, setSearchOpen] = useState(!!start.q);
   const [tabKey, setTabKey] = useState(() => start.tab || lastTab());
   const [menu, setMenu] = useState<OpenMenu | null>(null);
-  const [seasonKey, setSeasonKey] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null); // the season whose discs show after its card
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [opening, setOpening] = useState<Disc | null>(null); // its splash screen shows
@@ -138,12 +143,11 @@ export function Library({ me }: { me: Me }) {
 
   const gridRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
-  const seasonCardsRef = useRef<HTMLDivElement>(null);
-  const seasonCloseRef = useRef<HTMLButtonElement>(null);
-  const seasonModalRef = useRef<HTMLDivElement>(null);
+  const unfolding = useRef<{ before: Places; group: string | null } | null>(null);
+  const folding = useRef(false);
   const firstLoad = useRef(true);
   // after the next render: what gets the focus
-  const focusNext = useRef<{ id?: string; group?: string; seasonStart?: boolean } | null>(null);
+  const focusNext = useRef<{ id?: string; group?: string; inGroup?: string } | null>(null);
 
   const discs = data ? data.discs : [];
   const aliases = data ? data.aliases : {};
@@ -246,25 +250,25 @@ export function Library({ me }: { me: Me }) {
   // ------------------------------------------------------------------ what is shown
   const searching = filter.trim() !== "";
   const view = useMemo(() => layout(discs, tab, prefs, filter, aliases), [discs, activeKey, prefs, filter, aliases]);
-  const seasonDiscs = useMemo(() => {
-    if (!seasonKey) return [];
-    return visibleList(searching ? discs : tabDiscs(discs, tab), prefs, filter, aliases).filter((d) => {
-      const s = seasonOf(d);
-      return s && s.key === seasonKey;
-    }).sort(byDiscNumber);
-  }, [seasonKey, discs, activeKey, prefs, filter, aliases]);
-  const seasonOpen = seasonKey !== null && seasonDiscs.length > 0;
+  const expandedShown = !!expanded && view.sections.some((sec) => sec.items.some((it) => isGroup(it) && it.key === expanded));
 
-  // A season with no disc left (filtered out, or all edited away) closes.
+  // A season no longer shown (filtered out, its discs edited away, another tab) closes.
   useEffect(() => {
-    if (seasonKey && !seasonDiscs.length) setSeasonKey(null);
-  }, [seasonKey, seasonDiscs.length]);
+    if (expanded && !expandedShown) setExpanded(null);
+  }, [expanded, expandedShown]);
+
+  // Right after a season opens or closes, the cards slide from where they were.
+  useLayoutEffect(() => {
+    const u = unfolding.current;
+    unfolding.current = null;
+    if (u) settle(gridRef.current, u.before, u.group);
+  }, [expanded]);
 
   // While a window is open, only it scrolls: the page behind would add a second scroll bar.
   useEffect(() => {
-    document.documentElement.classList.toggle("modal-open", !!editing || seasonOpen || pickerOpen || !!layer);
+    document.documentElement.classList.toggle("modal-open", !!editing || pickerOpen || !!layer);
     document.documentElement.classList.toggle("layer-open", !!layer);
-  }, [editing, seasonOpen, pickerOpen, layer]);
+  }, [editing, pickerOpen, layer]);
 
   // A page whose disc is gone (removed, renamed away) closes.
   useEffect(() => {
@@ -275,18 +279,22 @@ export function Library({ me }: { me: Me }) {
     const f = focusNext.current;
     if (f) {
       focusNext.current = null;
-      if (f.seasonStart) {
-        if (seasonModalRef.current) seasonModalRef.current.scrollTop = 0;
-        seasonCardsRef.current?.querySelector<HTMLElement>(".card")?.focus();
+      if (f.inGroup) {
+        const first = gridRef.current?.querySelector<HTMLElement>('.item[data-in-group="' + f.inGroup.replace(/["\\]/g, "\\$&") + '"] .card');
+        if (first) {
+          focusQuietly(first);
+          // once they are out of its card, the season's discs come into view if they open below it
+          setTimeout(() => first.scrollIntoView({ block: "nearest", behavior: "smooth" }), 450);
+        }
       } else if (f.group) {
         focusGroup(gridRef.current, f.group);
       } else if (f.id) {
-        focusCard(seasonOpen ? seasonCardsRef.current : gridRef.current, f.id);
+        focusCard(gridRef.current, f.id);
       }
     }
     if (data && firstLoad.current) {
       firstLoad.current = false;
-      if (!editing && !seasonOpen) gridRef.current?.querySelector<HTMLElement>(".card")?.focus();
+      if (!editing) gridRef.current?.querySelector<HTMLElement>(".card")?.focus();
     }
   });
 
@@ -360,14 +368,19 @@ export function Library({ me }: { me: Me }) {
     }
   }
 
-  function openSeason(key: string) {
-    focusNext.current = { seasonStart: true };
-    setSeasonKey(key);
-  }
-
-  function closeSeason() {
-    if (seasonKey) focusNext.current = { group: seasonKey };
-    setSeasonKey(null);
+  // A season's card opens its discs right after it, or closes them; another season open closes first.
+  async function toggleSeason(key: string) {
+    if (folding.current) return;
+    const open = expanded;
+    if (open) {
+      folding.current = true;
+      await fold(gridRef.current, open);
+      folding.current = false;
+    }
+    const next = open === key ? null : key;
+    unfolding.current = { before: places(gridRef.current), group: next };
+    focusNext.current = next ? { inGroup: next } : { group: key };
+    setExpanded(next);
   }
 
   async function closeEditor(saved: boolean) {
@@ -410,16 +423,16 @@ export function Library({ me }: { me: Me }) {
   }
 
   // ------------------------------------------------------------------ keyboard (TV remote)
-  const latest = useRef({ editing, seasonOpen, discs, actions, closeSeason, menu, page });
-  latest.current = { editing, seasonOpen, discs, actions, closeSeason, menu, page };
+  const latest = useRef({ editing, expanded, discs, actions, toggleSeason, menu, page });
+  latest.current = { editing, expanded, discs, actions, toggleSeason, menu, page };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const st = latest.current;
       if (st.editing || st.menu || st.page) return; // the editor, the menus and a disc's page handle their own keys
-      if (st.seasonOpen && e.key === "Escape") {
+      if (st.expanded && e.key === "Escape") {
         e.preventDefault();
-        st.closeSeason();
+        st.toggleSeason(st.expanded);
         return;
       }
       const t = e.target as HTMLElement | null;
@@ -433,7 +446,7 @@ export function Library({ me }: { me: Me }) {
       }
       // The bar on top: left and right through its tabs and buttons, down to the cards.
       const bar = t && t.closest ? t.closest(".topbar, .tab-head") : null;
-      if (bar && !st.seasonOpen && e.key && e.key.indexOf("Arrow") === 0) {
+      if (bar && e.key && e.key.indexOf("Arrow") === 0) {
         e.preventDefault();
         const navs = Array.from(document.querySelectorAll<HTMLElement>(".topbar .nav, .tab-head .nav"));
         const i = navs.indexOf(t as HTMLElement);
@@ -476,10 +489,7 @@ export function Library({ me }: { me: Me }) {
       if (e.key && e.key.indexOf("Arrow") === 0) {
         e.preventDefault();
         const key = e.key as "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
-        if (st.seasonOpen) {
-          // top row of the season window: go up to its close button
-          if (seasonCardsRef.current && !move(seasonCardsRef.current, key) && key === "ArrowUp" && itemEl) seasonCloseRef.current?.focus();
-        } else if (gridRef.current) {
+        if (gridRef.current) {
           // top of the grid: go up to the tab shown (or the search box)
           if (!move(gridRef.current, key) && key === "ArrowUp" && itemEl) {
             focusQuietly(filterRef.current || document.querySelector<HTMLElement>('.topbar .tab[aria-selected="true"]'));
@@ -547,12 +557,17 @@ export function Library({ me }: { me: Me }) {
         )}
         <div id="grid" ref={gridRef}>
           {view.sections.map((sec) => (
-            <section key={sec.progress ? "progress" : "kind:" + (isGroup(sec.items[0]) ? "dvd" : sec.items[0].kind)} class={"group" + (sec.progress ? " progress" : "")}>
+            <section key={sectionKey(sec)} data-section={sectionKey(sec)} class={"group" + (sec.progress ? " progress" : "")}>
               {sec.title && <h2>{sec.title}<span class="count">{String(discCount(sec.items))}</span></h2>}
               <div class="cards" role="list">
-                {sec.items.map((it) => (isGroup(it)
-                  ? <GroupItem key={"g:" + it.key} g={it} aliases={aliases} open={openSeason} />
-                  : <DiscItem key={it.id} d={it} aliases={aliases} actions={actions} inProgress={sec.progress} />))}
+                {sec.items.flatMap((it) => (isGroup(it)
+                  ? [
+                    <GroupItem key={"g:" + it.key} g={it} aliases={aliases} open={toggleSeason} expanded={expanded === it.key} />,
+                    ...(expanded === it.key
+                      ? it.discs.map((d) => <DiscItem key={"in:" + d.id} d={d} aliases={aliases} actions={actions} inGroup={it.key} />)
+                      : []),
+                  ]
+                  : [<DiscItem key={it.id} d={it} aliases={aliases} actions={actions} inProgress={sec.progress} />]))}
               </div>
             </section>
           ))}
@@ -571,16 +586,6 @@ export function Library({ me }: { me: Me }) {
       {opening && (
         <DiscSplash step={0} disc={splashOf(opening)} />
       )}
-
-      <SeasonDialog
-        discs={seasonOpen ? seasonDiscs : []}
-        aliases={aliases}
-        actions={actions}
-        cardsRef={seasonCardsRef}
-        closeRef={seasonCloseRef}
-        modalRef={seasonModalRef}
-        onClose={closeSeason}
-      />
 
       {editing && data && (
         <Editor

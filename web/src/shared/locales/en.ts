@@ -15,8 +15,6 @@ export const en = {
   "discs.other": "{n} discs",
   "tracks.one": "{n} track",
   "tracks.other": "{n} tracks",
-  "watchedCount.one": "{n} watched",
-  "watchedCount.other": "{n} watched",
   "season": "Season {n}",
   "seasonHeading": "{name} – Season {n}",
   "seasonShort": "S{n}",
