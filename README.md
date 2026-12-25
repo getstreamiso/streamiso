@@ -694,8 +694,6 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 - More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
-- Cover from the DVD menu frame when no image exists
-- CD images split into one file per track
 
 ## Project layout
 
