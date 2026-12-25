@@ -373,8 +373,8 @@ episodes, in order, after the episodes of the season's discs before it:
 `play_all` is the title that plays them one after another (0 for none), `season` the season's episodes on TMDB,
 and `by_hand` whether the user numbered them (below).
 
-`thumbs` are the chapters' stills made so far, by name (`t<title>c<chapter>`): every chapter of the main title, and
-the first of each other title of 30 seconds or more. `thumbs_pending` is how many are still to make; opening the page
+`thumbs` are the stills made so far, by name: every chapter of the main title (`t<title>c<chapter>`), and one from
+the middle of each other title of 30 seconds or more (`t<title>`). `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`). `menu_languages` are the languages the disc has its menus in.
 
 A DVD image also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",

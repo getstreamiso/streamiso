@@ -1,7 +1,7 @@
 package app
 
-// Chapter thumbnails, made in the background: one still per chapter of a DVD's main title and one for the start of
-// each of its other titles (its episodes, extras, easter eggs). One at a time, after each scan for what is missing;
+// Chapter thumbnails, made in the background: one still per chapter of a DVD's main title and one from the middle of
+// each of its other titles (its episodes, extras, easter eggs: their start is often an opening sequence). One at a time, after each scan for what is missing;
 // the disc whose page opens goes first. A still is kept with the disc's other images and never made again.
 
 import (
@@ -15,43 +15,72 @@ import (
 	"streamiso/internal/ports"
 )
 
-// ThumbName is the name of a chapter's still among a disc's images.
-func ThumbName(title, chapter int) string { return fmt.Sprintf("t%dc%d", title, chapter) }
+// ThumbName is the name of a still among a disc's images: a chapter's ("t1c3"), or with chapter 0 a whole
+// title's ("t4").
+func ThumbName(title, chapter int) string {
+	if chapter == 0 {
+		return fmt.Sprintf("t%d", title)
+	}
+	return fmt.Sprintf("t%dc%d", title, chapter)
+}
 
-var thumbNameRE = regexp.MustCompile(`^t[1-9][0-9]?c[1-9][0-9]{0,2}$`)
+var thumbNameRE = regexp.MustCompile(`^t[1-9][0-9]?(c[1-9][0-9]{0,2})?$`)
 
 // IsThumbName says whether name is a ThumbName.
 func IsThumbName(name string) bool { return thumbNameRE.MatchString(name) }
 
 type thumbAt struct {
-	title, chapter int
+	title, chapter int // chapter 0: the whole title
 	span           [2]int64
-	also           [][2]int64 // for a title's still: its next chapters, should its first be dark
+	also           [][2]int64 // for a title's still: other places in it, should the middle be dark
 }
 
-// thumbsWanted are the stills a DVD gets: every chapter of its main title, and the first of each other title of
-// half a minute or more.
+// thumbsWanted are the stills a DVD gets: every chapter of its main title, and one from the middle of each other
+// title of half a minute or more.
 func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 	var out []thumbAt
 	main := l.MainTitle()
 	for _, t := range l.Titles {
-		if t.N != main && t.Duration < 30 {
+		if t.N == main {
+			for i, span := range t.Spans {
+				if span[1] > span[0] {
+					out = append(out, thumbAt{title: t.N, chapter: i + 1, span: span})
+				}
+			}
 			continue
 		}
-		for i, span := range t.Spans {
-			if i > 0 && t.N != main {
-				break
-			}
-			if span[1] > span[0] {
-				at := thumbAt{title: t.N, chapter: i + 1, span: span}
-				if t.N != main {
-					at.also = t.Spans[1:min(len(t.Spans), 3)]
+		if t.Duration < 30 {
+			continue
+		}
+		if mid, ok := spanAt(t.Spans, 0.5); ok {
+			at := thumbAt{title: t.N, span: mid}
+			for _, f := range []float64{0.35, 0.65} {
+				if s, ok := spanAt(t.Spans, f); ok {
+					at.also = append(at.also, s)
 				}
-				out = append(out, at)
 			}
+			out = append(out, at)
 		}
 	}
 	return out
+}
+
+// spanAt is where a title is at fraction f of its length (by its chapters' bytes): from there to the end of that
+// chapter.
+func spanAt(spans [][2]int64, f float64) ([2]int64, bool) {
+	var total int64
+	for _, s := range spans {
+		total += max(s[1]-s[0], 0)
+	}
+	at := int64(float64(total) * f)
+	for _, s := range spans {
+		n := max(s[1]-s[0], 0)
+		if n > 0 && at < n {
+			return [2]int64{s[0] + at, s[1]}, true
+		}
+		at -= n
+	}
+	return [2]int64{}, false
 }
 
 // darkStill is the size under which a still is taken for a black (or near black) picture: another is tried
@@ -226,7 +255,7 @@ func (t *Thumbs) disc(d *domain.Disc) {
 		t.mu.Unlock()
 		if err != nil {
 			fails++
-			log.Printf("WARNING: No thumbnail of chapter %d of title %d of '%s': %v", w.chapter, w.title, d.Title, err)
+			log.Printf("WARNING: No thumbnail %s of '%s': %v", name, d.Title, err)
 			if fails == 3 {
 				t.mu.Lock()
 				for _, r := range todo[i+1:] {
