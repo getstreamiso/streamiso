@@ -59,6 +59,21 @@ type DVDSet struct {
 }
 
 // Title is the title numbered n (from 1), or nil.
+// FirstChapter is the chapter (from 1) a title really starts at: past the stubs of less than a second some discs
+// begin a title with, which VLC stops in (a title of only such chapters starts at its first).
+func (t *DVDTitle) FirstChapter() int64 {
+	for i, at := range t.Chapters {
+		end := t.Duration
+		if i+1 < len(t.Chapters) {
+			end = t.Chapters[i+1]
+		}
+		if end-at >= 1 {
+			return int64(i + 1)
+		}
+	}
+	return 1
+}
+
 func (l *DVDLayout) Title(n int64) *DVDTitle {
 	if l == nil || n < 1 || int(n) > len(l.Titles) {
 		return nil

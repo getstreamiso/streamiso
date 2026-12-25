@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestFirstChapter(t *testing.T) {
+	cases := []struct {
+		t    DVDTitle
+		want int64
+	}{
+		{DVDTitle{Duration: 1167.1, Chapters: []float64{0, 0.4, 32.4, 54.4}}, 2}, // a stub first
+		{DVDTitle{Duration: 3441, Chapters: []float64{0, 363.5}}, 1},
+		{DVDTitle{Duration: 2, Chapters: []float64{0, 0.5, 1, 1.5}}, 1}, // only stubs
+		{DVDTitle{Duration: 30, Chapters: []float64{0, 0.2, 0.6, 10}}, 3},
+		{DVDTitle{Duration: 10}, 1},
+	}
+	for _, c := range cases {
+		if got := c.t.FirstChapter(); got != c.want {
+			t.Errorf("%v: %d, want %d", c.t.Chapters, got, c.want)
+		}
+	}
+}
+
 func TestEgg(t *testing.T) {
 	l := &DVDLayout{MenusRead: true, Titles: []DVDTitle{
 		{N: 1, Duration: 5000, Refs: []TitleRef{{}}},
