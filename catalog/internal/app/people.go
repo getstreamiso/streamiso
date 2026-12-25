@@ -103,7 +103,7 @@ func (m *Metadata) person(id string) (map[string]any, error) {
 	}
 	p := map[string]any{"id": r["id"], "name": compat.FirstTruthy("", r["name"]), "biography": bio,
 		"birthday": r["birthday"], "deathday": r["deathday"], "place_of_birth": r["place_of_birth"],
-		"department": r["known_for_department"], "profile_path": r["profile_path"],
+		"department": r["known_for_department"], "profile_path": r["profile_path"], "imdb_id": r["imdb_id"],
 		"language": m.cfg().TMDBLanguage, "checked": now()}
 	if err := m.meta.Store(key, p); err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func (m *Metadata) PersonPhoto(id string) string {
 	if err != nil || !compat.Truthy(p["profile_path"]) {
 		return ""
 	}
-	data, err := m.movies.Image(compat.Str(p["profile_path"]), "w185")
+	data, err := m.movies.Image(compat.Str(p["profile_path"]), "h632") // big enough for their page
 	if err != nil || m.covers.SaveArt("person-"+id, "photo", data) != nil {
 		return ""
 	}
@@ -158,7 +158,7 @@ func (l *Library) Person(id string, visible func(*domain.Disc) bool) (map[string
 	}
 	return map[string]any{"id": p["id"], "name": p["name"], "biography": p["biography"], "birthday": p["birthday"],
 		"deathday": p["deathday"], "place_of_birth": p["place_of_birth"], "department": p["department"],
-		"photo": photo, "discs": discs}, nil
+		"imdb_id": p["imdb_id"], "photo": photo, "discs": discs}, nil
 }
 
 // peopleView are a disc's people for its page: with their photo's address (made the first time it is asked for).

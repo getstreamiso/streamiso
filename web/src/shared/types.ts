@@ -98,6 +98,7 @@ export interface PersonAnswer {
   deathday: string | null;
   place_of_birth: string | null;
   department: string | null;
+  imdb_id: string | null;
   photo: string | null;
   discs: { id: string; role: string; kind: PersonRef["kind"] }[];
 }

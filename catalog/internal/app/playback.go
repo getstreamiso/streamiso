@@ -20,7 +20,8 @@ import (
 // resumeAt is where a disc opens: where it was left, or (asked) a title and chapter of a DVD.
 type resumeAt struct {
 	Title, Time int64
-	Asked       bool // a title and chapter that were asked for, not where it was left
+	Chapter     int64 // from 1: the chapter asked for, which the player jumps to by its number (a DVD's time seeks miss)
+	Asked       bool  // a title and chapter that were asked for, not where it was left
 }
 
 type Playback struct {
@@ -358,9 +359,21 @@ func (p *Playback) applyResume(d *domain.Disc) error {
 		if err := p.player.SetTitle(res.Title); err != nil {
 			return err
 		}
-		time.Sleep(time.Second)
+		for i := 0; i < 20; i++ { // until the player is in that title: a jump made before it is lost
+			if n, err := p.player.Title(); err == nil && n == res.Title {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
-	return p.player.SeekTo(res.Time)
+	if res.Chapter > 0 {
+		return p.player.SetChapter(res.Chapter)
+	}
+	if res.Time > 0 {
+		return p.player.SeekTo(res.Time)
+	}
+	return nil
 }
 
 // startPlayback lets a disc that was opened paused start playing (once).
@@ -423,7 +436,7 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 		if err != nil {
 			return nil, err
 		}
-		res = &resumeAt{Title: start.Title, Time: at, Asked: true} // opened like a resume: the title, then the time in it
+		res = &resumeAt{Title: start.Title, Chapter: start.Chapter, Time: at, Asked: true} // opened like a resume
 	} else if resume && len(entry) > 0 {
 		t := compat.Int(compat.GetOr(entry, "time", int64(0))) - 5
 		if t < 0 {

@@ -130,7 +130,7 @@ func TestPlayingATitleAndChapter(t *testing.T) {
 		at   StartAt
 		want resumeAt
 	}{
-		{StartAt{Title: 1, Chapter: 3}, resumeAt{Title: 1, Time: 794, Asked: true}},
+		{StartAt{Title: 1, Chapter: 3}, resumeAt{Title: 1, Chapter: 3, Time: 794, Asked: true}},
 		{StartAt{Title: 2}, resumeAt{Title: 2, Time: 0, Asked: true}},
 	}
 	for _, c := range cases {

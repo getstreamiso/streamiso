@@ -383,7 +383,8 @@ kept for 30 days, and the discs of the library the user may see that they are in
 
 ```json
 { "id": 1158, "name": "Al Pacino", "biography": "...", "birthday": "1940-04-25", "deathday": null,
-  "place_of_birth": "New York, USA", "department": "Acting", "photo": "/api/person/1158/photo",
+  "place_of_birth": "New York, USA", "department": "Acting", "imdb_id": "nm0000199",
+  "photo": "/api/person/1158/photo",
   "discs": [ { "id": "3dca5f54c298", "role": "Lt. Vincent Hanna", "kind": "cast" } ] }
 ```
 
@@ -391,7 +392,7 @@ kept for 30 days, and the discs of the library the user may see that they are in
 
 ### `GET /api/person/<id>/photo`
 
-Their photo (185 pixels wide), downloaded from TMDB the first time. 404 when they have none.
+Their photo (632 pixels high), downloaded from TMDB the first time. 404 when they have none.
 
 ### `GET /api/disc/<id>/thumb/<name>`
 

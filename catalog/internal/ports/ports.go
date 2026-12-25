@@ -136,6 +136,8 @@ type Player interface {
 	Time() (any, error)
 	Length() (any, error)
 	SetTitle(n int64) error
+	Title() (int64, error)    // the DVD title playing, from 1 (0 in a menu)
+	SetChapter(n int64) error // from 1, in the title playing
 	Nav(direction string) error
 	Pause() error
 	SeekTo(seconds int64) error
