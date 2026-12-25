@@ -105,20 +105,39 @@ func (a *Accounts) Setup(name, password, lang string, c Client) (*domain.User, s
 }
 
 func (a *Accounts) create(u *domain.User, name, password string) error {
+	hash, err := a.newAccount(u, name, password)
+	if err != nil {
+		return err
+	}
+	return a.users.CreateUser(u, hash)
+}
+
+// newAccount checks the name and password of an account about to be made, and sets its name and creation time:
+// it gives the password's hash.
+func (a *Accounts) newAccount(u *domain.User, name, password string) (string, error) {
 	var err error
-	if u.Name, err = domain.CheckUserName(name); err != nil {
-		return asFailure(err)
+	if u.Name, err = a.freeName(name); err != nil {
+		return "", err
 	}
 	if err := domain.CheckPassword(password); err != nil {
-		return asFailure(err)
-	}
-	if other, _, err := a.users.UserByName(u.Name); err != nil {
-		return err
-	} else if other != nil {
-		return fail(409, "user_exists", "There is already a user with that name")
+		return "", asFailure(err)
 	}
 	u.Created = now()
-	return a.users.CreateUser(u, domain.HashPassword(password))
+	return domain.HashPassword(password), nil
+}
+
+// freeName is the name, trimmed, if it can be an account's and no account has it.
+func (a *Accounts) freeName(name string) (string, error) {
+	n, err := domain.CheckUserName(name)
+	if err != nil {
+		return "", asFailure(err)
+	}
+	if other, _, err := a.users.UserByName(n); err != nil {
+		return "", err
+	} else if other != nil {
+		return "", fail(409, "user_exists", "There is already a user with that name")
+	}
+	return n, nil
 }
 
 func (a *Accounts) newSession(uid int64, kind string, c Client) (string, *domain.Session, error) {

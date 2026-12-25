@@ -131,6 +131,18 @@ var migrations = []string{
 	) STRICT;
 	CREATE INDEX avatars_origin ON avatars (origin);
 	ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT '';`,
+	// 8: the invitations (domain.Invite), stored under their token's hash as the sessions are
+	`CREATE TABLE invites (
+		id       INTEGER PRIMARY KEY,
+		token    TEXT NOT NULL UNIQUE,
+		name     TEXT NOT NULL,
+		admin    INTEGER NOT NULL,
+		can_edit INTEGER NOT NULL,
+		kinds    TEXT NOT NULL,
+		by_user  INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		created  INTEGER NOT NULL,
+		expires  INTEGER NOT NULL
+	) STRICT;`,
 }
 
 func (s *Store) migrate() error {

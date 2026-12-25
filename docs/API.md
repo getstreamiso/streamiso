@@ -14,7 +14,7 @@ A browser logs in with `POST /api/auth/login`, and is then known by a session co
 `SameSite=Strict`) that lasts 90 days after its last use. An app logs in with `POST /api/auth/token` and sends the
 token it gets as `Authorization: Bearer <token>`; it lasts a year after its last use. An administrator's **API
 key**, for scripts, is sent the same way and never lapses. Every route below needs a user, except: `/api/setup`,
-`/api/auth/*`, `/api/info`, the two Quick Connect routes an app calls and `/healthz`. Without a user, the API answers `401` with the code
+`/api/auth/*`, `/api/info`, the two Quick Connect routes an app calls, the invitation's two routes a guest calls and `/healthz`. Without a user, the API answers `401` with the code
 `login_required`, or `setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
 
 What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
@@ -68,6 +68,11 @@ of the avatar the user chose (below), or `null` for none.
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
+| `GET /api/invites` | administrator | `{"invites": [...]}`, the invitations that can still be used, newest first: `id`, `name` (`""`: the guest picks it), `admin`, `can_edit`, `kinds`, `by` (who made it), `created`, `expires` |
+| `POST /api/invites` | administrator | `{"name"?, "admin"?, "can_edit"?, "kinds"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now. A name taken answers `409 user_exists` |
+| `DELETE /api/invites/<id>` | administrator | Removes an invitation: its link no longer works (`404 no_such_invite` for none) |
+| `GET /api/invite/<token>` | anyone | The invitation of a link, without its `id`, for the sign-up page (`404 invalid_invite` when it was used, removed or lapsed) |
+| `POST /api/invite/<token>` | anyone | `{"name", "password", "lang"?}`: makes the invitation's account, with its rights and its name (the `name` sent counts only when it has none), logs the browser in as it, and answers the user. The invitation is spent |
 | `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"], "library_icon": ["movie", ...]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 | `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
@@ -85,6 +90,14 @@ A device, as these routes give it:
 `kind` is `web` (a browser), `app` or `key`; `name` is what the app called its device (empty for a browser:
 the page names it from `agent`); `addr` and `seen` are where and when it was last used (`seen` is kept to
 the minute); `current` marks the device that asked.
+
+### Invitations
+
+An administrator invites someone who has no account yet with a link, `/invite/<token>`, sent however they like
+(a message, an e-mail). The link opens the sign-up: the rights are those the administrator chose, and so is the name,
+if they gave one; the guest makes the password, and picks the name when there is none. It works once, for 7 days,
+and an administrator can remove it before. The server stores only the token's hash, and the page sends no referrer,
+so the link does not leak to the sites it loads from.
 
 ### Avatars
 
@@ -289,6 +302,8 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_menu` | 400 | | A menu id it does not know |
 | `unknown_task` | 404 | | A scheduled task id it does not know |
 | `unknown_avatar` | 404 | | An avatar id the gallery does not have |
+| `invalid_invite` | 404 | | An invitation's link that was used already, removed, or lapsed |
+| `no_such_invite` | 404 | | No invitation with that id |
 | `bluray_use_menu` | 400 | | `return` on a Blu-ray, which has only the pop-up menu |
 | `last_track` | 400 | | `track_next` on a CD's last track |
 | `hls_not_set` | 501 | | Plain video is not set up |
