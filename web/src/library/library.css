@@ -595,7 +595,7 @@ html.layer-open header.topbar { background: var(--bg); }
 .dp-back { position: fixed; top: calc(var(--top, 0px) + 1.125rem); left: 1.5rem; z-index: 2; color: #fff; background: rgba(15, 15, 18, .6); }
 .dp-back:hover { background: rgba(15, 15, 18, .85); }
 .dp-body { position: relative; display: flex; gap: 2.75rem; align-items: flex-start;
-  padding: clamp(6rem, 22vh, 14rem) 2.5rem 1rem; }
+  padding: 4.5rem 2.5rem 1rem; } /* room for the way back, over the top left corner */
 .dp-below, .bp-below { position: relative; padding: 0 2.5rem 4rem; }
 .dp-cover { position: relative; flex: none; width: clamp(11rem, 20vw, 18rem); aspect-ratio: 2 / 3; border-radius: 0.75rem;
   overflow: hidden; background: var(--panel); box-shadow: 0 1.5rem 3.5rem rgba(0, 0, 0, .6); }
@@ -650,7 +650,7 @@ html.layer-open header.topbar { background: var(--bg); }
 .dp-pname { font-size: 0.9375rem; font-weight: 600; line-height: 1.25; }
 .dp-prole { margin-top: -0.25rem; font-size: 0.8125rem; line-height: 1.25; }
 /* a genre's page */
-.browse { padding: 5rem clamp(1rem, 4vw, 3rem) 3rem; }
+.browse { padding: 4.5rem 2.5rem 3rem; }
 .bp-genre { margin: 0 0 0.875rem; font-size: clamp(1.75rem, 3.4vw, 3rem); line-height: 1.1; }
 /* a person's page: as a disc's, their discs below */
 .browse.bp-person-page { padding: 0; }
@@ -708,7 +708,7 @@ html.layer-open header.topbar { background: var(--bg); }
 .dp-trailer-close { position: absolute; top: 1.125rem; right: 1.5rem; color: #fff; background: rgba(255, 255, 255, .15); font-size: 1.25rem; }
 @media (max-width: 700px) {
   .dp-back { top: calc(var(--top, 0px) + 0.75rem); left: 0.75rem; }
-  .dp-body { flex-direction: column; align-items: center; gap: 1.5rem; padding: 5rem 1rem 3rem; text-align: center; }
+  .dp-body { flex-direction: column; align-items: center; gap: 1.5rem; padding: 4rem 1rem 3rem; text-align: center; }
   .dp-cover { width: min(55vw, 15rem); }
   .dp-facts, .dp-actions { justify-content: center; }
   .dp-logo img { object-position: center; margin: 0 auto; }
