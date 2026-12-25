@@ -24,6 +24,7 @@ const fallbackLanguage = "en-US"
 type MetadataConfig struct {
 	TMDBKey      string // DVDs are only looked up with a key
 	TMDBLanguage string
+	MBContact    string // MusicBrainz refuses most searches of a program that gives no contact
 }
 
 type Metadata struct {
@@ -63,6 +64,9 @@ func (m *Metadata) Forget() {
 
 // TMDB tells whether DVDs can be looked up (a TMDB key is set).
 func (m *Metadata) TMDB() bool { return m.cfg().TMDBKey != "" }
+
+// MusicBrainz tells whether "Search as" may search for CDs: a contact for MusicBrainz is set.
+func (m *Metadata) MusicBrainz() bool { return m.cfg().MBContact != "" }
 
 func lang(l string) [2]string { return [2]string{"language", l} }
 
@@ -589,10 +593,15 @@ const byHand = "(chosen by hand)"
 
 var errNoTMDB = fail(400, "tmdb_not_set", "Add a TMDB key in the settings to search for DVDs")
 
+var errNoContact = fail(400, "musicbrainz_contact_not_set", "Add a contact for MusicBrainz in the settings to search for CDs")
+
 // Matches is what "Search as" finds for a disc, by query or else by the disc's own title, for the user to
 // pick one: TMDB's films and series for a DVD, MusicBrainz's albums for a CD.
 func (m *Metadata) Matches(d *domain.Disc, query string) (map[string]any, error) {
 	if d.Kind == "cd" {
+		if !m.MusicBrainz() {
+			return nil, errNoContact
+		}
 		title := query
 		if title == "" {
 			title = d.Title
@@ -631,6 +640,9 @@ func (m *Metadata) Match(d *domain.Disc, payload map[string]any, cover bool) (bo
 	}
 	var kind string
 	var tmdbID any
+	if d.Kind == "cd" && !m.MusicBrainz() {
+		return false, errNoContact
+	}
 	if d.Kind != "cd" {
 		if m.cfg().TMDBKey == "" {
 			return false, errNoTMDB

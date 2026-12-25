@@ -80,6 +80,8 @@ export interface LibraryAnswer {
   /** The libraries, in the order of the settings: a tab each. */
   libraries: { name: string; kind: "video" | "music" }[];
   tmdb: boolean;
+  /** A contact for MusicBrainz is set: CDs can be searched for ("Search as"). */
+  musicbrainz: boolean;
   playing: string | null;
 }
 

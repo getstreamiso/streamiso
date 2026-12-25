@@ -67,7 +67,7 @@ func main() {
 	catalog := app.NewCatalog(media.New(func() []domain.Library { return settings.Get().Libraries }))
 	metadata := app.NewMetadata(func() app.MetadataConfig {
 		s := settings.Get()
-		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage}
+		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage, MBContact: s.MBContact}
 	}, movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
 	// DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), after each scan
 	catalog.OnScan = metadata.EnrichAll

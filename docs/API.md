@@ -136,7 +136,7 @@ The settings live in the database, and change only from the settings screen or t
 | Field | Meaning |
 |---|---|
 | `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
-| `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups) |
+| `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups). MusicBrainz refuses most searches without one, so "Search as" for CDs needs it |
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
 | `stream_fps` | Frames per second, 10 to 60 |
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
@@ -205,6 +205,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `invalid_title` | 400 | | Bad `tmdb_kind` / `tmdb_id` in the posters query |
 | `invalid_poster` | 400 | | Bad poster in `POST /api/disc/<id>/poster` |
 | `tmdb_not_set` | 400 | | DVD lookups need a TMDB key in the settings |
+| `musicbrainz_contact_not_set` | 400 | | "Search as" for a CD needs a contact for MusicBrainz in the settings |
 | `posters_need_video` | 400 | | Posters asked for an audio CD |
 | `lookup_busy` | 503 | | A background lookup is still running |
 | `search_failed` | 502 | `detail` | The search (TMDB, MusicBrainz) failed |
@@ -283,13 +284,14 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "folders": ["/media/Movies", "/media/Music"],
   "libraries": [{ "name": "Movies", "kind": "video" }, { "name": "Music", "kind": "music" }],
   "tmdb": true,
+  "musicbrainz": true,
   "playing": "3dca5f54c298",
   "media_token": "1.1798113020.Xc3..."
 }
 ```
 
 `folders` are the libraries' folders, empty while there is no library. `libraries` are the libraries in the order of
-the settings (the web page shows a tab for each, after the favorites). `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
+the settings (the web page shows a tab for each, after the favorites). `tmdb` and `musicbrainz` tell whether "Search as" can search for DVDs (a TMDB key is set) and for CDs (a contact for MusicBrainz is set). `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
 video's URLs (see [Apps](#apps)).
 
 A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
@@ -335,7 +337,7 @@ the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from an
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
-| `GET /api/disc/<id>/matches?query=` | none | "Search as": what TMDB (DVD, needs a TMDB key) or MusicBrainz (CD) finds for `query` (by default, what the disc is searched as), for the user to pick one; nothing changes. `{query, matches[], thumb_url}`: a DVD's matches are `{tmdb_kind, tmdb_id, title, year, poster_path, overview}` (images: `thumb_url` + `poster_path`), a CD's `{mbid, title, artist, year, thumb}` (`thumb`: a small cover on the Cover Art Archive, which may have none) |
+| `GET /api/disc/<id>/matches?query=` | none | "Search as": what TMDB (DVD, needs a TMDB key) or MusicBrainz (CD, needs a contact for MusicBrainz) finds for `query` (by default, what the disc is searched as), for the user to pick one; nothing changes. `{query, matches[], thumb_url}`: a DVD's matches are `{tmdb_kind, tmdb_id, title, year, poster_path, overview}` (images: `thumb_url` + `poster_path`), a CD's `{mbid, title, artist, year, thumb}` (`thumb`: a small cover on the Cover Art Archive, which may have none) |
 | `POST /api/disc/<id>/match` | `{"tmdb_kind": "movie", "tmdb_id": 597}` (DVD) or `{"mbid": "..."}` (CD), and `"cover": false` to keep the cover | Makes that match the disc's details: its title, year, genres and synopsis replace the edits of those four fields (the sort title, season, disc and cover setting stay). Unless `cover` is `false`, its poster or album cover becomes the cover, in place of an uploaded one. Background lookups never search again for a match picked this way. Returns `{cover, disc}`, `cover` telling whether a cover came with it |
 | `GET /api/disc/<id>/posters?query=` | none | DVD, needs a TMDB key. The posters to choose from: `{query, current, matches[], thumb_url, covered}`. `current` is the matched film or series `{tmdb_kind, tmdb_id, title, year, season, poster_path, posters[]}` (or `null`), `matches` the titles the search finds `{tmdb_kind, tmdb_id, title, year, poster_path}`. `query` defaults to what the disc is searched as. Image URLs are `thumb_url` + a poster path. `covered` is true when an uploaded cover or an image next to the ISO is shown instead. Posters in every language are listed, those in the TMDB language first. With `?tmdb_kind=movie&tmdb_id=597` instead, only that title's posters: `{posters[], thumb_url}` |
 | `POST /api/disc/<id>/poster` | `{"poster_path": "/abc.jpg", "tmdb_kind": "movie", "tmdb_id": 597}` | Uses that TMDB poster as the cover. A title other than the matched one becomes the match, with its details. Returns `{disc, covered}` |
