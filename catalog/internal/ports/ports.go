@@ -3,6 +3,7 @@
 package ports
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -95,6 +96,45 @@ type SettingsStore interface {
 	// LoadSettings reads what was stored over into (the defaults); saved is false when nothing was.
 	LoadSettings(into *domain.Settings) (saved bool, err error)
 	SaveSettings(s domain.Settings) error
+}
+
+// ArtFile is a downloaded image: a disc's cover (Name "") or other image (a still, a backdrop), or a person's
+// photo (ID "person-<id>").
+type ArtFile struct {
+	ID, Name string
+	Size     int64
+	path     string
+}
+
+// NewArtFile is how an ArtFiles adapter names one of its files.
+func NewArtFile(id, name, path string, size int64) ArtFile {
+	return ArtFile{ID: id, Name: name, Size: size, path: path}
+}
+
+// Path is where the file is.
+func (f ArtFile) Path() string { return f.path }
+
+// ArtFiles lists the downloaded images, for the "clean up" task. A cover the user uploaded is not one.
+type ArtFiles interface {
+	ArtFiles() ([]ArtFile, error)
+	RemoveArtFile(f ArtFile) error
+}
+
+// Releases finds StreamISO's newest release: its version ("0.8.0") and page; empty when there is none.
+type Releases interface {
+	Latest() (version, url string, err error)
+}
+
+// TaskStore keeps the scheduled tasks' triggers and last runs, and does the database's own tasks.
+type TaskStore interface {
+	// TaskState: custom is false while the task's own triggers apply; last is nil for a task never run.
+	TaskState(id string) (triggers []domain.TaskTrigger, custom bool, last *domain.TaskRun, err error)
+	SaveTaskTriggers(id string, triggers []domain.TaskTrigger) error // nil: the task's own
+	SaveTaskRun(id string, run domain.TaskRun) error
+	// Backup copies the database into a new file in dir, keeping the newest keep there; it returns the name.
+	Backup(ctx context.Context, dir string, keep int) (string, error)
+	// Optimize refreshes the query statistics and compacts the file; it returns the bytes given back.
+	Optimize(ctx context.Context) (int64, error)
 }
 
 // PlayerSettings hands the player its settings (state/settings.json, see domain.Settings.ForPlayer). The

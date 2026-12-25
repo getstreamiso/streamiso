@@ -110,6 +110,16 @@ var migrations = []string{
 	CREATE UNIQUE INDEX users_jellyfin ON users (jellyfin_id) WHERE jellyfin_id != '';`,
 	// 5: the audio and subtitle languages a user chose for a disc (domain.DiscLangs, as JSON; empty: none chosen)
 	`ALTER TABLE user_discs ADD COLUMN langs TEXT NOT NULL DEFAULT '';`,
+	// 6: the scheduled tasks: the triggers the administrator chose (NULL: the task's own) and the last run
+	`CREATE TABLE tasks (
+		id           TEXT PRIMARY KEY,
+		triggers     TEXT,
+		last_start   INTEGER NOT NULL DEFAULT 0,
+		last_end     INTEGER NOT NULL DEFAULT 0,
+		last_result  TEXT NOT NULL DEFAULT '',
+		last_details TEXT NOT NULL DEFAULT '',
+		last_error   TEXT NOT NULL DEFAULT ''
+	) STRICT;`,
 }
 
 func (s *Store) migrate() error {

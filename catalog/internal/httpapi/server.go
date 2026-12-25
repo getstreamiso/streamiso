@@ -31,6 +31,7 @@ type Server struct {
 	sessions *app.PlayerSessions
 	accounts *app.Accounts
 	settings *app.Settings
+	tasks    *app.Scheduler
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback,
@@ -247,6 +248,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.need(administrator, s.handleSettingsUpdate))
 	mux.HandleFunc("POST /api/settings/jellyfin/test", s.need(administrator, s.handleJellyfinTest))
 	mux.HandleFunc("GET /api/folders", s.need(administrator, s.handleFolders))
+	mux.HandleFunc("GET /api/tasks", s.need(administrator, s.handleTasks))
+	mux.HandleFunc("POST /api/tasks/{task}/run", s.need(administrator, s.handleTaskRun))
+	mux.HandleFunc("POST /api/tasks/{task}/cancel", s.need(administrator, s.handleTaskCancel))
+	mux.HandleFunc("PUT /api/tasks/{task}/triggers", s.need(administrator, s.handleTaskTriggers))
+	mux.HandleFunc("DELETE /api/tasks/{task}/triggers", s.need(administrator, s.handleTaskTriggers))
 
 	mux.HandleFunc("GET /api/discs", s.need(anyone, s.handleDiscs))
 	mux.HandleFunc("GET /api/cover/{id}", s.needMedia(s.handleCover))

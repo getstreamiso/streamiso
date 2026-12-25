@@ -1,7 +1,7 @@
 name: streamiso
 
-# Change the two lines marked "<-": the folder with your discs and the server's IP. Everything else is set in the
-# app (Account > Settings).
+# Change the lines marked "<-": the folder with your discs, the server's IP and its time zone. Everything else
+# is set in the app (Account > Settings).
 
 # <- the folder with your disc images, seen read-only at /media by both containers (e.g. D:/Media on Windows)
 x-discs: &discs "/path/to/your/discs:/media:ro"
@@ -37,6 +37,9 @@ services:
     ports:
       - "8080:8080"
       - "7360:7360/udp" # apps find the server on the network by asking this port
+    environment:
+      # <- the time zone of the scheduled tasks' times of day (e.g. America/Sao_Paulo, Europe/Lisbon)
+      TZ: "UTC"
     volumes:
       - *discs
       - "./data:/data"

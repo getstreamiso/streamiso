@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -81,8 +82,9 @@ type Catalog struct {
 
 	scanMu sync.Mutex // one scan at a time
 
-	// OnScan runs in the background after each scan (the lookups of what is new).
-	OnScan func()
+	// OnScan runs in the background after each scan (the lookups of what is new); changed says whether the scan
+	// found a disc added, removed or changed since the one before (always, for the first).
+	OnScan func(changed bool)
 }
 
 func NewCatalog(scanner ports.MediaScanner) *Catalog {
@@ -127,12 +129,27 @@ func (c *Catalog) scan(force bool) *domain.Catalog {
 
 	cat := c.scanner.Scan()
 	c.mu.Lock()
+	changed := c.scannedAt.IsZero() || !sameDiscs(c.cat, cat)
 	c.cat, c.scannedAt = cat, time.Now()
 	c.mu.Unlock()
 	if c.OnScan != nil {
-		go c.OnScan()
+		go c.OnScan(changed)
 	}
 	return cat
+}
+
+// sameDiscs says whether two scans found the same discs, in the same libraries.
+func sameDiscs(a, b *domain.Catalog) bool {
+	if a.Len() != b.Len() {
+		return false
+	}
+	for _, d := range b.Values() {
+		o := a.Get(d.ID)
+		if o == nil || o.FP != d.FP || o.Path != d.Path || !slices.Equal(o.Libraries, d.Libraries) {
+			return false
+		}
+	}
+	return true
 }
 
 // Disc finds a disc by id (nil if there is none).

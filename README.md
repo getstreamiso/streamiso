@@ -212,7 +212,12 @@ The routes of before (`/api/play/<id>`, `/api/stop`, `/api/player...`, `/api/str
 
 **Other settings.** Stream quality and the DVD options are on the [settings screen](#settings-screen). Uploaded covers
 are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`,
-`MUSICBRAINZ_URL`, `COVERART_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
+`MUSICBRAINZ_URL`, `COVERART_URL`, `GITHUB_API_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
+
+**Scheduled tasks.** Settings > Scheduled tasks lists the work the server does on its own (scan the libraries,
+refresh the metadata, make the chapter thumbnails, clean up images, back up and optimize the database, check for
+updates), with each one's last run and next time; each can run now, and its times can be changed
+([API](docs/API.md#scheduled-tasks)). The database's backups go to `DATA_DIR/backups` (the newest 7).
 
 ## Dependencies
 
@@ -262,11 +267,12 @@ See the [Roadmap](#roadmap).
 
 Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audio CD images.
 
-1. In `docker-compose.yml`, change the two lines marked `<-`:
+1. In `docker-compose.yml`, change the lines marked `<-`:
    - `x-discs`: the folder that holds your disc images (DVD and Blu-ray `.iso`, audio CD `.cue` + `.bin`), in
      any subfolders, e.g. `/home/you/Media:/media:ro` or `D:/Media:/media:ro` on Windows. StreamISO sees it
      read-only, at `/media`; which folders inside it are libraries, and of which kind, you choose in the app.
    - `SERVER_IP`: the server's IP on your network (the address your browser or TV uses to reach it).
+   - `TZ`: your time zone (e.g. `America/Sao_Paulo`), for the scheduled tasks' times of day (UTC if left).
 
    To keep these changes out of git, put them in a `docker-compose.override.yml` next to it instead (Compose reads
    it by itself), e.g.:
@@ -277,6 +283,7 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
        environment: { SERVER_IP: "192.168.0.10" }
        volumes: ["/home/you/Media:/media:ro"]
      catalog:
+       environment: { TZ: "America/Sao_Paulo" }
        volumes: ["/home/you/Media:/media:ro"]
    ```
 2. Start it:

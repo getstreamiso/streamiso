@@ -4,6 +4,7 @@ package app
 // names in the TMDB language, and the lookups of new discs in the background.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -1081,4 +1082,66 @@ func (m *Metadata) EnrichAll() {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
+}
+
+// RefreshAll is the "refresh metadata" task: every DVD looked up on TMDB gets its details again (synopsis,
+// people, episodes' names, images), keeping its match and poster; a DVD not looked up yet is looked up; and the
+// photos of the people of each disc page are downloaded, so the page shows them at once. CDs keep what
+// MusicBrainz said. It waits for a lookup running in the background to end.
+func (m *Metadata) RefreshAll(ctx context.Context, progress func(float64)) (map[string]any, error) {
+	if m.cfg().TMDBKey == "" {
+		return map[string]any{"skipped": "no_tmdb_key"}, nil
+	}
+	for !m.acquire(time.Second) {
+		if ctx.Err() != nil {
+			return nil, nil
+		}
+	}
+	defer m.release()
+	discs := m.catalog.Current()
+	refreshed, found, photos, failed := 0, 0, 0, 0
+	for i, d := range discs {
+		if ctx.Err() != nil {
+			break
+		}
+		progress(float64(i) / float64(len(discs)))
+		if d.Kind == "cd" {
+			continue
+		}
+		meta := m.meta.Read(d.ID)
+		switch {
+		case !m.meta.Has(d.ID):
+			if ok, err := m.lookup(d, ""); err != nil {
+				failed++
+				log.Printf("WARNING: Lookup failed for '%s': %v", d.Title, err)
+			} else if ok {
+				found++
+			}
+		case compat.Truthy(meta["tmdb_id"]):
+			if err := m.refreshDetails(d, meta); err != nil {
+				failed++
+				log.Printf("WARNING: Details failed for '%s': %v", d.Title, err)
+				continue
+			}
+			refreshed++
+		default:
+			continue
+		}
+		for _, p := range objects(m.meta.Read(d.ID)["people"]) {
+			id := compat.Str(p["id"])
+			if ctx.Err() != nil || !isDigits(id) || !compat.Truthy(p["photo"]) || m.covers.Art("person-"+id, "photo") != "" {
+				continue
+			}
+			if data, err := m.movies.Image(compat.Str(p["photo"]), "h632"); err == nil && m.covers.SaveArt("person-"+id, "photo", data) == nil {
+				photos++
+			}
+		}
+		time.Sleep(300 * time.Millisecond) // TMDB's rate
+	}
+	progress(1)
+	out := map[string]any{"refreshed": refreshed, "found": found, "photos": photos, "failed": failed}
+	if failed > 0 && refreshed+found == 0 {
+		return out, fmt.Errorf("no disc could be looked up (%d failed): see the log", failed)
+	}
+	return out, nil
 }
