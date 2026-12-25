@@ -214,13 +214,31 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 
 
-/* ---------- season (list of discs) ---------- */
-#season { z-index: 15; }  /* under the "opening" overlay and the editor */
-.season-panel { max-width: 68.75rem; }
-.season-head { display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 1.25rem; }
-.season-head p { margin: 0.25rem 0 0; }
-#se-close { flex: none; width: 2.75rem; height: 2.75rem; padding: 0; background: var(--panel-2); }
-.season-panel .cards { grid-template-columns: repeat(auto-fill, minmax(10.625rem, 1fr)); }
+/* ---------- a season open on the page: its discs follow its card, on a tint that ties them to it ---------- */
+.card .cover .group-toggle {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(13, 15, 28, .78);
+  transition: transform .25s ease, background-color .2s ease, color .2s ease;
+  pointer-events: none;
+}
+.item.stack.open .card .cover .group-toggle { transform: rotate(90deg); color: #111; background: var(--accent); }
+.item.stack.open::before, .item.in-group::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem -0.55rem;
+  border-radius: calc(var(--radius) + 0.5rem);
+  background: rgba(240, 180, 41, .09);
+  pointer-events: none;
+}
+.item.stack.open::before { top: 0; }
 
 /* ---------- poster picker ---------- */
 #posters { z-index: 40; }  /* over the editor it was opened from */
@@ -492,7 +510,6 @@ html.modal-open, html.modal-open body { overflow: hidden; }  /* only the open wi
   .topbar #filter { flex: 1; width: auto; }
   .tab-head h2 { font-size: 1.3125rem; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 1.25rem 0.875rem; }
-  .season-panel .cards { grid-template-columns: repeat(auto-fill, minmax(8.125rem, 1fr)); }
   .pk-grid { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.625rem; }
   .group + .group { margin-top: 2rem; }
   .ed-grid { grid-template-columns: 1fr; }

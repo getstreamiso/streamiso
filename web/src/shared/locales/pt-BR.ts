@@ -17,8 +17,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   "discs.other": "{n} discos",
   "tracks.one": "{n} faixa",
   "tracks.other": "{n} faixas",
-  "watchedCount.one": "{n} assistido",
-  "watchedCount.other": "{n} assistidos",
   "season": "Temporada {n}",
   "seasonHeading": "{name} – Temporada {n}",
   "seasonShort": "T{n}",
