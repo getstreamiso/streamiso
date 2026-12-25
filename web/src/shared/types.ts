@@ -83,6 +83,24 @@ export interface Disc {
 /** GET /api/disc/<id>: the disc page. */
 export interface DiscDetail extends Disc {
   tracks?: Track[];
+  /** A DVD image's titles, as its IFO files say: absent for a Blu-ray, a CD or an image that cannot be read. */
+  dvd?: { titles: DVDTitle[]; main: number };
+}
+
+export interface DVDTitle {
+  n: number;
+  duration: number; // seconds
+  chapters: number[]; // where each chapter starts, in seconds
+  angles: number;
+  video: { codec: string; standard: string; aspect: string; width: number; height: number };
+  audio: { codec: string; channels: number; lang: string; kind: string }[];
+  subtitles: { lang: string; kind: string }[];
+}
+
+/** Where to open a DVD instead of where it was left: a title (from 1), and a chapter of it (from 1). */
+export interface StartAt {
+  title: number;
+  chapter?: number;
 }
 
 export interface LibraryAnswer {

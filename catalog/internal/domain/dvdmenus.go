@@ -32,6 +32,8 @@ type DVDLayout struct {
 	TitleMenu bool                    // the video manager has a Title menu (the disc's main menu)
 	TitleSets []int                   // the title set of each title, from title 1
 	SetMenus  map[int]map[string]bool // each title set's own menus (root, chapters, audio, subtitles, angle)
+	Titles    []DVDTitle              // each title, from title 1 (see dvdinfo.go)
+	Sets      map[int]DVDSet          // each title set's picture, sound and subtitles
 }
 
 // SetOf is the title set that holds title n (from 1), or 0.

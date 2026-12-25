@@ -79,7 +79,9 @@ func main() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
 	playback.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
-	playback.UseDVDMenus(&media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }})
+	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
+	playback.UseDVDMenus(dvd)
+	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {

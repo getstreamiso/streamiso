@@ -338,6 +338,20 @@ the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from an
 
 The disc page: the disc as in `/api/discs`, and for a CD its `tracks` (`[{n, title, artist, start, length}]`).
 
+A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an image that cannot be read):
+
+```json
+{ "main": 1, "titles": [ { "n": 1, "duration": 3441.43, "chapters": [0, 363.5, 794.6], "angles": 1,
+  "video": { "codec": "MPEG-2", "standard": "NTSC", "aspect": "4:3", "width": 720, "height": 480 },
+  "audio": [ { "codec": "AC-3", "channels": 2, "lang": "pt", "kind": "" } ],
+  "subtitles": [ { "lang": "pt", "kind": "" } ] } ] }
+```
+
+`main` is the longest title. `n` is the title as the player numbers it, `duration` and `chapters` (where each
+starts) are in seconds. `lang` is an ISO 639-1 code, `""` when the disc does not say. An audio `kind` is `""`,
+`commentary` or `visually_impaired`; a subtitle `kind` is `""`, `captions`, `forced`, `commentary`, `children`
+or `large`.
+
 ### `GET /api/disc/<id>/art/<name>`
 
 The disc's `backdrop` (1280 wide) or `logo` (500 wide, PNG with transparency when TMDB has one); `404` when it has
@@ -402,6 +416,10 @@ login (as in the [list of devices](#accounts)), `null` for a media token.
 
 Body (optional): `{"resume": true}` to continue where it was left (5 seconds earlier). Without it, the disc
 starts over and any saved position is cleared.
+
+A DVD image can open at a title, and a chapter of it, instead: `{"title": 2}` or `{"title": 1, "chapter": 3}`
+(both from 1, as in `GET /api/disc/<id>`; `resume` is then ignored). A title or chapter the disc does not have, or
+a Blu-ray or CD, answers 400 `no_such_title`.
 
 ```json
 { "player_url": "/player", "title": "Disc title", "kind": "dvd", "format": null }

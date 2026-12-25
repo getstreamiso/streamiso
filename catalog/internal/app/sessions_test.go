@@ -42,7 +42,7 @@ func newSessions(t *testing.T) (*PlayerSessions, *Catalog) {
 	t.Cleanup(func() { db.Close() })
 	state := &memState{}
 	catalog := NewCatalog(oneDisc{})
-	library := NewLibrary(db.Library(), noMeta{}, db.UserDiscs(), nil, state, catalog, nil)
+	library := NewLibrary(db.Library(), noMeta{}, db.UserDiscs(), &memCovers{}, state, catalog, nil)
 	return NewPlayerSessions(NewPlayback(nil, state, db.UserDiscs(), nil, noVideo{}, catalog, library)), catalog
 }
 
@@ -58,11 +58,11 @@ func TestPlayerSessions(t *testing.T) {
 	if _, err := s.Get("other"); err == nil {
 		t.Error("an unknown session was found")
 	}
-	if _, err := s.Play("other", catalog.Get(false).Get("d1"), false, ana); err == nil {
+	if _, err := s.Play("other", catalog.Get(false).Get("d1"), false, nil, ana); err == nil {
 		t.Error("a disc played in an unknown session")
 	}
 
-	if _, err := s.Play(MainSession, catalog.Get(false).Get("d1"), false, ana); err != nil {
+	if _, err := s.Play(MainSession, catalog.Get(false).Get("d1"), false, nil, ana); err != nil {
 		t.Fatal(err)
 	}
 	s.Watching(ana, &domain.Session{ID: 7, Kind: domain.SessionApp, Name: "Living room TV"})
@@ -89,7 +89,7 @@ func TestPlayerSessions(t *testing.T) {
 	}
 
 	// Bia opens it again: she is the opener now; stopping leaves it idle
-	if _, err := s.Play(MainSession, catalog.Get(false).Get("d1"), false, bia); err != nil {
+	if _, err := s.Play(MainSession, catalog.Get(false).Get("d1"), false, nil, bia); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.Get(MainSession); got.OpenedBy.UserName != "Bia" {
@@ -100,5 +100,45 @@ func TestPlayerSessions(t *testing.T) {
 	}
 	if got, _ := s.Get(MainSession); got.Disc != nil || got.OpenedBy != nil || len(got.Viewers) != 0 {
 		t.Errorf("the session after Stop: %+v", got)
+	}
+}
+
+type oneLayout struct{}
+
+func (oneLayout) Layout(string) (*domain.DVDLayout, error) {
+	return &domain.DVDLayout{Titles: []domain.DVDTitle{
+		{N: 1, Set: 1, Angles: 1, Duration: 3441.4, Chapters: []float64{0, 363.5, 794.6}},
+		{N: 2, Set: 1, Angles: 1, Duration: 36.4, Chapters: []float64{0}},
+	}}, nil
+}
+
+func TestPlayingATitleAndChapter(t *testing.T) {
+	s, catalog := newSessions(t)
+	ana := &domain.User{ID: 1, Name: "Ana"}
+	d := catalog.Get(false).Get("d1")
+
+	if _, err := s.Play(MainSession, d, false, &StartAt{Title: 1, Chapter: 2}, ana); err == nil {
+		t.Error("a chapter was opened without the disc's IFO files")
+	}
+	s.playback.UseDVDMenus(oneLayout{})
+	for _, bad := range []StartAt{{Title: 3}, {Title: 1, Chapter: 4}, {Title: 0}} {
+		if _, err := s.Play(MainSession, d, false, &bad, ana); err == nil {
+			t.Errorf("%+v opened", bad)
+		}
+	}
+	cases := []struct {
+		at   StartAt
+		want resumeAt
+	}{
+		{StartAt{Title: 1, Chapter: 3}, resumeAt{Title: 1, Time: 794, Asked: true}},
+		{StartAt{Title: 2}, resumeAt{Title: 2, Time: 0, Asked: true}},
+	}
+	for _, c := range cases {
+		if _, err := s.Play(MainSession, d, true, &c.at, ana); err != nil {
+			t.Fatal(err)
+		}
+		if _, res, _ := s.playback.pendingFor(d); res == nil || *res != c.want {
+			t.Errorf("%+v opens at %+v, want %+v", c.at, res, c.want)
+		}
 	}
 }
