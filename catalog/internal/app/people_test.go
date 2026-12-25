@@ -72,7 +72,7 @@ func TestPersonPage(t *testing.T) {
 	if _, err := l.Person("../x", func(*domain.Disc) bool { return true }); err == nil {
 		t.Error("a bad id")
 	}
-	if f := m.PersonPhoto("1"); f == "" || len(tmdb.images) != 1 || tmdb.images[0] != "/al.jpg@w185" {
+	if f := m.PersonPhoto("1"); f == "" || len(tmdb.images) != 1 || tmdb.images[0] != "/al.jpg@h632" {
 		t.Errorf("photo %q, %v", f, tmdb.images)
 	}
 	if m.PersonPhoto("1"); len(tmdb.images) != 1 {

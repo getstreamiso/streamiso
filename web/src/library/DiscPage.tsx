@@ -1,6 +1,6 @@
 // The page of one disc, as in Jellyfin: its backdrop across the top, the cover, the logo (or the title), the year,
-// runtime, age rating and rating, the buttons (play or continue, start over, trailer, watched, favorite, edit,
-// more), the tagline, synopsis and genres, a CD's tracks, and the file. It opens over the library from a card,
+// runtime, age rating and rating, the buttons (play or continue, start over, trailer, watched, favorite, edit), the
+// tagline, synopsis and genres, a CD's tracks or a DVD's titles, its cast and crew along a row, and the file. It opens over the library from a card,
 // and Back (the browser's, the remote's) or Escape closes it.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Disc, DiscDetail, DVDEpisodes, DVDTitle, PersonRef } from "../shared/types";
@@ -10,6 +10,7 @@ import { fmtTime, formatSize } from "../shared/format";
 import { currentLang, t, tn } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
 import { discTags, resumeText, seenLabel } from "./catalog";
+import { Shelf } from "./Shelf";
 
 interface Props {
   disc: Disc; // kept fresh by the library after each reload
@@ -74,6 +75,15 @@ export function initials(name: string): string {
   return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
 }
 
+/** A person's photo, or their initials when they have none or it does not load. */
+export function Face({ photo, name, lazy = true }: { photo: string | null; name: string; lazy?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [photo]);
+  return photo && !broken
+    ? <img src={photo} alt="" loading={lazy ? "lazy" : undefined} onError={() => setBroken(true)} />
+    : <span aria-hidden="true">{initials(name)}</span>;
+}
+
 function given(v: unknown): boolean {
   return v !== null && v !== undefined && v !== "";
 }
@@ -135,12 +145,30 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     const i = buttons.indexOf(document.activeElement as HTMLElement);
     if (i === -1) {
       const items = Array.from(pageRef.current?.querySelectorAll<HTMLElement>(".dp-item") || []);
-      const j = items.indexOf(document.activeElement as HTMLElement);
-      if (j !== -1 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const here = document.activeElement as HTMLElement;
+      const j = items.indexOf(here);
+      if (j === -1) return;
+      const row = here.closest(".shelf-row");
+      if (row && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { // along the row
         e.preventDefault();
-        const next = items[j + (e.key === "ArrowDown" ? 1 : -1)];
-        if (next) next.focus();
-        else if (e.key === "ArrowUp") buttons[0]?.focus();
+        const next = items[j + (e.key === "ArrowRight" ? 1 : -1)];
+        if (next && next.closest(".shelf-row") === row) {
+          next.focus();
+          next.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+        }
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        // a row counts as one step: up from it is what comes before, down into it its first
+        const down = e.key === "ArrowDown";
+        let k = j + (down ? 1 : -1);
+        while (row && items[k] && items[k].closest(".shelf-row") === row) k += down ? 1 : -1;
+        let next = items[k];
+        const into = next?.closest(".shelf-row");
+        if (next && into && !down) next = into.querySelector<HTMLElement>(".dp-item") || next;
+        if (next) {
+          next.focus();
+          next.scrollIntoView({ block: "nearest", inline: "nearest" });
+        } else if (!down) buttons[0]?.focus();
       }
       return;
     }
@@ -215,8 +243,6 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" /></svg>
               </button>
             )}
-            <button type="button" class="icon" aria-haspopup="menu" title={t("dm.more")} aria-label={t("dm.moreOf", { title: d.title })}
-              onClick={(e) => actions.menu(d, e.currentTarget as HTMLElement, false)}>⋮</button>
           </div>
 
           {d.tagline && <p class="dp-tagline">{d.tagline}</p>}
@@ -244,27 +270,26 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
           {dvd && <DVDSections id={d.id} dvd={dvd} editable={!!actions.edit} onSaved={setDvd}
             play={(title, chapter) => actions.play(d, false, { title, chapter })} />}
 
-          {people.length > 0 && (
-            <section class="dp-section dp-people-section">
-              <h2>{t("dp.people")}</h2>
-              <ul class="dp-people">
-                {people.map((p) => (
-                  <li key={p.kind + p.id}>
-                    <button type="button" class="dp-item dp-person" onClick={() => actions.openPerson(p.id)}>
-                      <span class="dp-face">{p.photo ? <img src={p.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{initials(p.name)}</span>}</span>
-                      <span class="dp-pname">{p.name}</span>
-                      <span class="dp-prole muted">{p.kind === "cast" ? p.role : t(p.kind === "director" ? "dp.director" : "dp.creator")}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <p class="dp-file muted small">
-            {d.rel}{d.label ? " · " + t("ed.label", { label: d.label }) : ""} · {formatSize(d.size)}
-          </p>
         </div>
+      </div>
+
+      <div class="dp-below">
+        {people.length > 0 && (
+          <Shelf title={t("dp.people")} class="dp-people">
+            {people.map((p) => (
+              <li key={p.kind + p.id}>
+                <button type="button" class="dp-item dp-person" onClick={() => actions.openPerson(p.id)}>
+                  <span class="dp-face"><Face photo={p.photo} name={p.name} /></span>
+                  <span class="dp-pname">{p.name}</span>
+                  <span class="dp-prole muted">{p.kind === "cast" ? p.role : t(p.kind === "director" ? "dp.director" : "dp.creator")}</span>
+                </button>
+              </li>
+            ))}
+          </Shelf>
+        )}
+        <p class="dp-file muted small">
+          {d.rel}{d.label ? " · " + t("ed.label", { label: d.label }) : ""} · {formatSize(d.size)}
+        </p>
       </div>
 
       {trailer && d.trailer && (

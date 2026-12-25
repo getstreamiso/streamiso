@@ -186,6 +186,27 @@ func (v *Client) do(cmd string) error {
 
 func (v *Client) SetTitle(n int64) error { return v.do(fmt.Sprintf("title %d", n)) }
 
+// Title reads "Currently playing title 5/9." (libVLC counts DVD titles from 1, and the menus as 0).
+func (v *Client) Title() (int64, error) {
+	r, err := v.run("title")
+	if err != nil {
+		return 0, err
+	}
+	var n, of int64
+	if i := strings.Index(r[0], "title "); i >= 0 {
+		fmt.Sscanf(r[0][i+len("title "):], "%d/%d", &n, &of)
+	}
+	return n, nil
+}
+
+// SetChapter jumps to a chapter (from 1) of the title playing; libVLC counts them from 0.
+func (v *Client) SetChapter(n int64) error {
+	if n < 1 {
+		n = 1
+	}
+	return v.do(fmt.Sprintf("chapter %d", n-1))
+}
+
 // Nav moves in a DVD menu or presses the highlighted button ("activate").
 func (v *Client) Nav(direction string) error {
 	switch direction {

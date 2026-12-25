@@ -1,5 +1,6 @@
-// The page of a genre, or of a person (their photo, biography and facts, from TMDB): the discs of the library
-// with it, or with them. It opens over the library (or a disc's page) as a step in the history, like a disc's page.
+// The page of a genre, or of a person (as a disc's page: their photo, their facts, links to IMDb and TMDB and their
+// biography, from TMDB): the discs of the library with it, or with them, below. It opens over the library (or a disc's page) as a step in the history, like a disc's page.
+import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Disc, PersonAnswer } from "../shared/types";
 import { api } from "../shared/api";
@@ -7,7 +8,7 @@ import { currentLang, has, t, tn } from "../shared/i18n";
 import { DiscItem } from "./Cards";
 import type { DiscActions } from "./Cards";
 import { discTags } from "./catalog";
-import { initials } from "./DiscPage";
+import { Face } from "./DiscPage";
 
 interface Props {
   genre?: string;
@@ -37,6 +38,7 @@ export function yearsBetween(from: string, to?: string | null): number {
 export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: Props) {
   const [who, setWho] = useState<PersonAnswer | null>(null);
   const [failed, setFailed] = useState(false);
+  const [wholeBio, setWholeBio] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
 
@@ -55,7 +57,7 @@ export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: 
     if (focused.current) return;
     const first = pageRef.current?.querySelector<HTMLElement>(".card");
     if (first) {
-      first.focus();
+      first.focus({ preventScroll: true }); // the person's details stay in sight
       focused.current = true;
     } else if (genre !== undefined || who || failed) {
       backRef.current?.focus();
@@ -96,49 +98,74 @@ export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: 
     }
   }
 
-  const facts: string[] = [];
-  if (who) {
-    if (who.department) {
-      const key = "bp.dept." + who.department;
-      facts.push(has(key) ? t(key) : who.department);
-    }
-    if (who.birthday) {
-      facts.push(who.deathday
-        ? t("bp.lived", { from: dateText(who.birthday), to: dateText(who.deathday), age: yearsBetween(who.birthday, who.deathday) })
-        : t("bp.born", { date: dateText(who.birthday), age: yearsBetween(who.birthday) }));
-    }
-    if (who.place_of_birth) facts.push(who.place_of_birth);
+  const facts: [string, string][] = [];
+  if (who?.birthday) {
+    facts.push([t("bp.birth"), who.deathday ? dateText(who.birthday) : t("bp.age", { date: dateText(who.birthday), age: yearsBetween(who.birthday) })]);
   }
+  if (who?.deathday) {
+    facts.push([t("bp.death"), who.birthday ? t("bp.ageAtDeath", { date: dateText(who.deathday), age: yearsBetween(who.birthday, who.deathday) }) : dateText(who.deathday)]);
+  }
+  if (who?.place_of_birth) facts.push([t("bp.birthplace"), who.place_of_birth]);
+  const dept = who?.department ? (has("bp.dept." + who.department) ? t(("bp.dept." + who.department) as "bp.dept.Acting") : who.department) : "";
+  const bio = (who?.biography || "").split(/\n+/).filter(Boolean);
+  const long = bio.join(" ").length > 700;
   const title = genre !== undefined ? genre : who ? who.name : "";
+  const back = (
+    <button type="button" ref={backRef} class="dp-back icon" title={t("dp.back")} aria-label={t("dp.back")} onClick={onClose}>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" /></svg>
+    </button>
+  );
+  const shelf = (genre !== undefined || who) && (
+    <section class="group bp-discs">
+      <h2>{t("bp.inLibrary")}<span class="count">{String(list.length)}</span></h2>
+      {list.length > 0
+        ? <div class="cards" role="list">{list.map((d) => <DiscItem key={d.id} d={d} aliases={aliases} actions={actions} />)}</div>
+        : <p class="muted">{t("bp.none")}</p>}
+    </section>
+  );
+
+  if (genre !== undefined) {
+    return (
+      <div class="dp browse" ref={pageRef} role="dialog" aria-modal="true" aria-labelledby="bp-title" onKeyDown={onKey}>
+        {back}
+        <div class="bp-body">
+          <h1 id="bp-title" class="bp-genre">{genre}</h1>
+          {shelf}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div class="dp browse" ref={pageRef} role="dialog" aria-modal="true" aria-labelledby="bp-title" onKeyDown={onKey}>
-      <button type="button" ref={backRef} class="dp-back icon" title={t("dp.back")} aria-label={t("dp.back")} onClick={onClose}>
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" /></svg>
-      </button>
-      <div class="bp-body">
-        {person !== undefined && (
-          <header class="bp-person">
-            <span class="bp-photo">
-              {who?.photo ? <img src={who.photo} alt="" /> : <span aria-hidden="true">{who ? initials(who.name) : ""}</span>}
-            </span>
-            <div class="bp-about">
-              <h1 id="bp-title">{title || (failed ? t("bp.personFailed") : t("loading"))}</h1>
-              {facts.length > 0 && <p class="dp-facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</p>}
-              {who?.biography && who.biography.split(/\n+/).filter(Boolean).map((para, i) => <p key={i} class="bp-bio">{para}</p>)}
+    <div class={"dp browse bp-person-page" + (who?.photo ? " has-backdrop" : "")} ref={pageRef} role="dialog" aria-modal="true"
+      aria-labelledby="bp-title" onKeyDown={onKey}>
+      <div class="dp-hero">{who?.photo && <div class="dp-blur" style={{ backgroundImage: "url(" + JSON.stringify(who.photo) + ")" }} />}</div>
+      {back}
+      <div class="dp-body">
+        <div class="dp-cover fill bp-photo">
+          {who && <Face photo={who.photo} name={who.name} lazy={false} />}
+        </div>
+        <div class="dp-main">
+          <h1 id="bp-title">{title || (failed ? t("bp.personFailed") : t("loading"))}</h1>
+          {dept && <p class="dp-facts"><span>{dept}</span></p>}
+          {facts.length > 0 && <dl class="bp-facts">{facts.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>}
+          {who && (
+            <p class="bp-links">
+              {who.imdb_id && <a href={"https://www.imdb.com/name/" + encodeURIComponent(who.imdb_id)} target="_blank" rel="noopener noreferrer">IMDb</a>}
+              <a href={"https://www.themoviedb.org/person/" + who.id} target="_blank" rel="noopener noreferrer">TMDB</a>
+            </p>
+          )}
+          {bio.length > 0 && (
+            <div class={"bp-bio" + (long && !wholeBio ? " clamped" : "")}>
+              {bio.map((para, i) => <p key={i}>{para}</p>)}
             </div>
-          </header>
-        )}
-        {genre !== undefined && <h1 id="bp-title" class="bp-genre">{genre}</h1>}
-        {(genre !== undefined || who) && (
-          <section class="group">
-            <h2>{t("bp.inLibrary")}<span class="count">{String(list.length)}</span></h2>
-            {list.length > 0
-              ? <div class="cards" role="list">{list.map((d) => <DiscItem key={d.id} d={d} aliases={aliases} actions={actions} />)}</div>
-              : <p class="muted">{t("bp.none")}</p>}
-          </section>
-        )}
-        {person !== undefined && who && <p class="muted small bp-credit">{tn("bp.discs", list.length)} · TMDB</p>}
+          )}
+          {long && <button type="button" class="bp-more" onClick={() => setWholeBio(!wholeBio)}>{t(wholeBio ? "bp.less" : "bp.more")}</button>}
+        </div>
+      </div>
+      <div class="bp-below">
+        {shelf}
+        {who && <p class="muted small bp-credit">{tn("bp.discs", list.length)} · TMDB</p>}
       </div>
     </div>
   );
