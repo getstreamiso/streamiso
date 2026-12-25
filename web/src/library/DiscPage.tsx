@@ -3,7 +3,7 @@
 // more), the tagline, synopsis and genres, a CD's tracks, and the file. It opens over the library from a card,
 // and Back (the browser's, the remote's) or Escape closes it.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Disc, DiscDetail, DVDEpisodes, DVDTitle } from "../shared/types";
+import type { Disc, DiscDetail, DVDEpisodes, DVDTitle, PersonRef } from "../shared/types";
 import { api, json } from "../shared/api";
 import { SaveButton, useSave } from "../shared/SaveButton";
 import { fmtTime, formatSize } from "../shared/format";
@@ -68,6 +68,12 @@ export function eggTitles(titles: DVDTitle[], episodes: DVDEpisodes | null): DVD
   return titles.filter((x) => x.egg && !taken.has(x.n));
 }
 
+/** "AP" for Al Pacino: the face of someone with no photo. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+}
+
 function given(v: unknown): boolean {
   return v !== null && v !== undefined && v !== "";
 }
@@ -77,6 +83,7 @@ const PLAY = <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
   const [tracks, setTracks] = useState<DiscDetail["tracks"]>(undefined);
   const [dvd, setDvd] = useState<DiscDetail["dvd"]>(undefined);
+  const [people, setPeople] = useState<PersonRef[]>([]);
   const [trailer, setTrailer] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -90,8 +97,12 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     if (pageRef.current) pageRef.current.scrollTop = 0;
     setTracks(undefined);
     setDvd(undefined);
-    if (cd) api<DiscDetail>("/api/disc/" + d.id).then((x) => setTracks(x.tracks || []), () => setTracks([]));
-    else if (d.format !== "bluray") api<DiscDetail>("/api/disc/" + d.id).then((x) => setDvd(x.dvd), () => setDvd(undefined));
+    setPeople([]);
+    api<DiscDetail>("/api/disc/" + d.id).then((x) => {
+      setTracks(x.tracks || []);
+      setDvd(x.dvd);
+      setPeople(x.people || []);
+    }, () => setTracks([]));
   }, [d.id]);
 
   // while the chapters' stills are being made, they show as they come
@@ -211,7 +222,11 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
           {d.tagline && <p class="dp-tagline">{d.tagline}</p>}
           {d.synopsis && <p class="dp-synopsis">{d.synopsis}</p>}
           {tags.length > 0 && (
-            <p class="dp-genres"><span class="muted">{t("ed.genres")}</span> {tags.join(", ")}</p>
+            <p class="dp-genres"><span class="muted">{t("ed.genres")}</span>{" "}
+              {tags.map((g, i) => (
+                <span key={g}>{i > 0 && ", "}<button type="button" class="dp-genre" onClick={() => actions.openGenre(g)}>{g}</button></span>
+              ))}
+            </p>
           )}
 
           {cd && tracks && tracks.length > 0 && (
@@ -228,6 +243,23 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
 
           {dvd && <DVDSections id={d.id} dvd={dvd} editable={!!actions.edit} onSaved={setDvd}
             play={(title, chapter) => actions.play(d, false, { title, chapter })} />}
+
+          {people.length > 0 && (
+            <section class="dp-section dp-people-section">
+              <h2>{t("dp.people")}</h2>
+              <ul class="dp-people">
+                {people.map((p) => (
+                  <li key={p.kind + p.id}>
+                    <button type="button" class="dp-item dp-person" onClick={() => actions.openPerson(p.id)}>
+                      <span class="dp-face">{p.photo ? <img src={p.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{initials(p.name)}</span>}</span>
+                      <span class="dp-pname">{p.name}</span>
+                      <span class="dp-prole muted">{p.kind === "cast" ? p.role : t(p.kind === "director" ? "dp.director" : "dp.creator")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <p class="dp-file muted small">
             {d.rel}{d.label ? " · " + t("ed.label", { label: d.label }) : ""} · {formatSize(d.size)}

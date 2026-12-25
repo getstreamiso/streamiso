@@ -270,6 +270,8 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	out := l.View(d, uid)
 	if d.Kind == "cd" {
 		out["tracks"] = cdTracksView(d)
+	} else {
+		out["people"] = peopleView(l.meta.Read(d.ID))
 	}
 	if layout := l.dvdLayout(d); layout != nil {
 		titles := make([]any, 0, len(layout.Titles))

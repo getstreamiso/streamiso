@@ -80,9 +80,32 @@ export interface Disc {
   auto: AutoInfo;
 }
 
+/** One of the people of a film or series (TMDB's credits). */
+export interface PersonRef {
+  id: number;
+  name: string;
+  role: string; // the character, for the cast
+  kind: "director" | "creator" | "cast";
+  photo: string | null;
+}
+
+/** GET /api/person/<id>: a person's page. */
+export interface PersonAnswer {
+  id: number;
+  name: string;
+  biography: string;
+  birthday: string | null;
+  deathday: string | null;
+  place_of_birth: string | null;
+  department: string | null;
+  photo: string | null;
+  discs: { id: string; role: string; kind: PersonRef["kind"] }[];
+}
+
 /** GET /api/disc/<id>: the disc page. */
 export interface DiscDetail extends Disc {
   tracks?: Track[];
+  people?: PersonRef[];
   /** A DVD image's titles, as its IFO files say: absent for a Blu-ray, a CD or an image that cannot be read. */
   dvd?: {
     titles: DVDTitle[];

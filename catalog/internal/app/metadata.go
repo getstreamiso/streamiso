@@ -499,10 +499,10 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 
 // detailsVersion marks the details that hold the disc page's extras (backdrop, logo, trailer, age rating, runtime,
 // tagline): older ones are fetched again in the background.
-const detailsVersion = 3
+const detailsVersion = 4
 
 // extraKeys are the details tmdbDetails adds to what a search finds.
-var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "details_v"}
+var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "people", "details_v"}
 
 // tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand, with the disc page's
 // extras: its backdrop, its logo and trailer in the TMDB language (or English), its age rating in the country of
@@ -510,11 +510,11 @@ var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", 
 func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 	l := m.cfg().TMDBLanguage
 	langs := strings.SplitN(l, "-", 2)[0] + ",en,null"
-	ratings := "release_dates"
+	ratings, credits := "release_dates", "credits"
 	if kind == "tv" {
-		ratings = "content_ratings"
+		ratings, credits = "content_ratings", "aggregate_credits"
 	}
-	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(l), [2]string{"append_to_response", "images,videos," + ratings},
+	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(l), [2]string{"append_to_response", "images,videos," + ratings + "," + credits},
 		[2]string{"include_image_language", langs}, [2]string{"include_video_language", langs})
 	if err != nil {
 		return nil, err
@@ -546,6 +546,7 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		"age_rating":    tmdbAgeRating(r, kind, l),
 		"runtime":       tmdbRuntime(r, kind),
 		"tagline":       compat.FirstTruthy("", r["tagline"]),
+		"people":        tmdbPeople(r, kind),
 		"details_v":     detailsVersion,
 	}, nil
 }

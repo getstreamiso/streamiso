@@ -15,6 +15,10 @@ import { DiscItem, discMenu, GroupItem } from "./Cards";
 import type { Prefs, SortKey, Tab } from "./catalog";
 import { byDiscNumber, discCount, isGroup, layout, seasonOf, tabDiscs, visibleList } from "./catalog";
 import { DiscPage } from "./DiscPage";
+import { BrowsePage } from "./BrowsePage";
+
+/** What shows over the library, a step in the history each: a disc's page, a genre's, a person's. */
+type Layer = { disc: string } | { genre: string } | { person: number };
 import { Editor } from "./Editor";
 import { Header } from "./Header";
 import type { TabEntry } from "./Header";
@@ -79,7 +83,7 @@ export function Library({ me }: { me: Me }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [opening, setOpening] = useState<Disc | null>(null); // its splash screen shows
-  const [pageId, setPageId] = useState<string | null>(null); // the disc whose page is open
+  const [layer, setLayer] = useState<Layer | null>(null); // the page open over the library
   const [rescanning, setRescanning] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -94,7 +98,7 @@ export function Library({ me }: { me: Me }) {
   const discs = data ? data.discs : [];
   const aliases = data ? data.aliases : {};
   const editing = editingId ? discs.find((d) => d.id === editingId) || null : null;
-  const page = pageId ? discs.find((d) => d.id === pageId) || null : null;
+  const page = layer && "disc" in layer ? discs.find((d) => d.id === layer.disc) || null : null;
 
   async function load(): Promise<void> {
     try {
@@ -120,12 +124,12 @@ export function Library({ me }: { me: Me }) {
       stopIfWeStartedIt();
     };
     const onHash = () => setTabKey(tabInAddress());
-    // A disc's page is a step in the history: Back (the browser's, a TV remote's) closes it.
+    // A page over the library is a step in the history: Back (the browser's, a TV remote's) closes it.
     const onPop = (e: PopStateEvent) => {
-      const id = e.state && typeof e.state.discPage === "string" ? (e.state.discPage as string) : null;
-      setPageId((open) => {
-        if (open && !id) focusNext.current = { id: open };
-        return id;
+      const next: Layer | null = (e.state && e.state.layer) || null;
+      setLayer((open) => {
+        if (open && "disc" in open && !next) focusNext.current = { id: open.disc };
+        return next;
       });
     };
     window.addEventListener("pageshow", onShow);
@@ -185,8 +189,8 @@ export function Library({ me }: { me: Me }) {
 
   // A page whose disc is gone (removed, renamed away) closes.
   useEffect(() => {
-    if (data && pageId && !page) closePage();
-  }, [data, pageId, page]);
+    if (data && layer && "disc" in layer && !page) closePage();
+  }, [data, layer, page]);
 
   useEffect(() => {
     const f = focusNext.current;
@@ -214,8 +218,13 @@ export function Library({ me }: { me: Me }) {
 
   const actions: DiscActions = {
     open(d) {
-      history.pushState({ discPage: d.id }, "");
-      setPageId(d.id);
+      push({ disc: d.id });
+    },
+    openGenre(tag) {
+      push({ genre: tag });
+    },
+    openPerson(id) {
+      push({ person: id });
     },
     play(d, resume, start) {
       setOpening(d);
@@ -256,9 +265,14 @@ export function Library({ me }: { me: Me }) {
     },
   };
 
+  function push(next: Layer) {
+    history.pushState({ layer: next }, "");
+    setLayer(next);
+  }
+
   function closePage() {
-    if (history.state && history.state.discPage) history.back(); // popstate closes it
-    else setPageId(null);
+    if (history.state && history.state.layer) history.back(); // popstate closes it
+    else setLayer(null);
   }
 
   function openSeason(key: string) {
@@ -276,7 +290,7 @@ export function Library({ me }: { me: Me }) {
     setEditingId(null);
     setPickerOpen(false);
     if (saved) await load();
-    if (id && !pageId) focusNext.current = { id }; // over the disc's page, its own buttons keep the focus
+    if (id && !layer) focusNext.current = { id }; // over the disc's page, its own buttons keep the focus
   }
 
   function rescan() {
@@ -462,6 +476,12 @@ export function Library({ me }: { me: Me }) {
       </main>
 
       {page && <DiscPage disc={page} aliases={aliases} actions={actions} onClose={closePage} />}
+      {layer && "genre" in layer && (
+        <BrowsePage key={"g:" + layer.genre} genre={layer.genre} discs={discs} aliases={aliases} actions={actions} onClose={closePage} />
+      )}
+      {layer && "person" in layer && (
+        <BrowsePage key={"p:" + layer.person} person={layer.person} discs={discs} aliases={aliases} actions={actions} onClose={closePage} />
+      )}
 
       {opening && (
         <DiscSplash step={0} disc={splashOf(opening)} />
