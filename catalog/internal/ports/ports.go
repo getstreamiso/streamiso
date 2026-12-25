@@ -121,6 +121,10 @@ type Covers interface {
 	DeleteCustom(fp string)
 	Downloaded(id string) string // the file, or ""
 	SaveDownloaded(id string, data []byte) error
+	// Art is a disc's other downloaded image ("backdrop", "logo"): the file, or "". SaveArt keeps one, or
+	// removes it when data is nil.
+	Art(id, name string) string
+	SaveArt(id, name string, data []byte) error
 	Version(d *domain.Disc) int64 // changes whenever the disc's cover does
 }
 
@@ -156,7 +160,9 @@ func (e *Unavailable) Error() string { return e.Msg }
 // MovieDB is TMDB's API: a GET of one of its paths, and its poster images.
 type MovieDB interface {
 	Get(path string, params ...[2]string) (map[string]any, error)
-	Image(path string) ([]byte, error)
+	// Image downloads an image by the path TMDB gives for it; size ("w1280", "original") replaces the
+	// default width, "" keeps it.
+	Image(path, size string) ([]byte, error)
 }
 
 // AlbumHit is the album a music lookup found.

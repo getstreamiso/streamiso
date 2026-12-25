@@ -32,8 +32,8 @@ func (f *fakeTMDB) Get(path string, _ ...[2]string) (map[string]any, error) {
 	return v.(map[string]any), nil
 }
 
-func (f *fakeTMDB) Image(path string) ([]byte, error) {
-	f.images = append(f.images, path)
+func (f *fakeTMDB) Image(path, size string) ([]byte, error) {
+	f.images = append(f.images, path+"@"+size)
 	return []byte("\xff\xd8\xff poster"), nil
 }
 
@@ -80,7 +80,7 @@ func (l *memLib) Save(lib map[string]any) error {
 	return nil
 }
 
-type memCovers struct{ downloaded map[string][]byte }
+type memCovers struct{ downloaded, art map[string][]byte }
 
 func (c *memCovers) Custom(string) string                    { return "" }
 func (c *memCovers) SaveCustom(string, string, []byte) error { return nil }
@@ -91,6 +91,23 @@ func (c *memCovers) SaveDownloaded(id string, data []byte) error {
 	return nil
 }
 func (c *memCovers) Version(*domain.Disc) int64 { return 0 }
+func (c *memCovers) Art(id, name string) string {
+	if c.art[id+"."+name] != nil {
+		return id + "." + name
+	}
+	return ""
+}
+func (c *memCovers) SaveArt(id, name string, data []byte) error {
+	if c.art == nil {
+		c.art = map[string][]byte{}
+	}
+	if data == nil {
+		delete(c.art, id+"."+name)
+	} else {
+		c.art[id+"."+name] = data
+	}
+	return nil
+}
 
 func newTestMetadata(movies ports.MovieDB, music ports.MusicDB) (*Metadata, *memMeta, *memCovers) {
 	meta := &memMeta{m: map[string]map[string]any{}}
@@ -119,9 +136,14 @@ func TestBackgroundLookupsLeaveAMatchPickedByHand(t *testing.T) {
 			"matched": byHand, "language": "en-US"},
 	}}
 	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US"} }
+	cat := NewCatalog(discsScanner{d})
+	cat.Get(true)
 	m := NewMetadata(cfg, tmdb, &fakeMusic{}, meta, &memLib{lib: map[string]any{}},
-		&memCovers{downloaded: map[string][]byte{}}, NewCatalog(discsScanner{d}))
+		&memCovers{downloaded: map[string][]byte{}}, cat)
 	m.EnrichAll()
+	if len(tmdb.paths) == 0 {
+		t.Fatal("nothing was looked at")
+	}
 	for _, p := range tmdb.paths {
 		if strings.HasPrefix(p, "/search/") {
 			t.Fatalf("searched again (%s): the match picked by hand would be lost", p)
@@ -257,5 +279,60 @@ func TestSearchAsNeedsTheKeyOrTheContact(t *testing.T) {
 	// the genre tags are in Portuguese without a key too
 	if a := m.GenreAliases(); a["Action"] != "Ação" || a["Science Fiction"] != "Ficção científica" || a["Drama"] != "" {
 		t.Errorf("aliases without a key: %v", a)
+	}
+}
+
+func TestTheDiscPageExtras(t *testing.T) {
+	movie := `{"id": 679, "title": "Aliens", "release_date": "1986-07-18", "poster_path": "/b.jpg", "backdrop_path": "/bd.jpg",
+		"overview": "Mais.", "runtime": 137, "tagline": "Desta vez é guerra.", "genres": [],
+		"images": {"logos": [{"file_path": "/fr.png", "iso_639_1": "fr"}, {"file_path": "/en.png", "iso_639_1": "en"},
+			{"file_path": "/pt.png", "iso_639_1": "pt"}]},
+		"videos": {"results": [
+			{"site": "YouTube", "type": "Teaser", "key": "teaser", "iso_639_1": "pt", "official": true},
+			{"site": "YouTube", "type": "Trailer", "key": "unofficial", "iso_639_1": "pt", "official": false},
+			{"site": "YouTube", "type": "Trailer", "key": "trailer", "iso_639_1": "pt", "official": true},
+			{"site": "Vimeo", "type": "Trailer", "key": "vimeo", "iso_639_1": "pt", "official": true}]},
+		"release_dates": {"results": [
+			{"iso_3166_1": "US", "release_dates": [{"certification": "R"}]},
+			{"iso_3166_1": "BR", "release_dates": [{"certification": ""}, {"certification": "14"}]}]}}`
+	tmdb := &fakeTMDB{answers: map[string]string{
+		"/search/movie":     `{"results": [{"id": 679, "title": "Aliens", "release_date": "1986-07-18", "poster_path": "/b.jpg"}]}`,
+		"/search/tv":        `{"results": []}`,
+		"/movie/679":        movie,
+		"/genre/movie/list": `{"genres": []}`,
+		"/genre/tv/list":    `{"genres": []}`,
+	}}
+	meta := &memMeta{m: map[string]map[string]any{}}
+	covers := &memCovers{downloaded: map[string][]byte{}}
+	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR"} }
+	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Aliens"}
+	cat := NewCatalog(discsScanner{d})
+	cat.Get(true)
+	m := NewMetadata(cfg, tmdb, &fakeMusic{}, meta, &memLib{lib: map[string]any{}}, covers, cat)
+
+	// found by the background lookup's search: the extras come from the details
+	m.EnrichAll()
+	s := meta.Read("d1")
+	if s["backdrop_path"] != "/bd.jpg" || s["logo_path"] != "/pt.png" || s["trailer"] != "trailer" || s["age_rating"] != "14" ||
+		compat.Str(s["runtime"]) != "137" || s["tagline"] != "Desta vez é guerra." || compat.Int(s["details_v"]) != detailsVersion {
+		t.Errorf("stored %v", s)
+	}
+	if covers.art["d1.backdrop"] == nil || covers.art["d1.logo"] == nil {
+		t.Errorf("art saved: %v", covers.art)
+	}
+	if got := strings.Join(tmdb.images, ","); !strings.Contains(got, "/bd.jpg@w1280") || !strings.Contains(got, "/pt.png@w500") {
+		t.Errorf("images downloaded: %s", got)
+	}
+
+	// details from before the extras are fetched again, keeping the match; art the title no longer has goes
+	meta.m["d1"] = map[string]any{"tmdb_kind": "movie", "tmdb_id": json.Number("679"), "genres": []any{}, "language": "pt-BR",
+		"poster_path": "/chosen.jpg", "season_checked": nil, "searched": "Aliens"}
+	tmdb.answers["/movie/679"] = `{"id": 679, "title": "Aliens", "poster_path": "/b.jpg", "genres": []}`
+	m.EnrichAll()
+	if s := meta.Read("d1"); compat.Int(s["details_v"]) != detailsVersion || s["poster_path"] != "/chosen.jpg" || s["backdrop_path"] != nil {
+		t.Errorf("refreshed %v", s)
+	}
+	if len(covers.art) != 0 {
+		t.Errorf("art left behind: %v", covers.art)
 	}
 }

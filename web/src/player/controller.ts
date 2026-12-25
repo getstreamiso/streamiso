@@ -190,7 +190,7 @@ export class PlayerController {
       }
       if (d.id && d.cover && !this.s.splash) {
         change.splash = { name: d.name || d.title || "", kind: d.kind, cover: d.cover, year: d.year, season: d.season,
-          disc: d.disc, coverFill: d.cover_fill };
+          disc: d.disc, coverFill: d.cover_fill, backdrop: d.backdrop, logo: d.logo };
       }
       if (d.title) {
         change.title = d.title;

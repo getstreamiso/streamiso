@@ -14,6 +14,7 @@ import type { DiscActions } from "./Cards";
 import { DiscItem, discMenu, GroupItem } from "./Cards";
 import type { Prefs, SortKey, Tab } from "./catalog";
 import { byDiscNumber, discCount, isGroup, layout, seasonOf, tabDiscs, visibleList } from "./catalog";
+import { DiscPage } from "./DiscPage";
 import { Editor } from "./Editor";
 import { Header } from "./Header";
 import type { TabEntry } from "./Header";
@@ -46,7 +47,7 @@ function tabInAddress(): string {
 function splashOf(d: Disc): SplashDisc {
   return {
     name: d.title, kind: d.kind, cover: "/api/cover/" + d.id + "?v=" + d.cover_v,
-    year: d.year, season: d.season, disc: d.disc, coverFill: d.cover_fill,
+    year: d.year, season: d.season, disc: d.disc, coverFill: d.cover_fill, backdrop: d.backdrop, logo: d.logo,
   };
 }
 
@@ -78,6 +79,7 @@ export function Library({ me }: { me: Me }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [opening, setOpening] = useState<Disc | null>(null); // its splash screen shows
+  const [pageId, setPageId] = useState<string | null>(null); // the disc whose page is open
   const [rescanning, setRescanning] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -92,6 +94,7 @@ export function Library({ me }: { me: Me }) {
   const discs = data ? data.discs : [];
   const aliases = data ? data.aliases : {};
   const editing = editingId ? discs.find((d) => d.id === editingId) || null : null;
+  const page = pageId ? discs.find((d) => d.id === pageId) || null : null;
 
   async function load(): Promise<void> {
     try {
@@ -117,11 +120,21 @@ export function Library({ me }: { me: Me }) {
       stopIfWeStartedIt();
     };
     const onHash = () => setTabKey(tabInAddress());
+    // A disc's page is a step in the history: Back (the browser's, a TV remote's) closes it.
+    const onPop = (e: PopStateEvent) => {
+      const id = e.state && typeof e.state.discPage === "string" ? (e.state.discPage as string) : null;
+      setPageId((open) => {
+        if (open && !id) focusNext.current = { id: open };
+        return id;
+      });
+    };
     window.addEventListener("pageshow", onShow);
     window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("pageshow", onShow);
       window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onPop);
     };
   }, []);
 
@@ -167,8 +180,13 @@ export function Library({ me }: { me: Me }) {
 
   // While a window is open, only it scrolls: the page behind would add a second scroll bar.
   useEffect(() => {
-    document.documentElement.classList.toggle("modal-open", !!editing || seasonOpen || pickerOpen);
-  }, [editing, seasonOpen, pickerOpen]);
+    document.documentElement.classList.toggle("modal-open", !!editing || seasonOpen || pickerOpen || !!page);
+  }, [editing, seasonOpen, pickerOpen, page]);
+
+  // A page whose disc is gone (removed, renamed away) closes.
+  useEffect(() => {
+    if (data && pageId && !page) closePage();
+  }, [data, pageId, page]);
 
   useEffect(() => {
     const f = focusNext.current;
@@ -195,6 +213,10 @@ export function Library({ me }: { me: Me }) {
   }
 
   const actions: DiscActions = {
+    open(d) {
+      history.pushState({ discPage: d.id }, "");
+      setPageId(d.id);
+    },
     play(d, resume) {
       setOpening(d);
       api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
@@ -234,6 +256,11 @@ export function Library({ me }: { me: Me }) {
     },
   };
 
+  function closePage() {
+    if (history.state && history.state.discPage) history.back(); // popstate closes it
+    else setPageId(null);
+  }
+
   function openSeason(key: string) {
     focusNext.current = { seasonStart: true };
     setSeasonKey(key);
@@ -249,7 +276,7 @@ export function Library({ me }: { me: Me }) {
     setEditingId(null);
     setPickerOpen(false);
     if (saved) await load();
-    if (id) focusNext.current = { id };
+    if (id && !pageId) focusNext.current = { id }; // over the disc's page, its own buttons keep the focus
   }
 
   function rescan() {
@@ -284,13 +311,13 @@ export function Library({ me }: { me: Me }) {
   }
 
   // ------------------------------------------------------------------ keyboard (TV remote)
-  const latest = useRef({ editing, seasonOpen, discs, actions, closeSeason, menu });
-  latest.current = { editing, seasonOpen, discs, actions, closeSeason, menu };
+  const latest = useRef({ editing, seasonOpen, discs, actions, closeSeason, menu, page });
+  latest.current = { editing, seasonOpen, discs, actions, closeSeason, menu, page };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const st = latest.current;
-      if (st.editing || st.menu) return; // the editor and the menus handle their own keys
+      if (st.editing || st.menu || st.page) return; // the editor, the menus and a disc's page handle their own keys
       if (st.seasonOpen && e.key === "Escape") {
         e.preventDefault();
         st.closeSeason();
@@ -321,6 +348,11 @@ export function Library({ me }: { me: Me }) {
       if (itemEl && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
         if (disc && st.actions.edit) st.actions.edit(disc);
+        return;
+      }
+      if (itemEl && (e.key === "p" || e.key === "P")) {
+        e.preventDefault();
+        if (disc) st.actions.play(disc, !!disc.resume);
         return;
       }
       if (itemEl && (e.key === "w" || e.key === "W")) {
@@ -428,6 +460,8 @@ export function Library({ me }: { me: Me }) {
         </div>
         <p id="empty" class="muted" hidden={!emptyMessage}>{emptyMessage}</p>
       </main>
+
+      {page && <DiscPage disc={page} aliases={aliases} actions={actions} onClose={closePage} />}
 
       {opening && (
         <DiscSplash step={0} disc={splashOf(opening)} />

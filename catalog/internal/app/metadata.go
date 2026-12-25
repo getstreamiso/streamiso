@@ -283,7 +283,7 @@ func (m *Metadata) tmdbOverview(kind string, id any, overview any) (any, error) 
 
 // downloadPoster saves a TMDB poster as the disc's downloaded cover. False if TMDB has no such image.
 func (m *Metadata) downloadPoster(d *domain.Disc, posterPath string) (bool, error) {
-	data, err := m.movies.Image(posterPath)
+	data, err := m.movies.Image(posterPath, "")
 	if err != nil {
 		if h, ok := isHTTPError(err); ok { // the details are still worth keeping without the poster
 			log.Printf("WARNING: Poster download failed for '%s': HTTP %d", d.Title, h.Code)
@@ -339,6 +339,18 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 		}
 	}
 	meta := compat.CopyMap(hit)
+	if hit["details_v"] == nil { // found by a search: the disc page's extras are in the details
+		details, err := m.tmdbDetails(compat.Str(hit["tmdb_kind"]), hit["tmdb_id"])
+		if h, ok := isHTTPError(err); ok {
+			log.Printf("WARNING: No details on TMDB for '%s': HTTP %d", terms.Title, h.Code)
+		} else if err != nil {
+			return false, err
+		} else {
+			for _, k := range extraKeys {
+				meta[k] = details[k]
+			}
+		}
+	}
 	meta["poster_path"] = poster
 	ov, err := m.tmdbOverview(compat.Str(hit["tmdb_kind"]), hit["tmdb_id"], hit["overview"])
 	if err != nil {
@@ -351,6 +363,7 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 	meta["season_checked"] = terms.DiscSeason // redone when the season changes (see EnrichAll)
 	meta["searched"] = terms.AutoTitle
 	meta["checked"] = now()
+	m.saveArt(d, meta)
 	return got, m.meta.Store(d.ID, meta)
 }
 
@@ -478,9 +491,25 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 	return paths, nil
 }
 
-// tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand.
+// detailsVersion marks the details that hold the disc page's extras (backdrop, logo, trailer, age rating, runtime,
+// tagline): older ones are fetched again in the background.
+const detailsVersion = 2
+
+// extraKeys are the details tmdbDetails adds to what a search finds.
+var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "details_v"}
+
+// tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand, with the disc page's
+// extras: its backdrop, its logo and trailer in the TMDB language (or English), its age rating in the country of
+// the TMDB language (or the United States), its runtime and its tagline.
 func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
-	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(m.cfg().TMDBLanguage))
+	l := m.cfg().TMDBLanguage
+	langs := strings.SplitN(l, "-", 2)[0] + ",en,null"
+	ratings := "release_dates"
+	if kind == "tv" {
+		ratings = "content_ratings"
+	}
+	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(l), [2]string{"append_to_response", "images,videos," + ratings},
+		[2]string{"include_image_language", langs}, [2]string{"include_video_language", langs})
 	if err != nil {
 		return nil, err
 	}
@@ -496,16 +525,153 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		}
 	}
 	return map[string]any{
-		"tmdb_kind":   kind,
-		"tmdb_id":     id,
-		"overview":    ov,
-		"language":    m.cfg().TMDBLanguage,
-		"tmdb_title":  compat.FirstTruthy("", r["title"], r["name"]),
-		"tmdb_year":   resultYear(r),
-		"rating":      r["vote_average"],
-		"genres":      genres,
-		"poster_path": r["poster_path"],
+		"tmdb_kind":     kind,
+		"tmdb_id":       id,
+		"overview":      ov,
+		"language":      m.cfg().TMDBLanguage,
+		"tmdb_title":    compat.FirstTruthy("", r["title"], r["name"]),
+		"tmdb_year":     resultYear(r),
+		"rating":        r["vote_average"],
+		"genres":        genres,
+		"poster_path":   r["poster_path"],
+		"backdrop_path": r["backdrop_path"],
+		"logo_path":     tmdbLogo(r, l),
+		"trailer":       tmdbTrailer(r, l),
+		"age_rating":    tmdbAgeRating(r, kind, l),
+		"runtime":       tmdbRuntime(r, kind),
+		"tagline":       compat.FirstTruthy("", r["tagline"]),
+		"details_v":     detailsVersion,
 	}, nil
+}
+
+// langRank orders TMDB's images and videos: the TMDB language's first, then English, then those without one.
+func langRank(l string) func(v any) int {
+	mine := strings.SplitN(l, "-", 2)[0]
+	return func(v any) int {
+		switch s, _ := v.(string); s {
+		case mine:
+			return 0
+		case "en":
+			return 1
+		case "":
+			return 2
+		}
+		return 3
+	}
+}
+
+func objects(v any) []map[string]any {
+	list, _ := v.([]any)
+	out := make([]map[string]any, 0, len(list))
+	for _, x := range list {
+		if o, ok := x.(map[string]any); ok {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// tmdbLogo is the path of the title's logo, nil for none.
+func tmdbLogo(r map[string]any, l string) any {
+	images, _ := r["images"].(map[string]any)
+	logos := objects(images["logos"])
+	rank := langRank(l)
+	sort.SliceStable(logos, func(i, j int) bool { return rank(logos[i]["iso_639_1"]) < rank(logos[j]["iso_639_1"]) })
+	for _, lg := range logos {
+		if p := compat.Str(compat.FirstTruthy("", lg["file_path"])); p != "" && rank(lg["iso_639_1"]) < 3 {
+			return p
+		}
+	}
+	return nil
+}
+
+// tmdbTrailer is the YouTube key of the title's trailer (an official one first), nil for none.
+func tmdbTrailer(r map[string]any, l string) any {
+	videos, _ := r["videos"].(map[string]any)
+	list := []map[string]any{}
+	for _, v := range objects(videos["results"]) {
+		if v["site"] == "YouTube" && (v["type"] == "Trailer" || v["type"] == "Teaser") && compat.Truthy(v["key"]) {
+			list = append(list, v)
+		}
+	}
+	rank := langRank(l)
+	score := func(v map[string]any) int {
+		s := rank(v["iso_639_1"]) * 4
+		if v["type"] != "Trailer" {
+			s += 2
+		}
+		if v["official"] != true {
+			s++
+		}
+		return s
+	}
+	sort.SliceStable(list, func(i, j int) bool { return score(list[i]) < score(list[j]) })
+	if len(list) == 0 {
+		return nil
+	}
+	return list[0]["key"]
+}
+
+// tmdbAgeRating is the title's age rating ("14", "PG-13") in the country of the TMDB language, or else in the
+// United States; nil for none.
+func tmdbAgeRating(r map[string]any, kind, l string) any {
+	countries := []string{"US"}
+	if parts := strings.SplitN(l, "-", 2); len(parts) == 2 && parts[1] != "US" {
+		countries = []string{strings.ToUpper(parts[1]), "US"}
+	}
+	for _, c := range countries {
+		if kind == "tv" {
+			ratings, _ := r["content_ratings"].(map[string]any)
+			for _, x := range objects(ratings["results"]) {
+				if x["iso_3166_1"] == c && compat.Truthy(x["rating"]) {
+					return x["rating"]
+				}
+			}
+			continue
+		}
+		dates, _ := r["release_dates"].(map[string]any)
+		for _, x := range objects(dates["results"]) {
+			if x["iso_3166_1"] != c {
+				continue
+			}
+			for _, rd := range objects(x["release_dates"]) {
+				if compat.Truthy(rd["certification"]) {
+					return rd["certification"]
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// tmdbRuntime is a film's length, or a series' episodes', in minutes; nil when TMDB does not say.
+func tmdbRuntime(r map[string]any, kind string) any {
+	if kind == "tv" {
+		if list, _ := r["episode_run_time"].([]any); len(list) > 0 && compat.Truthy(list[0]) {
+			return list[0]
+		}
+		return nil
+	}
+	return compat.FirstTruthy(nil, r["runtime"])
+}
+
+// saveArt downloads the backdrop and logo of the disc's match, and removes those it no longer has. A failure is
+// only logged: the details are worth keeping without them.
+func (m *Metadata) saveArt(d *domain.Disc, meta map[string]any) {
+	for _, a := range []struct{ name, key, size string }{{"backdrop", "backdrop_path", "w1280"}, {"logo", "logo_path", "w500"}} {
+		p := compat.Str(compat.FirstTruthy("", meta[a.key]))
+		if p == "" {
+			_ = m.covers.SaveArt(d.ID, a.name, nil)
+			continue
+		}
+		data, err := m.movies.Image(p, a.size)
+		if err == nil {
+			err = m.covers.SaveArt(d.ID, a.name, data)
+		}
+		if err != nil {
+			log.Printf("WARNING: The %s of '%s' failed: %v", a.name, d.Title, err)
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------- CDs
@@ -796,6 +962,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 			}
 			meta["matched"] = byHand
 			meta["whole"] = true
+			m.saveArt(d, meta)
 		}
 		got, err := m.downloadPoster(d, pathV)
 		if err != nil {
@@ -818,9 +985,9 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 	return m.meta.Store(d.ID, meta)
 }
 
-// refreshDetails fetches the synopsis, genres, title and rating of the disc's TMDB match again,
-// in the TMDB language (the year stays as matched).
-func (m *Metadata) refreshDetails(id string, meta map[string]any) error {
+// refreshDetails fetches the details of the disc's TMDB match again (synopsis, genres, title, rating and the
+// disc page's extras), in the TMDB language (the year and the poster stay as matched).
+func (m *Metadata) refreshDetails(d *domain.Disc, meta map[string]any) error {
 	details, err := m.tmdbDetails(compat.Str(meta["tmdb_kind"]), meta["tmdb_id"])
 	if err != nil {
 		return err
@@ -831,7 +998,8 @@ func (m *Metadata) refreshDetails(id string, meta map[string]any) error {
 	for k, v := range details {
 		out[k] = v
 	}
-	return m.meta.Store(id, out)
+	m.saveArt(d, out)
+	return m.meta.Store(d.ID, out)
 }
 
 // EnrichAll looks up covers and details for the discs not looked up yet (in the background).
@@ -864,10 +1032,11 @@ func (m *Metadata) EnrichAll() {
 					!(compat.Truthy(old["miss"]) && !compat.Equal(old["searched"], domain.NewSearchTerms(d, "", rec).AutoTitle))
 			}
 			if skip {
-				// Details fetched in another language (or before the language was kept) are
-				// fetched again in the TMDB language, keeping the match and the poster.
-				if !isCD && compat.Truthy(old["tmdb_id"]) && !compat.Equal(old["language"], m.cfg().TMDBLanguage) {
-					if err := m.refreshDetails(d.ID, old); err != nil {
+				// Details fetched in another language (or before the language was kept), or before the
+				// disc page's extras, are fetched again in the TMDB language, keeping the match and the poster.
+				stale := !compat.Equal(old["language"], m.cfg().TMDBLanguage) || compat.Int(old["details_v"]) != detailsVersion
+				if !isCD && compat.Truthy(old["tmdb_id"]) && stale {
+					if err := m.refreshDetails(d, old); err != nil {
 						log.Printf("WARNING: Details failed for '%s': %v", d.Title, err)
 						time.Sleep(2 * time.Second)
 					}

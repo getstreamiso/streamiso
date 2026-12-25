@@ -57,7 +57,14 @@ export const ptBR: Record<keyof typeof en, string> = {
   // ------------------------------------------------------------------ library: cards and sections
   "watched.dvd": "Assistido",
   "watched.cd": "Ouvido",
-  "card.keys": "M: menu · E: editar · W: assistido · F: favorito",
+  "card.keys": "Enter: detalhes · P: reproduzir · M: menu · E: editar · W: assistido · F: favorito",
+  "dp.back": "Voltar",
+  "dp.hours": "{h} h {m} min",
+  "dp.minutes": "{m} min",
+  "dp.ageRating": "Classificação indicativa",
+  "dp.rating": "Nota no TMDB",
+  "dp.trailer": "Trailer",
+  "dp.closeTrailer": "Fechar o trailer",
   "card.startOver": "Começar do início",
   "card.leaveContinue.dvd": "Tirar de Continuar assistindo (começa do início na próxima vez)",
   "card.leaveContinue.cd": "Tirar de Continuar ouvindo (começa do início na próxima vez)",
@@ -126,6 +133,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "ed.posterSaved": "Pôster salvo.",
   "ed.confirmClear": "Remover todas as edições deste disco (inclusive o assistido e a capa própria)?",
   "ed.clear": "Limpar edições",
+  "ed.locked": "Bloqueado: editado à mão, as atualizações automáticas não o mudam. Clique para desbloquear e usar o que foi encontrado.",
+  "ed.unlock": "Desbloquear",
   "ed.saveFailed": "Não foi possível salvar.",
 
   // ------------------------------------------------------------------ library: the poster picker

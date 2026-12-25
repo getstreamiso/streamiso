@@ -12,7 +12,8 @@ function disc(over: Partial<Disc>): Disc {
   return {
     id: "d" + n, kind: "dvd", artist: "", track_count: 0, duration: null, title: "Film " + n, sort_title: "Film " + n,
     year: null, genres: [], synopsis: "", watched: false, favorite: false, libraries: ["Movies"], cover_fill: true, resume: null, tmdb_series: null,
-    season: null, disc: null, rating: null, label: "", size: 4.7e9, rel: "film" + n + ".iso", added: n, cover_v: 0,
+    season: null, disc: null, rating: null, backdrop: null, logo: null, trailer: null, age_rating: null, runtime: null, tagline: "",
+    label: "", size: 4.7e9, rel: "film" + n + ".iso", added: n, cover_v: 0,
     custom_cover: false, custom: {}, auto: { title: "", year: null, genres: [], synopsis: "" }, ...over,
   };
 }
