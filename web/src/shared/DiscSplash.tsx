@@ -70,7 +70,7 @@ export function DiscSplash({ disc, step, note, still }: { disc: SplashDisc | nul
             {SPLASH_STEPS.map((key, i) => (
               <li key={key} class={i < step ? "done" : i === step ? "now" : ""}>
                 <span class="mark" aria-hidden="true" />
-                {t(key)}
+                {t(key === "splash.connecting" && disc?.kind === "cd" ? "splash.connectingSound" : key)}
               </li>
             ))}
           </ol>

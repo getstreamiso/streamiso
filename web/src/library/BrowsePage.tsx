@@ -126,7 +126,7 @@ export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: 
 
   if (genre !== undefined) {
     return (
-      <div class="dp browse" ref={pageRef} role="dialog" aria-modal="true" aria-labelledby="bp-title" onKeyDown={onKey}>
+      <div class="dp browse" ref={pageRef} role="dialog" aria-labelledby="bp-title" onKeyDown={onKey}>
         {back}
         <div class="bp-body">
           <h1 id="bp-title" class="bp-genre">{genre}</h1>
@@ -137,7 +137,7 @@ export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: 
   }
 
   return (
-    <div class={"dp browse bp-person-page" + (who?.photo ? " has-backdrop" : "")} ref={pageRef} role="dialog" aria-modal="true"
+    <div class={"dp browse bp-person-page" + (who?.photo ? " has-backdrop" : "")} ref={pageRef} role="dialog"
       aria-labelledby="bp-title" onKeyDown={onKey}>
       <div class="dp-hero">{who?.photo && <div class="dp-blur" style={{ backgroundImage: "url(" + JSON.stringify(who.photo) + ")" }} />}</div>
       {back}

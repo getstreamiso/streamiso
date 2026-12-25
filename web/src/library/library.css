@@ -582,7 +582,9 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
 @media (hover: none) { .card-play-area { display: none; } }
 
 /* ---------- a disc's page (DiscPage.tsx) ---------- */
-.dp { position: fixed; inset: 0; z-index: 16; overflow-y: auto; background: var(--bg); }
+.dp { position: fixed; inset: var(--top, 0px) 0 0 0; z-index: 16; overflow-y: auto; background: var(--bg); }
+/* the bar stays over a page that is open: solid, the library behind it hidden */
+html.layer-open header.topbar { background: var(--bg); }
 .dp-hero { position: absolute; top: 0; left: 0; right: 0; height: min(70vh, 46rem); overflow: hidden;
   background-size: cover; background-position: center top; }
 .dp-hero::after { content: ""; position: absolute; inset: 0;
@@ -590,7 +592,7 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
     linear-gradient(to right, rgba(18, 19, 22, .85) 0%, rgba(18, 19, 22, 0) 60%); }
 .dp-blur { position: absolute; inset: -5rem; background-size: cover; background-position: center;
   filter: blur(3rem) saturate(1.2) brightness(.45); }
-.dp-back { position: fixed; top: 1.125rem; left: 1.5rem; z-index: 2; color: #fff; background: rgba(15, 15, 18, .6); }
+.dp-back { position: fixed; top: calc(var(--top, 0px) + 1.125rem); left: 1.5rem; z-index: 2; color: #fff; background: rgba(15, 15, 18, .6); }
 .dp-back:hover { background: rgba(15, 15, 18, .85); }
 .dp-body { position: relative; display: flex; gap: 2.75rem; align-items: flex-start;
   padding: clamp(6rem, 22vh, 14rem) 2.5rem 1rem; }
@@ -705,7 +707,7 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
 .dp-trailer iframe { width: min(92vw, 160vh); aspect-ratio: 16 / 9; border: 0; border-radius: 0.75rem; background: #000; }
 .dp-trailer-close { position: absolute; top: 1.125rem; right: 1.5rem; color: #fff; background: rgba(255, 255, 255, .15); font-size: 1.25rem; }
 @media (max-width: 700px) {
-  .dp-back { top: 0.75rem; left: 0.75rem; }
+  .dp-back { top: calc(var(--top, 0px) + 0.75rem); left: 0.75rem; }
   .dp-body { flex-direction: column; align-items: center; gap: 1.5rem; padding: 5rem 1rem 3rem; text-align: center; }
   .dp-cover { width: min(55vw, 15rem); }
   .dp-facts, .dp-actions { justify-content: center; }

@@ -200,7 +200,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
 
   return (
     <div id="disc-page" ref={pageRef} class={"dp" + (d.backdrop ? " has-backdrop" : "") + (cd ? " cd" : "")}
-      role="dialog" aria-modal="true" aria-labelledby="dp-title" onKeyDown={onKey}>
+      role="dialog" aria-labelledby="dp-title" onKeyDown={onKey}>
       <div class="dp-hero" style={d.backdrop ? { backgroundImage: "url(" + JSON.stringify(d.backdrop) + ")" } : undefined}>
         {!d.backdrop && <div class="dp-blur" style={{ backgroundImage: "url(\"/api/cover/" + d.id + "?v=" + d.cover_v + "\")" }} />}
       </div>

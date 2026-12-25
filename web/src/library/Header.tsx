@@ -1,6 +1,7 @@
-// The bar on top: the logo, a tab for the favorites and one for each library, the search, and the user's
+// The bar on top, on every page of the library (a disc's, a person's and a genre's open under it): the logo, a tab for the favorites and one for each library, the search, and the user's
 // button, whose menu holds the account, the settings, Refresh and the rest.
 import type { Ref } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { t } from "../shared/i18n";
 import type { IconName } from "../shared/icons";
 import { Icon } from "../shared/icons";
@@ -29,8 +30,19 @@ interface Props {
 
 export function Header(p: Props) {
   const searching = p.searchOpen || p.filter !== "";
+  // its height, for the pages that open under it (--top): it wraps on a narrow screen
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const measure = () => document.documentElement.style.setProperty("--top", el.offsetHeight + "px");
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   return (
-    <header class="topbar">
+    <header class="topbar" ref={bar}>
       <h1 class="brand"><img src="/static/logo.svg" alt="StreamISO" class="logo" /></h1>
       <nav class="tabs" role="tablist" aria-label={t("tabs.label")}>
         {p.tabs.map((tab) => (

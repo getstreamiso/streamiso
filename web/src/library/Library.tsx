@@ -42,9 +42,18 @@ interface Data {
 const FAVORITES = "favorites";
 const LIBRARY = "library=";
 
-/** The tab in the address (#favorites, #library=Movies), so a reload or the Back button keeps it. */
+const LAST_TAB = "streamisoTab";
+
+/** The tab in the address (#favorites, #library=Movies), so a reload or the Back button keeps it; else the one
+ * chosen last (the player goes back to the library's plain address). */
 function tabInAddress(): string {
-  return decodeURIComponent(window.location.hash.replace(/^#/, ""));
+  const tab = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+  if (tab) return tab;
+  try {
+    return localStorage.getItem(LAST_TAB) || "";
+  } catch {
+    return "";
+  }
 }
 
 /** What the splash of a disc that opens shows. */
@@ -153,8 +162,23 @@ export function Library({ me }: { me: Me }) {
 
   function chooseTab(key: string) {
     setTabKey(key);
+    setLayer(null); // a page open under the bar gives way to the tab
     history.replaceState(null, "", "#" + encodeURIComponent(key).replace(/%3D/g, "="));
+    try {
+      localStorage.setItem(LAST_TAB, key);
+    } catch {
+      /* the address keeps it anyway */
+    }
     window.scrollTo(0, 0);
+  }
+
+  // A search typed while a page is open shows the library's results: the page gives way.
+  function search(text: string) {
+    if (text && layer) {
+      history.replaceState(null, "");
+      setLayer(null);
+    }
+    setFilter(text);
   }
 
   function changePrefs(change: Partial<Prefs>) {
@@ -184,8 +208,9 @@ export function Library({ me }: { me: Me }) {
 
   // While a window is open, only it scrolls: the page behind would add a second scroll bar.
   useEffect(() => {
-    document.documentElement.classList.toggle("modal-open", !!editing || seasonOpen || pickerOpen || !!page);
-  }, [editing, seasonOpen, pickerOpen, page]);
+    document.documentElement.classList.toggle("modal-open", !!editing || seasonOpen || pickerOpen || !!layer);
+    document.documentElement.classList.toggle("layer-open", !!layer);
+  }, [editing, seasonOpen, pickerOpen, layer]);
 
   // A page whose disc is gone (removed, renamed away) closes.
   useEffect(() => {
@@ -432,7 +457,7 @@ export function Library({ me }: { me: Me }) {
         searchOpen={searchOpen}
         filter={filter}
         filterRef={filterRef}
-        onFilter={setFilter}
+        onFilter={search}
         onSearch={(open) => {
           setSearchOpen(open);
           if (open) setTimeout(() => filterRef.current?.focus(), 0);

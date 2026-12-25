@@ -8,6 +8,7 @@ export const en = {
   "loading": "Loading…",
   "splash.opening": "Opening the disc",
   "splash.connecting": "Connecting the picture",
+  "splash.connectingSound": "Connecting the sound",
   "splash.disc": "Disc {n}",
   "searching": "Searching…",
   "discs.one": "{n} disc",
