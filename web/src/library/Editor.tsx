@@ -5,6 +5,7 @@ import { api, errorText, json } from "../shared/api";
 import { formatSize } from "../shared/format";
 import { t } from "../shared/i18n";
 import { cmpText, DEFAULT_GENRES, genreTag, groupSiblings, seasonOf, seenLabel } from "./catalog";
+import { MatchPicker } from "./MatchPicker";
 import { Modal } from "./Modal";
 import { PosterPicker } from "./PosterPicker";
 
@@ -47,26 +48,27 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [lookupNote, setLookupNote] = useState("");
-  const [searching, setSearching] = useState(false);
+  const [matching, setMatching] = useState(false);
   const [picker, setPicker] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const postersRef = useRef<HTMLButtonElement>(null);
+  const lookupRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
-  useEffect(() => onPicker(picker), [picker]);
+  useEffect(() => onPicker(picker || matching), [picker, matching]);
 
-  // Escape closes the poster picker, or else the editor.
+  // Escape closes the poster picker, or else the editor (the search results handle their own).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || matching) return;
       e.preventDefault();
       if (picker) closePicker();
       else onClose(false);
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [picker]);
+  }, [picker, matching]);
 
   const pendingUrl = useMemo(() => (pendingFile ? URL.createObjectURL(pendingFile) : ""), [pendingFile]);
 
@@ -141,18 +143,22 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
     }
   }
 
-  async function lookup() {
-    setSearching(true);
-    setLookupNote("");
-    setError("");
-    try {
-      const res = await api<{ found: boolean; cover: boolean }>("/api/disc/" + d.id + "/lookup", json("POST", { query: query.trim() }));
-      await reload();
-      setLookupNote(t(!res.found ? "ed.lookupNone" : !res.cover ? "ed.lookupNoCover" : "ed.lookupFound"));
-    } catch (err) {
-      setError(errorText(err, t("ed.saveFailed")));
-    }
-    setSearching(false);
+  function closeMatches() {
+    setMatching(false);
+    setTimeout(() => lookupRef.current?.focus(), 0);
+  }
+
+  // A match replaced the details: the edits of these fields are gone, and the form shows what was found.
+  async function matched(cover: boolean) {
+    await reload();
+    setTitle("");
+    setYear("");
+    setGenres("");
+    setSynopsis("");
+    setPendingFile(null);
+    setRemoveCover(false);
+    setLookupNote(t(cover ? "ed.matched" : "ed.matchedNoCover"));
+    closeMatches();
   }
 
   const coverUrl = "/api/cover/" + d.id + "?v=" + d.cover_v;
@@ -232,9 +238,22 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
               </label>
               <div class="lookup">
                 <label class="grow">{t("ed.searchAs")}
-                  <input id="ed-query" type="text" maxLength={200} placeholder={t("ed.queryPlaceholder")} value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
+                  <input
+                    id="ed-query"
+                    type="text"
+                    maxLength={200}
+                    placeholder={t("ed.queryPlaceholder")}
+                    value={query}
+                    onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { // searches, rather than saving the form
+                        e.preventDefault();
+                        setMatching(true);
+                      }
+                    }}
+                  />
                 </label>
-                <button type="button" id="ed-lookup" disabled={searching} onClick={lookup}>{searching ? t("searching") : t("ed.searchAgain")}</button>
+                <button type="button" id="ed-lookup" ref={lookupRef} disabled={matching || (d.kind !== "cd" && !tmdbOn)} onClick={() => setMatching(true)}>{t("ed.search")}</button>
               </div>
               <p id="ed-lookup-note" class="muted small" hidden={!lookupNote}>{lookupNote}</p>
               <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{seenLabel(d)}</span></label>
@@ -250,6 +269,9 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, reload, onC
           </div>
         </form>
       </Modal>
+      {matching && (
+        <MatchPicker disc={d} query={query.trim()} onApplied={matched} onClose={closeMatches} />
+      )}
       {picker && (
         <PosterPicker
           disc={d}

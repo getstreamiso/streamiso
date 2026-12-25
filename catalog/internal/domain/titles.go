@@ -413,8 +413,14 @@ func IsPartOf(query, name string) bool {
 // name keeps the file's.
 func LocalizedTitle(d *Disc, meta map[string]any) string {
 	title := d.Title
+	if d.Kind == "cd" { // the cue sheet's, unless an album was picked by hand ("Search as")
+		if album, _ := meta["album_title"].(string); album != "" {
+			return album
+		}
+		return title
+	}
 	tmdbTitle, _ := meta["tmdb_title"].(string)
-	if !compat.Truthy(meta["tmdb_title"]) || d.Kind == "cd" {
+	if !compat.Truthy(meta["tmdb_title"]) {
 		return title
 	}
 	if tmdbTitle == "" {

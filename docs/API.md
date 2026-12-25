@@ -207,8 +207,10 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `tmdb_not_set` | 400 | | DVD lookups need a TMDB key in the settings |
 | `posters_need_video` | 400 | | Posters asked for an audio CD |
 | `lookup_busy` | 503 | | A background lookup is still running |
-| `lookup_failed` | 502 | `detail` | The lookup's service failed |
-| `search_failed` | 502 | `detail` | TMDB's search failed |
+| `search_failed` | 502 | `detail` | The search (TMDB, MusicBrainz) failed |
+| `invalid_match` | 400 | | Bad choice in `POST /api/disc/<id>/match` |
+| `match_not_found` | 404 | | TMDB or MusicBrainz has no such title or album |
+| `match_failed` | 502 | `detail` | The chosen title's details could not be fetched |
 | `poster_failed` | 502 | `detail` | The poster could not be fetched |
 | `poster_unavailable` | 502 | | TMDB did not send the poster |
 | `nothing_playing` | 409 | | A player command with nothing open |
@@ -333,7 +335,8 @@ the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from an
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
-| `POST /api/disc/<id>/lookup` | `{"query": "optional search text"}` | Searches TMDB (DVD, needs a TMDB key) or MusicBrainz (CD) again. Returns `{found, cover, disc}` |
+| `GET /api/disc/<id>/matches?query=` | none | "Search as": what TMDB (DVD, needs a TMDB key) or MusicBrainz (CD) finds for `query` (by default, what the disc is searched as), for the user to pick one; nothing changes. `{query, matches[], thumb_url}`: a DVD's matches are `{tmdb_kind, tmdb_id, title, year, poster_path, overview}` (images: `thumb_url` + `poster_path`), a CD's `{mbid, title, artist, year, thumb}` (`thumb`: a small cover on the Cover Art Archive, which may have none) |
+| `POST /api/disc/<id>/match` | `{"tmdb_kind": "movie", "tmdb_id": 597}` (DVD) or `{"mbid": "..."}` (CD), and `"cover": false` to keep the cover | Makes that match the disc's details: its title, year, genres and synopsis replace the edits of those four fields (the sort title, season, disc and cover setting stay). Unless `cover` is `false`, its poster or album cover becomes the cover, in place of an uploaded one. Background lookups never search again for a match picked this way. Returns `{cover, disc}`, `cover` telling whether a cover came with it |
 | `GET /api/disc/<id>/posters?query=` | none | DVD, needs a TMDB key. The posters to choose from: `{query, current, matches[], thumb_url, covered}`. `current` is the matched film or series `{tmdb_kind, tmdb_id, title, year, season, poster_path, posters[]}` (or `null`), `matches` the titles the search finds `{tmdb_kind, tmdb_id, title, year, poster_path}`. `query` defaults to what the disc is searched as. Image URLs are `thumb_url` + a poster path. `covered` is true when an uploaded cover or an image next to the ISO is shown instead. Posters in every language are listed, those in the TMDB language first. With `?tmdb_kind=movie&tmdb_id=597` instead, only that title's posters: `{posters[], thumb_url}` |
 | `POST /api/disc/<id>/poster` | `{"poster_path": "/abc.jpg", "tmdb_kind": "movie", "tmdb_id": 597}` | Uses that TMDB poster as the cover. A title other than the matched one becomes the match, with its details. Returns `{disc, covered}` |
 | `POST /api/disc/<id>/cover` | multipart form, file field `cover` (JPG, PNG, WebP, up to 8 MB) | Sets a custom cover |

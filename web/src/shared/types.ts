@@ -147,6 +147,27 @@ export interface PosterMatch {
   poster_path: string;
 }
 
+/** One of what "Search as" finds: a TMDB film or series (a DVD), or a MusicBrainz album (a CD). */
+export interface Match {
+  title: string;
+  year: string;
+  tmdb_kind?: "movie" | "tv";
+  tmdb_id?: number;
+  poster_path?: string;
+  overview?: string;
+  mbid?: string;
+  artist?: string;
+  /** An album's cover, a full URL; a film's poster is thumb_url + poster_path. */
+  thumb?: string;
+}
+
+/** GET /api/disc/<id>/matches */
+export interface MatchesAnswer {
+  query: string;
+  matches: Match[];
+  thumb_url: string;
+}
+
 export interface PosterChoices {
   query: string;
   current: (Omit<PosterMatch, "year"> & { year: string; season: number | null; posters: string[] }) | null;

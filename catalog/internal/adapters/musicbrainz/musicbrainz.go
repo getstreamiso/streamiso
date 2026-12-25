@@ -90,12 +90,22 @@ func setOf(ws []string) map[string]bool {
 	return m
 }
 
+// search gives the first album of searchAll.
 func (c *Client) search(title, artist string, strict bool) (*ports.AlbumHit, error) {
+	hits, err := c.searchAll(title, artist, strict, 8)
+	if err != nil || len(hits) == 0 {
+		return nil, err
+	}
+	return &hits[0], nil
+}
+
+// searchAll gives the release groups that match the title (and the artist, when given), best first.
+func (c *Client) searchAll(title, artist string, strict bool, limit int) ([]ports.AlbumHit, error) {
 	query := "releasegroup:" + lucene(title)
 	if artist != "" {
 		query += " AND artist:" + lucene(artist)
 	}
-	u := c.URL + "/release-group/?" + "query=" + url.QueryEscape(query) + "&fmt=json&limit=8"
+	u := c.URL + "/release-group/?" + "query=" + url.QueryEscape(query) + "&fmt=json&limit=" + fmt.Sprint(limit)
 	body, err := c.get(u, 15*time.Second, 0)
 	if err != nil {
 		return nil, err
@@ -108,6 +118,7 @@ func (c *Client) search(title, artist string, strict bool) (*ports.AlbumHit, err
 	wantTitle, wantArtist := Norm(title), Norm(artist)
 	wantWords := setOf(compat.Split(wantTitle))
 	groups, _ := data["release-groups"].([]any)
+	hits := []ports.AlbumHit{}
 	for _, g := range groups {
 		rg, ok := g.(map[string]any)
 		if !ok {
@@ -137,50 +148,123 @@ func (c *Client) search(title, artist string, strict bool) (*ports.AlbumHit, err
 		} else if got != wantTitle && !(domain.Subset(wantWords, gotWords) || domain.Subset(gotWords, wantWords)) {
 			continue
 		}
-		var names []string
-		credits, _ := rg["artist-credit"].([]any)
-		for _, c := range credits {
-			if cm, ok := c.(map[string]any); ok {
-				names = append(names, compat.StrOr(cm["name"], ""))
-			}
-		}
-		credit := strings.Join(names, " ")
+		credit := creditOf(rg)
 		if wantArtist != "" && !strings.Contains(Norm(credit), wantArtist) && !strings.Contains(wantArtist, Norm(credit)) {
 			continue
 		}
-		tags, _ := rg["tags"].([]any)
-		type tag struct {
-			name  any
-			count float64
+		hit, err := c.hitOf(rg)
+		if err != nil {
+			return nil, err
 		}
-		var ts []tag
-		for _, t := range tags {
-			if tm, ok := t.(map[string]any); ok {
-				c, _ := compat.ToFloat(tm["count"])
-				ts = append(ts, tag{tm["name"], c})
+		hits = append(hits, hit)
+	}
+	return hits, nil
+}
+
+// creditOf is the names of a release group's artists.
+func creditOf(rg map[string]any) string {
+	var names []string
+	credits, _ := rg["artist-credit"].([]any)
+	for _, a := range credits {
+		if am, ok := a.(map[string]any); ok {
+			names = append(names, compat.StrOr(am["name"], ""))
+		}
+	}
+	return strings.Join(names, " ")
+}
+
+// hitOf reads a release group of MusicBrainz's answers.
+func (c *Client) hitOf(rg map[string]any) (ports.AlbumHit, error) {
+	credit := creditOf(rg)
+	tags, _ := rg["tags"].([]any)
+	type tag struct {
+		name  any
+		count float64
+	}
+	var ts []tag
+	for _, t := range tags {
+		if tm, ok := t.(map[string]any); ok {
+			n, _ := compat.ToFloat(tm["count"])
+			ts = append(ts, tag{tm["name"], n})
+		}
+	}
+	sort.SliceStable(ts, func(i, j int) bool { return ts[i].count > ts[j].count })
+	genres := []string{}
+	for i, t := range ts {
+		if i >= 3 {
+			break
+		}
+		if compat.Truthy(t.name) {
+			genres = append(genres, compat.Title(compat.Str(t.name)))
+		}
+	}
+	year := compat.Slice(compat.StrOr(rg["first-release-date"], ""), 4)
+	if !compat.IsAllDigits(year) {
+		year = ""
+	}
+	id, ok := rg["id"]
+	if !ok {
+		return ports.AlbumHit{}, fmt.Errorf("'id'")
+	}
+	mbid := compat.Str(id)
+	return ports.AlbumHit{MBID: mbid, Title: compat.StrOr(rg["title"], ""), Artist: credit, Year: year, Genres: genres,
+		Thumb: c.CAAURL + "/release-group/" + url.PathEscape(mbid) + "/front-250"}, nil
+}
+
+// SearchAlbums lists the albums a search finds, for a choice by hand: those of the first title of Variants
+// that finds any, with the artist first and then without (cue sheets often carry a wrong or generic artist).
+func (c *Client) SearchAlbums(title, artist string) ([]ports.AlbumHit, error) {
+	if title == "" {
+		return nil, nil
+	}
+	first := true
+	for _, v := range Variants(title) {
+		artists := []string{""}
+		if artist != "" && !v.Strict {
+			artists = []string{artist, ""}
+		}
+		for _, a := range artists {
+			if !first {
+				time.Sleep(mbDelay)
+			}
+			first = false
+			hits, err := c.searchAll(v.Query, a, v.Strict, 15)
+			if err != nil || len(hits) > 0 {
+				return hits, err
 			}
 		}
-		sort.SliceStable(ts, func(i, j int) bool { return ts[i].count > ts[j].count })
-		genres := []string{}
-		for i, t := range ts {
-			if i >= 3 {
-				break
-			}
-			if compat.Truthy(t.name) {
-				genres = append(genres, compat.Title(compat.Str(t.name)))
-			}
-		}
-		year := compat.Slice(compat.StrOr(rg["first-release-date"], ""), 4)
-		if !compat.IsAllDigits(year) {
-			year = ""
-		}
-		id, ok := rg["id"]
-		if !ok {
-			return nil, fmt.Errorf("'id'")
-		}
-		return &ports.AlbumHit{MBID: compat.Str(id), Title: compat.StrOr(rg["title"], ""), Artist: credit, Year: year, Genres: genres}, nil
 	}
 	return nil, nil
+}
+
+var mbidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// Album gives one release group by its id; nil when MusicBrainz has none.
+func (c *Client) Album(mbid string) (*ports.AlbumHit, error) {
+	if !mbidRE.MatchString(mbid) {
+		return nil, nil
+	}
+	body, err := c.get(c.URL+"/release-group/"+mbid+"?inc=artist-credits+tags&fmt=json", 15*time.Second, 0)
+	if err != nil {
+		var h *ports.HTTPError
+		if errors.As(err, &h) && (h.Code == 404 || h.Code == 400) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	v, err := compat.DecodeJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	rg, _ := v.(map[string]any)
+	if rg == nil {
+		return nil, nil
+	}
+	hit, err := c.hitOf(rg)
+	if err != nil {
+		return nil, err
+	}
+	return &hit, nil
 }
 
 // LookupAlbum finds the best matching release group: the full title with the artist, then the

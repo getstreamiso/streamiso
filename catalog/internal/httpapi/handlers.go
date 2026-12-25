@@ -167,7 +167,29 @@ func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------------------------- lookups
 
-func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request) {
+var thumbRE = regexp.MustCompile(`/w\d+$`)
+
+// thumbURL is where TMDB's small images are: TMDB_IMAGE_URL's "w500" becomes "w185".
+func (s *Server) thumbURL() string { return thumbRE.ReplaceAllString(s.cfg.TMDBImg, "/w185") }
+
+// handleMatches lists what "Search as" finds, for the user to pick one (GET ?query=).
+func (s *Server) handleMatches(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	out, err := s.metadata.Matches(d, compat.Slice(compat.Strip(r.URL.Query().Get("query")), 200))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	out["thumb_url"] = s.thumbURL()
+	writeJSON(w, 200, out)
+}
+
+// handleMatch makes the match the user picked the disc's details, in place of the edited ones; with "cover"
+// (unless false) its poster also replaces the cover.
+func (s *Server) handleMatch(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
 	if d == nil {
 		return
@@ -176,19 +198,20 @@ func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	query := ""
-	if payload != nil {
-		query = compat.Slice(compat.Strip(compat.Str(compat.GetOr(payload, "query", ""))), 200)
-	}
-	found, cover, err := s.metadata.Lookup(d, query)
+	cover := payload == nil || payload["cover"] != false
+	got, err := s.metadata.Match(d, payload, cover)
 	if err != nil {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"found": found, "cover": cover, "disc": s.library.View(d, userOf(r).ID)})
+	if cover && got {
+		s.library.DeleteCover(d) // an uploaded cover would hide the new one
+	}
+	if err := s.library.ForgetDetails(d); err != nil {
+		panic(err)
+	}
+	writeJSON(w, 200, map[string]any{"cover": got, "disc": s.library.View(d, userOf(r).ID)})
 }
-
-var thumbRE = regexp.MustCompile(`/w\d+$`)
 
 func (s *Server) handlePosters(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
@@ -199,7 +222,7 @@ func (s *Server) handlePosters(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	thumbURL := thumbRE.ReplaceAllString(s.cfg.TMDBImg, "/w185") // TMDB_IMAGE_URL's "w500" becomes "w185"
+	thumbURL := s.thumbURL()
 	q := r.URL.Query()
 	kind, tmdbID := q.Get("tmdb_kind"), q.Get("tmdb_id")
 	if kind != "" || tmdbID != "" { // only the posters of one title: ?tmdb_kind=movie&tmdb_id=597

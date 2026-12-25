@@ -326,6 +326,28 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any, uid int64) (
 	return l.DiscView(d, lib, uid, l.own(uid)), nil
 }
 
+// ForgetDetails drops the edits of a disc's title, year, genres and synopsis, so those found online show: a
+// match chosen by hand replaces them. The sort title, season, disc number and cover setting stay.
+func (l *Library) ForgetDetails(d *domain.Disc) error {
+	l.lib.Lock()
+	defer l.lib.Unlock()
+	lib := l.lib.Load()
+	rec, _ := lib[d.FP].(map[string]any)
+	if rec == nil {
+		return nil
+	}
+	rec = compat.CopyMap(rec)
+	for _, k := range []string{"title", "year", "genres", "synopsis"} {
+		delete(rec, k)
+	}
+	if len(rec) > 0 {
+		lib[d.FP] = rec
+	} else {
+		delete(lib, d.FP)
+	}
+	return l.lib.Save(lib)
+}
+
 // SetFavorite makes a disc one of a user's favorites, or not.
 func (l *Library) SetFavorite(d *domain.Disc, uid int64, favorite bool) error {
 	return l.resume.SetFavorite(uid, d.FP, favorite)
