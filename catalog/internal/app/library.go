@@ -19,6 +19,7 @@ import (
 
 type Library struct {
 	dvd      ports.DVDMenus // a DVD's titles and chapters, for its page (nil: none shown)
+	thumbs   *Thumbs        // its chapters' stills (nil: none)
 	lib      ports.Library
 	meta     ports.Metadata
 	resume   ports.UserDiscs
@@ -251,6 +252,17 @@ func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
 // UseDVD gives the disc page the titles and chapters of a DVD, read from its IFO files.
 func (l *Library) UseDVD(dvd ports.DVDMenus) { l.dvd = dvd }
 
+// UseThumbs gives the disc page its chapters' stills.
+func (l *Library) UseThumbs(t *Thumbs) { l.thumbs = t }
+
+// ThumbsStatus is the progress of the chapters' stills (see Thumbs.Status).
+func (l *Library) ThumbsStatus() map[string]any {
+	if l.thumbs == nil {
+		return map[string]any{"available": false}
+	}
+	return l.thumbs.Status()
+}
+
 // Detail is what the disc page shows: the View, a CD's tracks, and a DVD's titles (with their chapters, their
 // title set's picture, sound and subtitles, and why one looks like an easter egg), which of them is the main one
 // and, for a series, its episodes.
@@ -267,7 +279,12 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 				"angles": t.Angles, "video": set.Video, "audio": nonNil(set.Audio), "subtitles": nonNil(set.Subtitles),
 				"egg": layout.Egg(&layout.Titles[i])})
 		}
-		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "episodes": l.episodes(d, layout, l.lib.Load())}
+		made, pending := l.thumbs.OfDisc(d, layout)
+		if pending > 0 {
+			l.thumbs.Hurry(d.ID) // its page is open: its stills first
+		}
+		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "episodes": l.episodes(d, layout, l.lib.Load()),
+			"thumbs": made, "thumbs_pending": pending}
 	}
 	return out
 }

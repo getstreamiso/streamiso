@@ -147,6 +147,12 @@ type Player interface {
 	PartMenu() error
 }
 
+// Frames takes a still from a piece of a disc image's video (an MPEG program stream, from byte from to byte to):
+// a small JPEG, for a chapter's thumbnail.
+type Frames interface {
+	Frame(path string, from, to int64) ([]byte, error)
+}
+
 // DVDMenus reads which menus a DVD image has, from its IFO files.
 type DVDMenus interface {
 	Layout(path string) (*domain.DVDLayout, error)

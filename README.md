@@ -221,6 +221,7 @@ are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL
 | Docker with Compose v2 | Runs both services |
 | `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image. Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
 | Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
+| FFmpeg 8.0 source (built in `alpine:3.23`, only MPEG decoding and JPEG encoding) | The chapters' thumbnails, in the catalog image |
 | Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built when the image is (`web/package.json`) |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
@@ -731,7 +732,8 @@ submit are licensed under the same terms (section 5 of the license).
 
 Third-party components keep their own licenses (see [`NOTICE`](NOTICE)). The player image installs libVLC, libdvdnav and
 libbluray (LGPL), FFmpeg and x264 (GPL, run as separate programs) and Java from their distributions; the player
-links LibVLCSharp (LGPL) and SIPSorcery (BSD) from NuGet.
+links LibVLCSharp (LGPL) and SIPSorcery (BSD) from NuGet. The catalog image builds a small FFmpeg (LGPL) from its
+source and runs it as a separate program for the chapters' thumbnails.
 
 ## Credits
 

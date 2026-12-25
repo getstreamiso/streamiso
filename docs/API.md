@@ -345,7 +345,7 @@ A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an imag
   "video": { "codec": "MPEG-2", "standard": "NTSC", "aspect": "4:3", "width": 720, "height": 480 },
   "audio": [ { "codec": "AC-3", "channels": 2, "lang": "pt", "kind": "" } ],
   "subtitles": [ { "lang": "pt", "kind": "" } ], "egg": "" } ],
-  "episodes": null }
+  "episodes": null, "thumbs": { "t1c1": "/api/disc/3dca5f54c298/thumb/t1c1?v=1766660000" }, "thumbs_pending": 0 }
 ```
 
 `main` is the longest title. `n` is the title as the player numbers it, `duration` and `chapters` (where each
@@ -367,6 +367,25 @@ episodes, in order, after the episodes of the season's discs before it:
 
 `play_all` is the title that plays them one after another (0 for none), `season` the season's episodes on TMDB,
 and `by_hand` whether the user numbered them (below).
+
+`thumbs` are the chapters' stills made so far, by name (`t<title>c<chapter>`): every chapter of the main title, and
+the first of each other title of 30 seconds or more. `thumbs_pending` is how many are still to make; opening the page
+puts the disc first in the queue (see `GET /api/thumbs`).
+
+### `GET /api/disc/<id>/thumb/<name>`
+
+A chapter's still (JPEG, 320 pixels wide), `name` as in `thumbs` above. 404 when it is not made.
+
+### `GET /api/thumbs`
+
+The progress of the chapters' stills, which the catalog makes in the background, one at a time: after each scan,
+for what is missing (a still is never made again).
+
+```json
+{ "available": true, "working": true, "done": 12, "total": 40, "disc": "Friends – Season 2, Disc 1" }
+```
+
+`available` is false when the catalog's image has no ffmpeg (then no stills are made, and nothing else is given).
 
 ### `PUT /api/disc/<id>/episodes`
 

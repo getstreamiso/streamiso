@@ -17,6 +17,8 @@ type DVDTitle struct {
 	Chapters []float64 `json:"chapters"` // where each chapter starts, in seconds from the title's start
 	// Refs are the commands of the disc that open the title: of its menus' buttons, and of its program chains
 	Refs []TitleRef `json:"-"`
+	// Spans are where each chapter's video is in the image: its first and last byte (for a frame of it)
+	Spans [][2]int64 `json:"-"`
 }
 
 // TitleRef is one command that opens a title.

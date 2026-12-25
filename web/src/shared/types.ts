@@ -84,7 +84,14 @@ export interface Disc {
 export interface DiscDetail extends Disc {
   tracks?: Track[];
   /** A DVD image's titles, as its IFO files say: absent for a Blu-ray, a CD or an image that cannot be read. */
-  dvd?: { titles: DVDTitle[]; main: number; episodes: DVDEpisodes | null };
+  dvd?: {
+    titles: DVDTitle[];
+    main: number;
+    episodes: DVDEpisodes | null;
+    /** the chapters' stills made ("t<title>c<chapter>" -> address), and how many are still to make */
+    thumbs: Record<string, string>;
+    thumbs_pending: number;
+  };
 }
 
 export interface DVDTitle {
