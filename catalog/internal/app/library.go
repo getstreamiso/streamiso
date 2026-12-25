@@ -286,7 +286,7 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 			l.thumbs.Hurry(d.ID) // its page is open: its stills first
 		}
 		out["langs"] = l.resume.Langs(uid, d.FP)
-		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "episodes": l.episodes(d, layout, l.lib.Load()),
+		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "menu_languages": nonNil(layout.MenuLanguages), "episodes": l.episodes(d, layout, l.lib.Load()),
 			"thumbs": made, "thumbs_pending": pending}
 	}
 	return out

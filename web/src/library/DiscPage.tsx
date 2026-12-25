@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Disc, DiscDetail, DiscLangs, DVDEpisodes, DVDTitle, PersonRef } from "../shared/types";
 import { api, json } from "../shared/api";
-import { SaveButton, useSave } from "../shared/SaveButton";
+import { useSave } from "../shared/SaveButton";
 import { fmtTime, formatSize } from "../shared/format";
 import { currentLang, t, tn } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
@@ -270,7 +270,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
             </ol>
           )}
 
-          {dvd && <DVDSections id={d.id} dvd={dvd} langs={langs} editable={!!actions.edit} onSaved={setDvd}
+          {dvd && <DVDSections id={d.id} dvd={dvd} langs={langs}
             play={(title, chapter) => actions.play(d, false, { title, chapter })} />}
 
         </div>
@@ -315,8 +315,6 @@ interface SectionsProps {
   id: string;
   dvd: NonNullable<DiscDetail["dvd"]>;
   langs: { chosen: DiscLangs; defaults: DiscLangs } | null;
-  editable: boolean; // the user may number the episodes by hand
-  onSaved(dvd: DiscDetail["dvd"]): void;
   play(title: number, chapter?: number): void;
 }
 
@@ -339,8 +337,7 @@ function TitleRow({ n, thumb, name, sub, length, label, onPlay }: {
 
 /** A DVD's episodes (a series) or chapters (of its main title), its other titles (the extras), the titles that look
  * like easter eggs, and what its picture, sound and subtitles are. */
-function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps) {
-  const [fixing, setFixing] = useState(false);
+function DVDSections({ id, dvd, langs, play }: SectionsProps) {
   const main = dvd.titles.find((x) => x.n === dvd.main);
   const eps = dvd.episodes;
   const extras = extraTitles(dvd.titles, dvd.main, eps);
@@ -350,7 +347,7 @@ function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps)
   const video = [v.codec, v.standard, v.aspect, v.width && v.height ? v.width + "×" + v.height : ""].filter(Boolean).join(" · ");
   // the chapters, numbered as the disc numbers them, but not one that starts in the last seconds (a few discs end so)
   const chapters = main.chapters.map((at, i) => ({ n: i + 1, at })).filter((c) => c.n === 1 || c.at < main.duration - 3);
-  const series = !!eps && (eps.list.length > 0 || editable);
+  const series = !!eps && eps.list.length > 0;
   // a title's still: shown once any is made or some are coming, else none (no ffmpeg on the server)
   const stills = Object.keys(dvd.thumbs).length > 0 || dvd.thumbs_pending > 0;
   const still = (title: number, chapter = 1) => (stills ? dvd.thumbs["t" + title + "c" + chapter] || "" : undefined);
@@ -362,28 +359,19 @@ function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps)
           <h2>
             {t("dp.episodes")}
             {eps.by_hand && <span class="muted small"> · {t("dp.byHand")}</span>}
-            {eps.play_all > 0 && !fixing && (
+            {eps.play_all > 0 && (
               <button type="button" class="small" onClick={() => play(eps.play_all)}>{t("dp.playAll")}</button>
             )}
-            {editable && !fixing && (
-              <button type="button" class="small" onClick={() => setFixing(true)}>{t("dp.fixEpisodes")}</button>
-            )}
           </h2>
-          {fixing
-            ? <FixEpisodes id={id} dvd={dvd} onDone={(next) => { if (next) onSaved(next); setFixing(false); }} />
-            : eps.list.length > 0
-              ? (
-                <ol class="dp-tracks dp-episode-list">
-                  {eps.list.map((x) => {
-                    const name = x.name || t("dp.episode", { n: x.episode });
-                    return (
-                      <TitleRow key={x.title + ":" + x.episode} n={x.episode} thumb={still(x.title)} name={name} sub={x.overview} length={x.duration}
-                        label={t("dp.playEpisode", { n: x.episode, name })} onPlay={() => play(x.title)} />
-                    );
-                  })}
-                </ol>
-              )
-              : <p class="muted">{t("dp.noEpisodes")}</p>}
+          <ol class="dp-tracks dp-episode-list">
+            {eps.list.map((x) => {
+              const name = x.name || t("dp.episode", { n: x.episode });
+              return (
+                <TitleRow key={x.title + ":" + x.episode} n={x.episode} thumb={still(x.title)} name={name} sub={x.overview} length={x.duration}
+                  label={t("dp.playEpisode", { n: x.episode, name })} onPlay={() => play(x.title)} />
+              );
+            })}
+          </ol>
         </section>
       )}
       {!(eps && eps.list.length > 0) && chapters.length > 1 && (
@@ -420,7 +408,8 @@ function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps)
           </ol>
         </section>
       )}
-      {langs && (main.audio.length > 1 || main.subtitles.length > 0) && <LangChoice id={id} main={main} {...langs} />}
+      {langs && (dvd.menu_languages.length > 1 || main.audio.length > 1 || main.subtitles.length > 0) &&
+        <LangChoice id={id} main={main} menus={dvd.menu_languages} {...langs} />}
       <section class="dp-section dp-tech">
         <h2>{t("dp.tech")}</h2>
         <dl>
@@ -438,9 +427,12 @@ function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps)
   );
 }
 
-/** The audio and subtitle languages the disc opens with, for this user: the default (the settings', or the disc's
- * own), or one of the main title's. Each choice is kept at once. */
-function LangChoice({ id, main, chosen, defaults }: { id: string; main: DVDTitle; chosen: DiscLangs; defaults: DiscLangs }) {
+/** The menu, audio and subtitle languages the disc opens with, for this user: the default (the settings', or the
+ * disc's own), or one the disc has (its menus', its main title's tracks). Each choice is kept at once. A choice
+ * shows only when the disc has more than one language for it (subtitles: any). */
+function LangChoice({ id, main, menus, chosen, defaults }: {
+  id: string; main: DVDTitle; menus: string[]; chosen: DiscLangs; defaults: DiscLangs;
+}) {
   const [cur, setCur] = useState(chosen);
   useEffect(() => setCur(chosen), [chosen.audio, chosen.subtitles]);
   const save = useSave();
@@ -449,6 +441,7 @@ function LangChoice({ id, main, chosen, defaults }: { id: string; main: DVDTitle
     if (keep && keep !== "off" && !out.includes(keep)) out.push(keep); // chosen in another title
     return out;
   };
+  const menu = list(menus, cur.menu);
   const audio = list(main.audio.map((a) => a.lang), cur.audio);
   const subs = list(main.subtitles.map((s) => s.lang), cur.subtitles);
   const dflt = (code: string) =>
@@ -464,13 +457,22 @@ function LangChoice({ id, main, chosen, defaults }: { id: string; main: DVDTitle
     <section class="dp-section dp-langs">
       <h2>{t("dp.langs")}</h2>
       <div class="dp-lang-row">
-        <label>
+        {menu.length > 1 && (
+          <label>
+            <span>{t("dp.menuLang")}</span>
+            <select value={cur.menu} onChange={(ev) => choose({ ...cur, menu: (ev.target as HTMLSelectElement).value })}>
+              <option value="">{dflt(defaults.menu)}</option>
+              {menu.map((c) => <option key={c} value={c}>{langName(c)}</option>)}
+            </select>
+          </label>
+        )}
+        {main.audio.length > 1 && <label>
           <span>{t("dp.audio")}</span>
           <select value={cur.audio} onChange={(ev) => choose({ ...cur, audio: (ev.target as HTMLSelectElement).value })}>
             <option value="">{dflt(defaults.audio)}</option>
             {audio.map((c) => <option key={c} value={c}>{langName(c)}</option>)}
           </select>
-        </label>
+        </label>}
         <label>
           <span>{t("dp.subtitles")}</span>
           <select value={cur.subtitles} onChange={(ev) => choose({ ...cur, subtitles: (ev.target as HTMLSelectElement).value })}>
@@ -488,55 +490,3 @@ function LangChoice({ id, main, chosen, defaults }: { id: string; main: DVDTitle
   );
 }
 
-/** Numbering a series disc's titles by hand: an episode (or none) for each title of two minutes or more. */
-function FixEpisodes({ id, dvd, onDone }: { id: string; dvd: NonNullable<DiscDetail["dvd"]>; onDone(next?: DiscDetail["dvd"]): void }) {
-  const eps = dvd.episodes!;
-  const numbered = new Map(eps.list.map((x) => [x.title, x.episode]));
-  const titles = dvd.titles.filter((x) => x.duration >= 120 || numbered.has(x.n));
-  const [chosen, setChosen] = useState<Record<number, number>>(() =>
-    Object.fromEntries(titles.map((x) => [x.n, numbered.get(x.n) || 0])));
-  const save = useSave();
-  const reset = useSave();
-  const first = useRef<HTMLSelectElement>(null);
-  useEffect(() => first.current?.focus(), []);
-
-  async function send(body: unknown, which: ReturnType<typeof useSave>) {
-    let next: DiscDetail | undefined;
-    const ok = await which.run(async () => {
-      next = await api<DiscDetail>("/api/disc/" + id + "/episodes", json("PUT", body));
-    });
-    if (ok && next) setTimeout(() => onDone(next!.dvd), 700);
-  }
-
-  return (
-    <form class="dp-fix" onSubmit={(ev) => {
-      ev.preventDefault();
-      send({ titles: Object.fromEntries(Object.entries(chosen).map(([k, v]) => [k, v])) }, save);
-    }}>
-      <ol class="dp-fix-list">
-        {titles.map((x, i) => (
-          <li key={x.n}>
-            <label for={"fix-" + x.n}>{t("dp.title", { n: x.n })} <span class="muted">{fmtTime(x.duration)}</span></label>
-            <select id={"fix-" + x.n} ref={i === 0 ? first : undefined} value={chosen[x.n]}
-              onChange={(ev) => setChosen({ ...chosen, [x.n]: Number((ev.target as HTMLSelectElement).value) })}>
-              <option value={0}>{t("dp.notEpisode")}</option>
-              {eps.season.map((s) => <option key={s.n} value={s.n}>{s.n + (s.name ? " · " + s.name : "")}</option>)}
-              {chosen[x.n] > 0 && !eps.season.some((s) => s.n === chosen[x.n]) &&
-                <option value={chosen[x.n]}>{chosen[x.n]}</option>}
-            </select>
-          </li>
-        ))}
-      </ol>
-      <div class="dp-fix-actions actions">
-        <SaveButton state={save.state} />
-        {eps.by_hand && (
-          <button type="button" class={"save-btn " + reset.state} disabled={reset.state === "busy"}
-            onClick={() => send({ titles: {} }, reset)}>
-            <span class="save-label">{t("dp.autoEpisodes")}</span>
-          </button>
-        )}
-        <button type="button" onClick={() => onDone()}>{t("cancel")}</button>
-      </div>
-    </form>
-  );
-}

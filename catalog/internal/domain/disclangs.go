@@ -1,8 +1,10 @@
 package domain
 
-// DiscLangs are the languages a user chose for one disc: its audio and its subtitles, as codes such as pt. Empty:
-// the settings' (dvd_audio_language, dvd_subtitle_language) apply. Subtitles SubtitlesOff: none.
+// DiscLangs are the languages a user chose for one disc: its menus', its audio and its subtitles, as codes such as
+// pt. Empty: the settings' (dvd_menu_language, dvd_audio_language, dvd_subtitle_language) apply. Subtitles
+// SubtitlesOff: none.
 type DiscLangs struct {
+	Menu      string `json:"menu"`
 	Audio     string `json:"audio"`
 	Subtitles string `json:"subtitles"`
 }
@@ -12,6 +14,9 @@ const SubtitlesOff = "off"
 
 // Check is an error if a language is not a code (or Subtitles not SubtitlesOff).
 func (l DiscLangs) Check() *ValueError {
+	if l.Menu != "" && !discLanguageRE.MatchString(l.Menu) {
+		return badSetting("menu", "use a two-letter code such as pt")
+	}
 	if l.Audio != "" && !discLanguageRE.MatchString(l.Audio) {
 		return badSetting("audio", "use a two-letter code such as pt")
 	}
@@ -25,6 +30,9 @@ func (l DiscLangs) Check() *ValueError {
 // chosen has none: the settings' applies, which the player starts with (see Settings.ForPlayer).
 func (l DiscLangs) PlayerOptions() []string {
 	var out []string
+	if l.Menu != "" {
+		out = append(out, "menu-language="+l.Menu)
+	}
 	if l.Audio != "" {
 		out = append(out, "audio-language="+l.Audio)
 	}

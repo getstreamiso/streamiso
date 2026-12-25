@@ -51,7 +51,7 @@ func (s *Server) detail(d *domain.Disc, r *http.Request) map[string]any {
 	out := s.library.Detail(d, userOf(r).ID)
 	if _, ok := out["langs"]; ok {
 		cur := s.settings.Get()
-		out["default_langs"] = domain.DiscLangs{Audio: cur.DVDAudioLanguage, Subtitles: cur.DVDSubtitleLanguage}
+		out["default_langs"] = domain.DiscLangs{Menu: cur.DVDMenuLanguage, Audio: cur.DVDAudioLanguage, Subtitles: cur.DVDSubtitleLanguage}
 	}
 	return out
 }
@@ -67,7 +67,9 @@ func (s *Server) handleLangs(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "invalid_json", "Invalid JSON")
 		return
 	}
-	langs.Audio, langs.Subtitles = strings.ToLower(strings.TrimSpace(langs.Audio)), strings.ToLower(strings.TrimSpace(langs.Subtitles))
+	for _, l := range []*string{&langs.Menu, &langs.Audio, &langs.Subtitles} {
+		*l = strings.ToLower(strings.TrimSpace(*l))
+	}
 	if err := s.library.SetLangs(d, userOf(r).ID, langs); err != nil {
 		answerError(w, err)
 		return

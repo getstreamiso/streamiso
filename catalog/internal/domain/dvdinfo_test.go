@@ -89,7 +89,8 @@ func TestTrackLang(t *testing.T) {
 			t.Errorf("TrackLang(%v, %#x) = %q, %v; want %q, %v", c.audio, c.id, got, ok, c.want, c.ok)
 		}
 	}
-	if (DiscLangs{Audio: "pt", Subtitles: "off"}).Check() != nil || (DiscLangs{Subtitles: "none"}).Check() == nil {
+	if (DiscLangs{Menu: "pt", Audio: "pt", Subtitles: "off"}).Check() != nil || (DiscLangs{Subtitles: "none"}).Check() == nil ||
+		(DiscLangs{Menu: "Pt1"}).Check() == nil {
 		t.Error("Check")
 	}
 }

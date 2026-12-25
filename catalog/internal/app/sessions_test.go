@@ -197,7 +197,7 @@ func TestDiscLanguages(t *testing.T) {
 	if err := library.SetLangs(d, 1, domain.DiscLangs{Audio: "pt-br"}); err == nil {
 		t.Error("a language that is not a code was kept")
 	}
-	if err := library.SetLangs(d, 1, domain.DiscLangs{Subtitles: domain.SubtitlesOff}); err != nil {
+	if err := library.SetLangs(d, 1, domain.DiscLangs{Menu: "es", Subtitles: domain.SubtitlesOff}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +205,7 @@ func TestDiscLanguages(t *testing.T) {
 	if _, err := p.Play(d, false, nil, 1); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(state.opts, " ") != "sub-language=none" {
+	if strings.Join(state.opts, " ") != "menu-language=es sub-language=none" {
 		t.Errorf("opened with %q", state.opts)
 	}
 	for _, c := range []map[string]any{{"action": "audio", "value": 0xBD82}, {"action": "subtitle", "value": 0xBD21}} {
@@ -213,7 +213,7 @@ func TestDiscLanguages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := db.UserDiscs().Langs(1, d.FP); got != (domain.DiscLangs{Audio: "pt", Subtitles: "pt"}) {
+	if got := db.UserDiscs().Langs(1, d.FP); got != (domain.DiscLangs{Menu: "es", Audio: "pt", Subtitles: "pt"}) {
 		t.Errorf("kept %+v", got)
 	}
 	if err := p.Command(map[string]any{"action": "subtitle", "value": -1}); err != nil {
@@ -228,7 +228,7 @@ func TestDiscLanguages(t *testing.T) {
 	if _, err := p.Play(d, false, nil, 1); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(state.opts, " ") != "audio-language=pt sub-language=none" {
+	if strings.Join(state.opts, " ") != "menu-language=es audio-language=pt sub-language=none" {
 		t.Errorf("opened with %q", state.opts)
 	}
 }
