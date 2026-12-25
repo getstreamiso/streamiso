@@ -700,8 +700,11 @@ image. Whether you may use it depends on your country. Unprotected images work o
 - A user's avatar, chosen from a gallery. A scheduled task makes the gallery from the people and characters of the
   discs: the actors' photos for films and live series, and the characters themselves for cartoons (not the voice
   actors)
-- The TV apps (Samsung, LG) and the Android app with the web page's experience: choosing a disc opens its page, with
-  the details, chapters, extras, episodes and cast, as on the web
+- The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
+  of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
+  as on the web
+- One address per server in every app: no second (Tailscale) address. The app asks for the server the first time it
+  starts, and it is changed in the app's settings
 
 ## Project layout
 
