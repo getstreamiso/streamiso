@@ -693,6 +693,15 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 - More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
+- SyncPlay, as in Jellyfin: watch a session together as a group, with who may control it, and the TVs (HLS) kept
+  in step with the browsers (needs the multiple sessions)
+- Invite a user: a link that opens the sign-up with the account already filled in (name, libraries, rights) or
+  empty, where the guest picks a name and makes a password
+- A user's avatar, chosen from a gallery. A scheduled task makes the gallery from the people and characters of the
+  discs: the actors' photos for films and live series, and the characters themselves for cartoons (not the voice
+  actors)
+- The TV apps (Samsung, LG) and the Android app with the web page's experience: choosing a disc opens its page, with
+  the details, chapters, extras, episodes and cast, as on the web
 
 ## Project layout
 
