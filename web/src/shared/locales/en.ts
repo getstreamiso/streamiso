@@ -226,11 +226,6 @@ export const en = {
 
   // ------------------------------------------------------------------ player
   "menu.title": "Main menu",
-  "menu.root": "Menu of this part",
-  "menu.chapters": "Chapters",
-  "menu.audio": "Audio menu",
-  "menu.subtitles": "Subtitles menu",
-  "menu.angle": "Angles",
   "menu.popup": "Pop-up menu",
   "pl.notAvailable": "Not available",
   "pl.off": "Off",
@@ -511,7 +506,6 @@ export const en = {
   "err.unknown_action": "Unknown action",
   "err.bad_command": "The player did not understand the command",
   "err.unknown_menu": "Unknown menu",
-  "err.no_such_menu": "This part of the disc has no such menu",
   "err.bluray_use_menu": "Use the menu button: on a Blu-ray it opens the disc's pop-up menu",
   "err.last_track": "This is the last track",
   "err.hls_not_set": "Plain video is not set up on this server: see HLS in the README",

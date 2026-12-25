@@ -167,7 +167,6 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 		if v, err := parseVTS(data, menuLanguage); err == nil {
 			vtsIFO[n] = data
 			videoAt[n] = int64(e.lba) + int64(u32(data, 0xC4))
-			layout.SetMenus[n] = v.menus
 			for _, l := range v.menuLangs {
 				if !slices.Contains(layout.MenuLanguages, l) {
 					layout.MenuLanguages = append(layout.MenuLanguages, l)
@@ -210,45 +209,6 @@ func u32(b []byte, at int) int {
 	return int(binary.BigEndian.Uint32(b[at:]))
 }
 
-// The menu types of a PGC's entry id (its low bits, with 0x80 set on a menu's entry PGC).
-var menuTypes = map[byte]string{2: domain.MenuTitle, 3: domain.MenuRoot, 4: domain.MenuSubtitles, 5: domain.MenuAudio,
-	6: domain.MenuAngle, 7: domain.MenuChapters}
-
-// menusOf reads a menu PGCI unit table (PGCI_UT) at offset at: the menus of the language unit the player
-// uses, which is menuLanguage's, else the first (as libdvdnav does).
-func menusOf(b []byte, at int, menuLanguage string) map[string]bool {
-	out := map[string]bool{}
-	if at <= 0 || at >= len(b) {
-		return out
-	}
-	units := u16(b, at)
-	if units == 0 || units > 100 {
-		return out
-	}
-	unit := at + 8
-	for i := 0; i < units; i++ {
-		e := at + 8 + i*8
-		if e+2 <= len(b) && menuLanguage != "" && strings.EqualFold(string(b[e:e+2]), menuLanguage) {
-			unit = e
-			break
-		}
-	}
-	pgcit := at + u32(b, unit+4)
-	n := u16(b, pgcit)
-	for i := 0; i < n && i < 1000; i++ {
-		e := pgcit + 8 + i*8
-		if e >= len(b) {
-			break
-		}
-		if id := b[e]; id&0x80 != 0 {
-			if t, ok := menuTypes[id&0x0f]; ok {
-				out[t] = true
-			}
-		}
-	}
-	return out
-}
-
 // menuLanguages are the languages of a menu PGCI unit table's units (codes such as "pt"), added to into in
 // order, once each.
 func menuLanguages(b []byte, at int, into []string) []string {
@@ -270,8 +230,7 @@ func parseVMG(b []byte, menuLanguage string) (l *domain.DVDLayout, sets, inSet [
 	if len(b) < 0x100 || string(b[:12]) != "DVDVIDEO-VMG" {
 		return nil, nil, nil, errors.New("VIDEO_TS.IFO is not a video manager")
 	}
-	l = &domain.DVDLayout{SetMenus: map[int]map[string]bool{}, Sets: map[int]domain.DVDSet{}}
-	l.TitleMenu = menusOf(b, u32(b, 0xC8)*sectorSize, menuLanguage)[domain.MenuTitle]
+	l = &domain.DVDLayout{Sets: map[int]domain.DVDSet{}}
 	l.MenuLanguages = menuLanguages(b, u32(b, 0xC8)*sectorSize, nil)
 	srpt := u32(b, 0xC4) * sectorSize
 	seen := map[int]bool{}
@@ -304,21 +263,18 @@ type vtsTitle struct {
 }
 
 type vtsInfo struct {
-	menus     map[string]bool
 	menuLangs []string // the languages its menus are in
 	set       domain.DVDSet
 	titles    map[int]vtsTitle // by the title's number within the set
 }
 
-// parseVTS reads a title set's VTS_nn_0.IFO: which menus of its own it has, its picture, sound and subtitles, and
+// parseVTS reads a title set's VTS_nn_0.IFO: the languages of its menus, its picture, sound and subtitles, and
 // the chapters of its titles.
 func parseVTS(b []byte, menuLanguage string) (*vtsInfo, error) {
 	if len(b) < 0x300 || string(b[:12]) != "DVDVIDEO-VTS" {
 		return nil, errors.New("not a title set")
 	}
-	menus := menusOf(b, u32(b, 0xD0)*sectorSize, menuLanguage)
-	delete(menus, domain.MenuTitle) // only the video manager's Title menu is the disc's
-	return &vtsInfo{menus: menus, menuLangs: menuLanguages(b, u32(b, 0xD0)*sectorSize, nil), set: vtsAttributes(b), titles: vtsTitles(b)}, nil
+	return &vtsInfo{menuLangs: menuLanguages(b, u32(b, 0xD0)*sectorSize, nil), set: vtsAttributes(b), titles: vtsTitles(b)}, nil
 }
 
 var audioCodecs = map[byte]string{0: "AC-3", 2: "MPEG-1", 3: "MPEG-2", 4: "LPCM", 6: "DTS"}

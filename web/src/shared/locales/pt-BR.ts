@@ -227,11 +227,6 @@ export const ptBR: Record<keyof typeof en, string> = {
 
   // ------------------------------------------------------------------ player
   "menu.title": "Menu principal",
-  "menu.root": "Menu desta parte",
-  "menu.chapters": "Capítulos",
-  "menu.audio": "Menu de áudio",
-  "menu.subtitles": "Menu de legendas",
-  "menu.angle": "Ângulos",
   "menu.popup": "Menu pop-up",
   "pl.notAvailable": "Não disponível",
   "pl.off": "Desligadas",
@@ -512,7 +507,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   "err.unknown_action": "Ação desconhecida",
   "err.bad_command": "O player não entendeu o comando",
   "err.unknown_menu": "Menu desconhecido",
-  "err.no_such_menu": "Esta parte do disco não tem esse menu",
   "err.bluray_use_menu": "Use o botão de menu: num Blu-ray ele abre o menu pop-up do disco",
   "err.last_track": "Esta é a última faixa",
   "err.hls_not_set": "O vídeo simples não está configurado neste servidor: veja HLS no README",

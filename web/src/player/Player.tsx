@@ -20,14 +20,9 @@ const ICON = {
   fsExit: <svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z" /></svg>,
 };
 
-// The names of a disc's menus (docs/API.md). "root" is the menu of the part of a DVD playing (film or extra).
+// The names of a Blu-ray's menus (docs/API.md); a DVD has its main menu only, which the button opens.
 const MENU_NAME: Record<DVDMenuId, Key> = {
   title: "menu.title",
-  root: "menu.root",
-  chapters: "menu.chapters",
-  audio: "menu.audio",
-  subtitles: "menu.subtitles",
-  angle: "menu.angle",
   popup: "menu.popup",
 };
 
