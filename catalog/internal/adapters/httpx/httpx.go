@@ -2,6 +2,7 @@
 package httpx
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"streamiso/internal/ports"
@@ -16,6 +17,11 @@ func Get(rawURL string, headers map[string]string, timeout time.Duration, limit 
 	if err != nil {
 		return nil, err
 	}
+	return do(req, headers, timeout, limit)
+}
+
+func do(req *http.Request, headers map[string]string, timeout time.Duration, limit int64) ([]byte, error) {
+	rawURL := req.URL.String()
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -35,4 +41,14 @@ func Get(rawURL string, headers map[string]string, timeout time.Duration, limit 
 		r = io.LimitReader(resp.Body, limit+1)
 	}
 	return io.ReadAll(r)
+}
+
+// Post sends body (JSON) to a URL and reads the answer, as Get does.
+func Post(rawURL string, body []byte, headers map[string]string, timeout time.Duration, limit int64) ([]byte, error) {
+	req, err := http.NewRequest("POST", rawURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return do(req, headers, timeout, limit)
 }

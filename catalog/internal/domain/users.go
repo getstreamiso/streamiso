@@ -37,6 +37,7 @@ type User struct {
 	// JellyfinID links the account to a Jellyfin user, whose password it logs in with ("" for an account of
 	// StreamISO's own, with its own password).
 	JellyfinID string
+	Avatar     string // the id of the avatar the user chose (domain.Avatar), or "" for none
 }
 
 // AccessKind is the kind a disc counts as for access: a Blu-ray apart from DVDs.

@@ -163,7 +163,7 @@ func userView(u *domain.User) map[string]any {
 		kinds[i] = k
 	}
 	return map[string]any{"id": u.ID, "name": u.Name, "admin": u.Admin, "can_edit": u.MayEdit(), "kinds": kinds,
-		"lang": u.Lang, "created": u.Created, "jellyfin": u.JellyfinID != ""}
+		"lang": u.Lang, "created": u.Created, "jellyfin": u.JellyfinID != "", "avatar": avatarURL(u.Avatar)}
 }
 
 // secure: the browser reached the server over HTTPS (itself, or a reverse proxy that says so).

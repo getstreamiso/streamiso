@@ -13,14 +13,14 @@ import (
 
 // ---------------------------------------------------------------------------------- accounts
 
-const userCols = "id, name, admin, can_edit, kinds, lang, created, jellyfin_id"
+const userCols = "id, name, admin, can_edit, kinds, lang, created, jellyfin_id, avatar"
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanUser(row scanner, extra ...any) (*domain.User, error) {
 	var u domain.User
 	var kinds string
-	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created, &u.JellyfinID}, extra...)
+	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created, &u.JellyfinID, &u.Avatar}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -122,7 +122,7 @@ func (s *Store) CreateSession(hash string, ss *domain.Session) error {
 
 func (s *Store) SessionByToken(hash string) (*domain.Session, *domain.User, error) {
 	var ss domain.Session
-	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, u.jellyfin_id, "+sessionCols+
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, u.jellyfin_id, u.avatar, "+sessionCols+
 		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), sessionDest(&ss)...)
 	if err != nil || u == nil {
 		return nil, nil, err

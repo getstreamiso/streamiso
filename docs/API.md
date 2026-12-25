@@ -34,10 +34,11 @@ administrator to rename one of them); a StreamISO account's name always goes to 
 A user, as these routes give it:
 
 ```json
-{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620, "jellyfin": false}
+{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620, "jellyfin": false, "avatar": "/api/avatars/tvdb-7240/image"}
 ```
 
-`lang` is the interface's language (`en`, `pt-BR`), or `""` for the browser's.
+`lang` is the interface's language (`en`, `pt-BR`), or `""` for the browser's. `avatar` is the address of the picture
+of the avatar the user chose (below), or `null` for none.
 
 | Route | Who | What |
 |---|---|---|
@@ -52,6 +53,9 @@ A user, as these routes give it:
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
 | `GET /api/me` | a user | The user, and a `media_token` |
 | `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name or language |
+| `PUT /api/me/avatar` | a user | `{"avatar": "<id>"}`: takes an avatar of the gallery as one's own (`404 unknown_avatar` for one it does not have); `""` for none. Answers the user |
+| `GET /api/avatars` | a user | The avatars' gallery (below) |
+| `GET /api/avatars/<id>/image` | a user (or `?t=<media_token>`) | An avatar's picture |
 | `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) |
 | `GET /api/me/devices` | a user | `{"devices": [...]}`: one's browsers and apps, last used first (below) |
 | `DELETE /api/me/devices/<id>` | a user | Logs one of them out (`404 no_such_device` for anyone else's) |
@@ -81,6 +85,25 @@ A device, as these routes give it:
 `kind` is `web` (a browser), `app` or `key`; `name` is what the app called its device (empty for a browser:
 the page names it from `agent`); `addr` and `seen` are where and when it was last used (`seen` is kept to
 the minute); `current` marks the device that asked.
+
+### Avatars
+
+The gallery a user picks an avatar from, made by the `avatars` task from the films and series of the library that
+TMDB matched, at most 8 a title. A film or series with actors gives its first actors with a photo (TMDB). A cartoon
+(TMDB's genre Animation) gives its main characters, never its voice actors: for an anime (original language Japanese)
+AniList's main characters, then, for a series, TVDB's regular characters (featured first; needs `tvdb_key`) and
+fanart.tv's character art (the most liked 4, with no names; needs `fanart_key`). Pictures are downloaded once. A
+title that leaves the library takes its avatars with it, but for those a user chose.
+
+```json
+{"avatars": [
+  {"id": "tmdb-6384", "name": "Keanu Reeves", "role": "Neo", "title": "Matrix", "image": "/api/avatars/tmdb-6384/image"},
+  {"id": "tvdb-7240", "name": "Homer Simpson", "role": "", "title": "Os Simpsons", "image": "/api/avatars/tvdb-7240/image"}
+]}
+```
+
+By title, then in each title's order. `role` is the character an actor plays; `name` is `""` for a picture with no
+name.
 
 ## Apps
 
@@ -136,6 +159,8 @@ The settings live in the database, and change only from the settings screen or t
 | Field | Meaning |
 |---|---|
 | `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
+| `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: the characters of cartoon series, for the avatars |
+| `fanart_key` | fanart.tv API key: the character art of cartoon series, for the avatars |
 | `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups). MusicBrainz refuses most searches without one, so "Search as" for CDs needs it |
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
 | `stream_fps` | Frames per second, 10 to 60 |
@@ -163,7 +188,8 @@ Work the server does on its own, as Jellyfin's scheduled tasks (administrators o
 | `scan` | Scans the libraries and reads each DVD's IFO files (titles, chapters, extras, languages) | every 6 hours |
 | `metadata` | Fetches again what TMDB says of every DVD (keeping its match and poster), looks up the ones not looked up, downloads the cast's photos | every 168 hours |
 | `thumbs` | Makes the chapters' stills still missing | after a scan with changes |
-| `cleanup` | Deletes downloaded images nothing uses (discs no longer in a library, people on no disc, stills no longer made); skipped while a library folder is away | every 168 hours |
+| `avatars` | Makes the avatars' gallery (below); skipped without a TMDB key | every 24 hours |
+| `cleanup` | Deletes downloaded images nothing uses (discs no longer in a library, people on no disc, stills no longer made, avatars no longer in the gallery); skipped while a library folder is away | every 168 hours |
 | `backup` | Copies the database to `DATA_DIR/backups`, keeping the newest 7 | daily at 03:00 |
 | `optimize` | `ANALYZE` and `VACUUM` of the database | every 168 hours |
 | `updates` | Asks GitHub for the newest release | at start, every 24 hours |
@@ -262,6 +288,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
 | `unknown_menu` | 400 | | A menu id it does not know |
 | `unknown_task` | 404 | | A scheduled task id it does not know |
+| `unknown_avatar` | 404 | | An avatar id the gallery does not have |
 | `bluray_use_menu` | 400 | | `return` on a Blu-ray, which has only the pop-up menu |
 | `last_track` | 400 | | `track_next` on a CD's last track |
 | `hls_not_set` | 501 | | Plain video is not set up |

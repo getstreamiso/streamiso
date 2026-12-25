@@ -1,0 +1,328 @@
+// Package characters finds the main characters of a film or series, with their pictures, for the avatars' gallery
+// (ports.CharacterSource): AniList for anime (no key), TVDB for series (a key, and a subscriber's PIN for a key of
+// that kind), and fanart.tv's character art for series (a key). It also downloads the pictures (ports.Images).
+package characters
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"streamiso/internal/adapters/httpx"
+	"streamiso/internal/config"
+	"streamiso/internal/domain"
+	"streamiso/internal/ports"
+)
+
+const timeout = 20 * time.Second
+
+func headers() map[string]string {
+	return map[string]string{"User-Agent": "streamiso/" + config.Version, "Accept": "application/json"}
+}
+
+var keyRE = regexp.MustCompile(`^[0-9a-z]{1,40}$`)
+
+// key is a source's id as an avatar's id may hold it, or "".
+func key(v any) string {
+	var s string
+	switch x := v.(type) {
+	case string:
+		s = x
+	case float64:
+		s = strconv.FormatInt(int64(x), 10)
+	case json.Number:
+		s = x.String()
+	}
+	s = strings.ToLower(s)
+	if !keyRE.MatchString(s) {
+		return ""
+	}
+	return s
+}
+
+// add appends c when it has a key and a picture, up to the most a title gives.
+func add(out []ports.Character, c ports.Character) []ports.Character {
+	if c.Key == "" || c.Image == "" || len(out) >= domain.MaxAvatarsPerTitle {
+		return out
+	}
+	for _, x := range out {
+		if x.Key == c.Key {
+			return out
+		}
+	}
+	return append(out, c)
+}
+
+func notFound(err error) bool {
+	var h *ports.HTTPError
+	return errors.As(err, &h) && h.Code == 404
+}
+
+// ---------------------------------------------------------------------------------- AniList (anime)
+
+// AniList asks AniList's GraphQL API for an anime's main characters. It needs no key.
+type AniList struct {
+	API string // https://graphql.anilist.co
+}
+
+func (a *AniList) Name() string { return "anilist" }
+func (a *AniList) Ready() bool  { return a.API != "" }
+
+const anilistQuery = `query ($search: String) {
+  Media(search: $search, type: ANIME) {
+    characters(role: MAIN, sort: [ROLE, RELEVANCE, ID], perPage: 25) {
+      nodes { id name { full } image { large } }
+    }
+  }
+}`
+
+// Characters searches by the English title, then by the original one.
+func (a *AniList) Characters(t ports.TitleRef) ([]ports.Character, error) {
+	for _, title := range []string{t.Title, t.OriginalTitle} {
+		if strings.TrimSpace(title) == "" {
+			continue
+		}
+		out, err := a.search(title)
+		if err != nil || len(out) > 0 {
+			return out, err
+		}
+	}
+	return nil, nil
+}
+
+func (a *AniList) search(title string) ([]ports.Character, error) {
+	body, _ := json.Marshal(map[string]any{"query": anilistQuery, "variables": map[string]any{"search": title}})
+	data, err := httpx.Post(a.API, body, headers(), timeout, 1<<20)
+	if notFound(err) {
+		return nil, nil // nothing found by that title
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Data struct {
+			Media *struct {
+				Characters struct {
+					Nodes []struct {
+						ID   any `json:"id"`
+						Name struct {
+							Full string `json:"full"`
+						} `json:"name"`
+						Image struct {
+							Large string `json:"large"`
+						} `json:"image"`
+					} `json:"nodes"`
+				} `json:"characters"`
+			} `json:"Media"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, err
+	}
+	if r.Data.Media == nil {
+		return nil, nil
+	}
+	var out []ports.Character
+	for _, n := range r.Data.Media.Characters.Nodes {
+		if strings.Contains(n.Image.Large, "/default.") {
+			continue // AniList's picture for a character it has none of
+		}
+		out = add(out, ports.Character{Key: key(n.ID), Name: n.Name.Full, Image: n.Image.Large})
+	}
+	return out, nil
+}
+
+// ---------------------------------------------------------------------------------- TVDB (series)
+
+// TVDB asks TheTVDB's API (v4) for a series' characters: the regular cast's, featured first.
+type TVDB struct {
+	API     string // https://api4.thetvdb.com/v4
+	Artwork string // https://artworks.thetvdb.com, for pictures given by their path
+	Key     func() string
+	PIN     func() string // a subscriber's PIN, for the keys that need one; "" for none
+
+	mu       sync.Mutex
+	token    string
+	tokenFor string // the key and PIN the token was given for
+}
+
+func (t *TVDB) Name() string { return "tvdb" }
+func (t *TVDB) Ready() bool  { return t.Key() != "" }
+
+func (t *TVDB) login() (string, error) {
+	creds := t.Key() + "\x00" + t.PIN()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.token != "" && t.tokenFor == creds {
+		return t.token, nil
+	}
+	in := map[string]string{"apikey": t.Key()}
+	if p := t.PIN(); p != "" {
+		in["pin"] = p
+	}
+	body, _ := json.Marshal(in)
+	data, err := httpx.Post(t.API+"/login", body, headers(), timeout, 1<<16)
+	if err != nil {
+		return "", fmt.Errorf("TVDB login: %w", err)
+	}
+	var r struct {
+		Data struct {
+			Token string `json:"token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil || r.Data.Token == "" {
+		return "", errors.New("TVDB login: no token")
+	}
+	t.token, t.tokenFor = r.Data.Token, creds
+	return t.token, nil
+}
+
+func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
+	if ref.Kind != "tv" || ref.TVDBID == "" {
+		return nil, nil
+	}
+	var data []byte
+	for try := 0; ; try++ {
+		token, err := t.login()
+		if err != nil {
+			return nil, err
+		}
+		h := headers()
+		h["Authorization"] = "Bearer " + token
+		data, err = httpx.Get(t.API+"/series/"+url.PathEscape(ref.TVDBID)+"/extended?short=false", h, timeout, 8<<20)
+		var he *ports.HTTPError
+		if errors.As(err, &he) && he.Code == 401 && try == 0 {
+			t.mu.Lock()
+			t.token = "" // expired: log in again once
+			t.mu.Unlock()
+			continue
+		}
+		if notFound(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		break
+	}
+	var r struct {
+		Data struct {
+			Characters []struct {
+				ID         any    `json:"id"`
+				Name       string `json:"name"`
+				Image      string `json:"image"`
+				IsFeatured bool   `json:"isFeatured"`
+				Sort       int    `json:"sort"`
+				PeopleType string `json:"peopleType"`
+			} `json:"characters"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, err
+	}
+	cast := r.Data.Characters[:0]
+	for _, c := range r.Data.Characters {
+		if c.PeopleType == "Actor" { // the regular cast; guest stars and crew are left out
+			cast = append(cast, c)
+		}
+	}
+	sort.SliceStable(cast, func(i, j int) bool {
+		if cast[i].IsFeatured != cast[j].IsFeatured {
+			return cast[i].IsFeatured
+		}
+		return cast[i].Sort < cast[j].Sort
+	})
+	var out []ports.Character
+	for _, c := range cast {
+		img := c.Image
+		if strings.HasPrefix(img, "/") {
+			img = t.Artwork + img
+		}
+		if !strings.HasPrefix(img, "http") {
+			continue
+		}
+		out = add(out, ports.Character{Key: key(c.ID), Name: c.Name, Image: img})
+	}
+	return out, nil
+}
+
+// ---------------------------------------------------------------------------------- fanart.tv (series)
+
+// Fanart asks fanart.tv for a series' character art: cut-out pictures of its characters, with no names, the most
+// liked first.
+type Fanart struct {
+	API string // https://webservice.fanart.tv/v3
+	Key func() string
+}
+
+func (f *Fanart) Name() string { return "fanart" }
+func (f *Fanart) Ready() bool  { return f.Key() != "" }
+
+// fanartMost is how many of a series' character art pictures are taken: they are often of the same characters.
+const fanartMost = 4
+
+func (f *Fanart) Characters(ref ports.TitleRef) ([]ports.Character, error) {
+	if ref.Kind != "tv" || ref.TVDBID == "" {
+		return nil, nil
+	}
+	data, err := httpx.Get(f.API+"/tv/"+url.PathEscape(ref.TVDBID)+"?api_key="+url.QueryEscape(f.Key()), headers(), timeout, 4<<20)
+	if notFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Art []struct {
+			ID    any    `json:"id"`
+			URL   string `json:"url"`
+			Likes string `json:"likes"`
+		} `json:"characterart"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, err
+	}
+	likes := func(i int) int { n, _ := strconv.Atoi(r.Art[i].Likes); return n }
+	idx := make([]int, len(r.Art))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return likes(idx[a]) > likes(idx[b]) })
+	var out []ports.Character
+	for _, i := range idx {
+		if len(out) >= fanartMost {
+			break
+		}
+		out = add(out, ports.Character{Key: key(r.Art[i].ID), Image: r.Art[i].URL})
+	}
+	return out, nil
+}
+
+// ---------------------------------------------------------------------------------- the pictures
+
+// Images downloads the pictures (JPEG or PNG), up to 5 MB each, over HTTPS only (or the test servers' HTTP).
+type Images struct {
+	AllowHTTP bool
+}
+
+func (im *Images) Fetch(rawURL string) ([]byte, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "https" && !(im.AllowHTTP && u.Scheme == "http")) {
+		return nil, errors.New("not a picture's address: " + rawURL)
+	}
+	data, err := httpx.Get(rawURL, map[string]string{"User-Agent": "streamiso/" + config.Version}, timeout, 5<<20)
+	if err != nil {
+		return nil, err
+	}
+	if ext := domain.SniffImage(data); len(data) > 5<<20 || (ext != ".jpg" && ext != ".png") { // kept as one of those
+		return nil, errors.New("not a picture: " + rawURL)
+	}
+	return data, nil
+}
