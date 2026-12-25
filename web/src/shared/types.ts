@@ -84,7 +84,7 @@ export interface Disc {
 export interface DiscDetail extends Disc {
   tracks?: Track[];
   /** A DVD image's titles, as its IFO files say: absent for a Blu-ray, a CD or an image that cannot be read. */
-  dvd?: { titles: DVDTitle[]; main: number };
+  dvd?: { titles: DVDTitle[]; main: number; episodes: DVDEpisodes | null };
 }
 
 export interface DVDTitle {
@@ -95,6 +95,16 @@ export interface DVDTitle {
   video: { codec: string; standard: string; aspect: string; width: number; height: number };
   audio: { codec: string; channels: number; lang: string; kind: string }[];
   subtitles: { lang: string; kind: string }[];
+  /** why it looks like an easter egg: "unreferenced", "hidden_button", or "" */
+  egg: string;
+}
+
+/** A series disc's episodes (null for a film). */
+export interface DVDEpisodes {
+  list: { title: number; episode: number; duration: number; name: string; overview: string }[];
+  play_all: number; // the title that plays them all, 0 for none
+  season: { n: number; name: string }[]; // the season's episodes on TMDB
+  by_hand: boolean;
 }
 
 /** Where to open a DVD instead of where it was left: a title (from 1), and a chapter of it (from 1). */

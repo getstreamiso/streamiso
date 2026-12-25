@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"math"
+	"sort"
+)
+
 // What a DVD's IFO files say about its titles (the film, the extras, the episodes), their chapters and the picture,
 // sound and subtitles of each title set. The disc page shows it, and a title or chapter can be opened directly.
 
@@ -10,6 +15,15 @@ type DVDTitle struct {
 	Angles   int       `json:"angles"`   // camera angles, 1 for most
 	Duration float64   `json:"duration"` // seconds
 	Chapters []float64 `json:"chapters"` // where each chapter starts, in seconds from the title's start
+	// Refs are the commands of the disc that open the title: of its menus' buttons, and of its program chains
+	Refs []TitleRef `json:"-"`
+}
+
+// TitleRef is one command that opens a title.
+type TitleRef struct {
+	Button bool // a menu button's (else a program chain's: before, after or in a cell)
+	// Hidden: a button that no arrow leads to (and the menu does not start on), or a tiny one
+	Hidden bool
 }
 
 // DVDVideo is the picture of a title set.
@@ -62,4 +76,84 @@ func (l *DVDLayout) MainTitle() int {
 		}
 	}
 	return n
+}
+
+// Why a title looks like an easter egg: a title of two seconds or more that no command of the disc opens, or that
+// only hidden buttons open (see TitleRef). It is a guess: a disc can open a title in ways this does not follow
+// (a register set by a button and read by another chain, for one), and a leftover title is not always a hidden one.
+const (
+	EggUnreferenced = "unreferenced"
+	EggHiddenButton = "hidden_button"
+)
+
+// Egg is why title t looks like an easter egg, or "" (see EggUnreferenced).
+func (l *DVDLayout) Egg(t *DVDTitle) string {
+	if l == nil || !l.MenusRead || t.Duration < 2 {
+		return ""
+	}
+	if len(t.Refs) == 0 {
+		return EggUnreferenced
+	}
+	for _, r := range t.Refs {
+		if !r.Button || !r.Hidden {
+			return ""
+		}
+	}
+	return EggHiddenButton
+}
+
+// EpisodeTitles are the titles of a series disc that look like its episodes, in the disc's order: those whose
+// length is near typical (an episode's, in seconds; 0: the middle length of the titles of 8 minutes or more),
+// leaving out a title that repeats the one before it (another way into the same episode).
+func (l *DVDLayout) EpisodeTitles(typical float64) []int {
+	if l == nil {
+		return nil
+	}
+	var long []float64
+	for _, t := range l.Titles {
+		if t.Duration >= 8*60 {
+			long = append(long, t.Duration)
+		}
+	}
+	if len(long) == 0 {
+		return nil
+	}
+	if typical <= 0 {
+		sort.Float64s(long)
+		typical = long[len(long)/2]
+	}
+	var out []int
+	var last *DVDTitle
+	for i := range l.Titles {
+		t := &l.Titles[i]
+		if t.Duration < typical*0.6 || t.Duration > typical*1.5 || t.Duration < 8*60 {
+			continue
+		}
+		if last != nil && last.Set == t.Set && math.Abs(last.Duration-t.Duration) < 1 && len(last.Chapters) == len(t.Chapters) {
+			continue
+		}
+		out = append(out, t.N)
+		last = t
+	}
+	return out
+}
+
+// PlayAll is the title that plays the episodes one after the other (its length within 3% of theirs together),
+// or 0.
+func (l *DVDLayout) PlayAll(episodes []int) int {
+	if l == nil || len(episodes) < 2 {
+		return 0
+	}
+	sum := 0.0
+	in := map[int]bool{}
+	for _, n := range episodes {
+		in[n] = true
+		sum += l.Title(int64(n)).Duration
+	}
+	for _, t := range l.Titles {
+		if !in[t.N] && math.Abs(t.Duration-sum) <= sum*0.03 {
+			return t.N
+		}
+	}
+	return 0
 }

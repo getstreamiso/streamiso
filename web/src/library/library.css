@@ -631,7 +631,16 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
 .dp-tracks .tt { flex: 1; min-width: 0; }
 .dp-tracks .d { color: var(--muted); font-variant-numeric: tabular-nums; }
 .dp-section { margin: 1.5rem 0; max-width: 46rem; }
-.dp-section h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.dp-section h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.5rem; font-size: 1.125rem; }
+.dp-section h2 button { font-size: 0.875rem; padding: 0.25rem 0.75rem; }
+.dp-sub { display: block; margin-top: 0.125rem; font-size: 0.875rem; }
+.dp-episode-list .dp-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dp-eggs > p { margin: 0 0 0.5rem; }
+.dp-fix-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
+.dp-fix-list li { display: flex; align-items: center; gap: 1rem; }
+.dp-fix-list label { width: 11rem; }
+.dp-fix-list select { flex: 1; min-width: 0; max-width: 26rem; }
+.dp-fix-actions { flex-wrap: wrap; margin-top: 0; }
 .dp-section .dp-tracks { margin: 0; }
 .dp-tracks li > button.dp-item { display: flex; gap: 1rem; align-items: baseline; width: 100%; padding: 0; margin: 0; border: 0;
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

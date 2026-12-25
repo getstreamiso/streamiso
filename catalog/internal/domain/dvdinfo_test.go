@@ -1,0 +1,56 @@
+package domain
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestEgg(t *testing.T) {
+	l := &DVDLayout{MenusRead: true, Titles: []DVDTitle{
+		{N: 1, Duration: 5000, Refs: []TitleRef{{}}},
+		{N: 2, Duration: 60},
+		{N: 3, Duration: 90, Refs: []TitleRef{{Button: true, Hidden: true}}},
+		{N: 4, Duration: 90, Refs: []TitleRef{{Button: true, Hidden: true}, {Button: true}}},
+		{N: 5, Duration: 1},
+	}}
+	want := []string{"", EggUnreferenced, EggHiddenButton, "", ""}
+	for i, w := range want {
+		if got := l.Egg(&l.Titles[i]); got != w {
+			t.Errorf("title %d: %q, want %q", i+1, got, w)
+		}
+	}
+	l.MenusRead = false
+	if got := l.Egg(&l.Titles[1]); got != "" {
+		t.Errorf("an egg without the menus read: %q", got)
+	}
+}
+
+func TestEpisodeTitles(t *testing.T) {
+	ep := func(n, set int, d float64, chapters int) DVDTitle {
+		return DVDTitle{N: n, Set: set, Duration: d, Chapters: make([]float64, chapters)}
+	}
+	l := &DVDLayout{Titles: []DVDTitle{
+		ep(1, 1, 4*1320, 24), // play all
+		ep(2, 1, 1320, 6),
+		ep(3, 1, 1320, 6), // the same episode again
+		ep(4, 1, 1290, 6),
+		ep(5, 2, 1350, 5),
+		ep(6, 2, 1305, 6),
+		ep(7, 3, 300, 1), // an extra
+		ep(8, 3, 20, 1),
+	}}
+	got := l.EpisodeTitles(0)
+	if want := []int{2, 4, 5, 6}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("episodes %v, want %v", got, want)
+	}
+	if n := l.PlayAll(got); n != 1 {
+		t.Errorf("play all: %d", n)
+	}
+	// TMDB's runtime of 45 minutes: none of these
+	if got := l.EpisodeTitles(45 * 60); got != nil {
+		t.Errorf("episodes of 45 min: %v", got)
+	}
+	if got := (&DVDLayout{Titles: []DVDTitle{ep(1, 1, 300, 1)}}).EpisodeTitles(0); got != nil {
+		t.Errorf("episodes of a disc of extras: %v", got)
+	}
+}
