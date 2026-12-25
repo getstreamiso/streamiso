@@ -126,7 +126,7 @@ Some of the decisions behind the code, for anyone reading or contributing:
 - **Discs open paused.** The browser's audio and video connect a moment after VLC starts, so the first seconds used to be lost. VLC now starts paused and is released once the browser is connected (CDs) or the viewer clicks the big play button (DVDs).
 - **Resume by position, not by file.** Positions are saved from the player's status poll and keyed by the image fingerprint, so they survive renames. A DVD is resumed by jumping to the saved title and time through rc while still paused.
 - **SQLite for your data, files for the rest.** The catalog is rebuilt in memory from a folder scan. Your edits and saved positions live in `data/streamiso.db` (SQLite, through a driver written in Go, so the catalog still builds without a C compiler); covers and lookup results are files in `data/`, and the "what is playing" state is a single file shared with the launcher.
-- **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It has its own repository, [streamiso-web](https://github.com/getstreamiso/streamiso-web), which publishes the bundle as an image that the catalog's image copies in, so nothing needs to be installed, and it makes no external requests. It speaks English and Brazilian Portuguese, following the browser's language, and the API's errors carry a code it translates.
+- **A small, typed front end.** The web page is TypeScript with [Preact](https://preactjs.com) (about 4 KB), bundled by Vite into static files that the catalog serves. It has its own repository, [streamiso-web](https://github.com/getstreamiso/streamiso-web), which the catalog's image fetches and bundles when it is built, so nothing needs to be installed, and it makes no external requests. It speaks English and Brazilian Portuguese, following the browser's language, and the API's errors carry a code it translates.
 - **Ports and adapters.** The catalog's rules and use cases talk to files, the player, TMDB and MusicBrainz only through interfaces, so each of those can change on its own. It was first written in Python; the Go version gives the same answers, and kept the same files until the database came (the Python code is in the history).
 
 ## Technical overview
@@ -229,7 +229,7 @@ updates), with each one's last run and next time; each can run now, and its time
 | `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image, `ghcr.io/getstreamiso/streamiso-player`, built in [streamiso-player](https://github.com/getstreamiso/streamiso-player). Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
 | Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
 | FFmpeg 8.0 source (built in `alpine:3.23`, only MPEG decoding and JPEG encoding) | The chapters' thumbnails, in the catalog image |
-| Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built in [streamiso-web](https://github.com/getstreamiso/streamiso-web) and published as `ghcr.io/getstreamiso/streamiso-web` |
+| Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, from [streamiso-web](https://github.com/getstreamiso/streamiso-web), built when the catalog image is |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
 **Optional online services** (the library works without them; you just get placeholder covers)
@@ -715,13 +715,13 @@ The other parts have their own repositories, each publishing its image or app:
 
 | Repository | What it is |
 |---|---|
-| [streamiso-web](https://github.com/getstreamiso/streamiso-web) | The web page (TypeScript + Preact), as the image `ghcr.io/getstreamiso/streamiso-web` that the catalog image copies in |
+| [streamiso-web](https://github.com/getstreamiso/streamiso-web) | The web page (TypeScript + Preact), which the catalog image fetches and bundles (and the image `ghcr.io/getstreamiso/streamiso-web`) |
 | [streamiso-player](https://github.com/getstreamiso/streamiso-player) | The player service (C#), as the image `ghcr.io/getstreamiso/streamiso-player` |
 | [streamiso-packaging](https://github.com/getstreamiso/streamiso-packaging) | Installs StreamISO from the published images, with nothing to build |
 | [streamiso-android](https://github.com/getstreamiso/streamiso-android), [streamiso-tizen](https://github.com/getstreamiso/streamiso-tizen), [streamiso-webos](https://github.com/getstreamiso/streamiso-webos) | The apps for Android, Samsung TVs and LG TVs |
 
 A change to the API that the web page or the player also needs is made in each repository; the catalog image is built
-with the web image's `:master` tag (`WEB_IMAGE` in `catalog/Dockerfile`).
+with the web page's `master` (`WEB_REF` in `catalog/Dockerfile`).
 
 ## Contributing
 
