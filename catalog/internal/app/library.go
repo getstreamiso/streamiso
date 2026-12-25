@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,8 +112,27 @@ func (l *Library) ShownTitle(d *domain.Disc) any {
 	return name + " – " + strings.Join(parts, ", ")
 }
 
+// ArtNames are the images of a disc besides its cover (see Metadata.saveArt).
+var ArtNames = []string{"backdrop", "logo"}
+
+// Art is a disc's backdrop or logo: the file, or "".
+func (l *Library) Art(d *domain.Disc, name string) string { return l.covers.Art(d.ID, name) }
+
+// artURL is the address of a disc's backdrop or logo, which changes with the image; nil when it has none.
+func (l *Library) artURL(d *domain.Disc, name string) any {
+	p := l.covers.Art(d.ID, name)
+	if p == "" {
+		return nil
+	}
+	var v int64
+	if st, err := os.Stat(p); err == nil {
+		v = st.ModTime().Unix()
+	}
+	return fmt.Sprintf("/api/disc/%s/art/%s?v=%d", d.ID, name, v)
+}
+
 // Shown is what a disc is shown as on its splash screen, the user's edits over the automatic values: "name",
-// "year", "season", "disc" and "cover_fill", as DiscView gives them.
+// "year", "season", "disc" and "cover_fill", as DiscView gives them, and its "backdrop" and "logo".
 func (l *Library) Shown(d *domain.Disc) map[string]any {
 	meta := l.meta.Read(d.ID)
 	ov := libRec(l.lib.Load(), d.FP)
@@ -128,7 +148,7 @@ func (l *Library) Shown(d *domain.Disc) map[string]any {
 		fill = true
 	}
 	return map[string]any{"name": compat.FirstTruthy(name, ov["title"]), "year": year, "season": season, "disc": disc,
-		"cover_fill": fill}
+		"cover_fill": fill, "backdrop": l.artURL(d, "backdrop"), "logo": l.artURL(d, "logo")}
 }
 
 // Own is what is a user's own about the discs: the ones they watched and their favorites, by fingerprint.
@@ -200,10 +220,17 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 		"cover_fill":  coverFill,
 		"resume":      l.resumeView(d, uid),
 		// the TV series found on TMDB: groups the discs of a season apart from a same-named series
-		"tmdb_series":  series,
-		"season":       season,
-		"disc":         disc,
-		"rating":       meta["rating"],
+		"tmdb_series": series,
+		"season":      season,
+		"disc":        disc,
+		"rating":      meta["rating"],
+		// the disc page's extras (see Metadata.tmdbDetails)
+		"backdrop":     l.artURL(d, "backdrop"),
+		"logo":         l.artURL(d, "logo"),
+		"trailer":      meta["trailer"],
+		"age_rating":   meta["age_rating"],
+		"runtime":      meta["runtime"],
+		"tagline":      compat.FirstTruthy("", meta["tagline"]),
 		"label":        d.Label,
 		"size":         d.Size,
 		"rel":          d.Rel,
@@ -218,6 +245,15 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 // View is DiscView with the library read now.
 func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
 	return l.DiscView(d, l.lib.Load(), uid, l.own(uid))
+}
+
+// Detail is what the disc page shows: the View, and a CD's tracks.
+func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
+	out := l.View(d, uid)
+	if d.Kind == "cd" {
+		out["tracks"] = cdTracksView(d)
+	}
+	return out
 }
 
 // Discs is the library a user may see, sorted by sort title, with every genre tag in use and the disc that is

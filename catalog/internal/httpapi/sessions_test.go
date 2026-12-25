@@ -44,6 +44,7 @@ func (sessMeta) Has(string) bool                    { return false }
 type sessCovers struct{ ports.Covers }
 
 func (sessCovers) Version(*domain.Disc) int64 { return 3 }
+func (sessCovers) Art(string, string) string  { return "" }
 
 type sessDiscs struct{}
 
@@ -62,7 +63,7 @@ func TestSessionsAPI(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	state := &sessState{}
 	s.catalog = app.NewCatalog(sessDiscs{})
-	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), nil, state, s.catalog, nil)
+	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, state, s.catalog, nil)
 	s.playback = app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
 	s.sessions = app.NewPlayerSessions(s.playback)
 	h := s.Handler()

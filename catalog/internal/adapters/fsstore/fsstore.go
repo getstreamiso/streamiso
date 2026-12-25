@@ -185,6 +185,40 @@ func (c *Covers) SaveDownloaded(id string, data []byte) error {
 	return os.Rename(tmp, c.downloadedPath(id))
 }
 
+// The other images of a disc, next to its downloaded cover: <id>.<name>.jpg or .png (a logo keeps its
+// transparency).
+var artExts = []string{".jpg", ".png"}
+
+func (c *Covers) Art(id, name string) string {
+	for _, ext := range artExts {
+		if p := filepath.Join(c.cfg.CoverDir, id+"."+name+ext); isFile(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func (c *Covers) SaveArt(id, name string, data []byte) error {
+	for _, ext := range artExts {
+		_ = os.Remove(filepath.Join(c.cfg.CoverDir, id+"."+name+ext))
+	}
+	if data == nil {
+		return nil
+	}
+	ext := ".jpg"
+	if domain.SniffImage(data) == ".png" {
+		ext = ".png"
+	}
+	if err := os.MkdirAll(c.cfg.CoverDir, 0o755); err != nil {
+		return err
+	}
+	p := filepath.Join(c.cfg.CoverDir, id+"."+name+ext)
+	if err := os.WriteFile(p+".tmp", data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(p+".tmp", p)
+}
+
 // Version changes whenever the cover changes, so a browser does not show a stale one.
 func (c *Covers) Version(d *domain.Disc) int64 {
 	p := c.Custom(d.FP)

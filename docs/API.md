@@ -317,6 +317,11 @@ A disc:
 | `season`, `disc` | Grouping fields: discs with the same series name and season form one season. The user's edits, else what the title, file name or volume label says (`S02 D1`, `Disc 2`), also in `auto.season` / `auto.disc`. `title` then holds the name alone: "Friends S02 D1" comes as "Friends", season 2, disc 1 |
 | `tmdb_series` | TMDB id of the TV series the disc was matched to, or `null`. Discs of a season are grouped by it when set, so same-named series (a revival) stay apart |
 | `rating` | TMDB rating when known |
+| `backdrop`, `logo` | Addresses of the TMDB backdrop and logo of the disc's match (`/api/disc/<id>/art/backdrop?v=…`), or `null`. The logo is in the TMDB language, else English, else without text |
+| `trailer` | YouTube key of the match's trailer (an official one in the TMDB language first), or `null` |
+| `age_rating` | Age rating in the country of the TMDB language (`pt-BR`: Brazil), else the United States, or `null` |
+| `runtime` | Minutes: a film's length, a series' episodes', or `null` |
+| `tagline` | The match's tagline, or `""` |
 | `label`, `size`, `rel`, `added` | Volume label, bytes, path relative to the media folder, mtime |
 | `cover_v` | Cache-busting value for the cover URL |
 | `custom_cover` | `true` when the cover was uploaded by hand |
@@ -328,6 +333,15 @@ A disc:
 The cover image (JPEG, PNG or WebP). Without a real cover you get a generated SVG placeholder (square for
 CDs). Use `?v=<cover_v>` so a changed cover is not served from the cache. It needs a user who may see the disc:
 the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from any client.
+
+### `GET /api/disc/<id>`
+
+The disc page: the disc as in `/api/discs`, and for a CD its `tracks` (`[{n, title, artist, start, length}]`).
+
+### `GET /api/disc/<id>/art/<name>`
+
+The disc's `backdrop` (1280 wide) or `logo` (500 wide, PNG with transparency when TMDB has one); `404` when it has
+none. Like the cover, it takes the cookie or `?t=<media_token>`.
 
 ### Editing
 

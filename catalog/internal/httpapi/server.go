@@ -246,6 +246,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/discs", s.need(anyone, s.handleDiscs))
 	mux.HandleFunc("GET /api/cover/{id}", s.needMedia(s.handleCover))
+	mux.HandleFunc("GET /api/disc/{id}", s.need(anyone, s.handleDisc))
+	mux.HandleFunc("GET /api/disc/{id}/art/{name}", s.needMedia(s.handleArt))
 	mux.HandleFunc("PUT /api/disc/{id}/meta", s.need(anyone, s.handleMetaPut))
 	mux.HandleFunc("POST /api/disc/{id}/watched", s.need(anyone, s.handleWatched))
 	mux.HandleFunc("POST /api/disc/{id}/favorite", s.need(anyone, s.handleFavorite))

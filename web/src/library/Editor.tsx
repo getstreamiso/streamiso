@@ -4,6 +4,7 @@ import type { Disc } from "../shared/types";
 import { api, errorText, json } from "../shared/api";
 import { formatSize } from "../shared/format";
 import { t } from "../shared/i18n";
+import { Icon } from "../shared/icons";
 import { cmpText, DEFAULT_GENRES, genreTag, groupSiblings, seasonOf, seenLabel } from "./catalog";
 import { MatchPicker } from "./MatchPicker";
 import { Modal } from "./Modal";
@@ -27,6 +28,17 @@ interface Props {
 
 function valueOf(v: number | string | null | undefined): string {
   return v !== undefined && v !== null ? String(v) : "";
+}
+
+/** A field edited by hand is locked: the automatic updates leave it as it is. Its lock unlocks it, which empties
+ * it, so what was found shows (in grey) and is used. */
+function Lock({ on, onUnlock }: { on: boolean; onUnlock(): void }) {
+  if (!on) return null;
+  return (
+    <button type="button" class="lock" title={t("ed.locked")} aria-label={t("ed.unlock")} onClick={(e) => { e.preventDefault(); onUnlock(); }}>
+      <Icon name="lock" size={14} />
+    </button>
+  );
 }
 
 function numOrNull(v: string): number | null {
@@ -214,7 +226,7 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, musicbrainz
             </div>
 
             <div class="ed-fields">
-              <label>{t("ed.title")}
+              <label>{t("ed.title")} <Lock on={title.trim() !== ""} onUnlock={() => setTitle("")} />
                 <input id="ed-title" ref={titleRef} type="text" maxLength={200} value={title} placeholder={a.title || ""} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
               </label>
               <label>{t("ed.sortAs")} <span class="muted small">{t("ed.sortHint")}</span>
@@ -222,17 +234,17 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, musicbrainz
                 <input id="ed-sort" type="text" maxLength={200} value={sortTitle} placeholder={title.trim() || a.title || ""} onInput={(e) => setSortTitle((e.target as HTMLInputElement).value)} />
               </label>
               <div class="row">
-                <label>{t("ed.year")}
+                <label>{t("ed.year")} <Lock on={year !== ""} onUnlock={() => setYear("")} />
                   <input id="ed-year" type="number" min="1888" max="2100" value={year} placeholder={valueOf(a.year)} onInput={(e) => setYear((e.target as HTMLInputElement).value)} />
                 </label>
-                <label>{t("ed.season")}
+                <label>{t("ed.season")} <Lock on={season !== ""} onUnlock={() => setSeason("")} />
                   <input id="ed-season" type="number" min="0" max="999" value={season} placeholder={valueOf(a.season)} onInput={(e) => setSeason((e.target as HTMLInputElement).value)} />
                 </label>
-                <label>{t("ed.disc")}
+                <label>{t("ed.disc")} <Lock on={discNo !== ""} onUnlock={() => setDiscNo("")} />
                   <input id="ed-disc" type="number" min="1" max="999" value={discNo} placeholder={valueOf(a.disc)} onInput={(e) => setDiscNo((e.target as HTMLInputElement).value)} />
                 </label>
               </div>
-              <label>{t("ed.genres")} <span class="muted small">{t("ed.genresHint")}</span>
+              <label>{t("ed.genres")} <Lock on={genres.trim() !== ""} onUnlock={() => setGenres("")} /> <span class="muted small">{t("ed.genresHint")}</span>
                 <input id="ed-genres" type="text" value={genres} placeholder={(a.genres || []).join(", ")} onInput={(e) => setGenres((e.target as HTMLInputElement).value)} />
               </label>
               <div id="ed-chips" class="chips">
@@ -240,7 +252,7 @@ export function Editor({ disc: d, all, knownGenres, aliases, tmdbOn, musicbrainz
                   <button key={g} type="button" class="chip" aria-pressed={chosen.indexOf(g.toLowerCase()) !== -1 ? "true" : "false"} onClick={() => toggleChip(g)}>{g}</button>
                 ))}
               </div>
-              <label>{t("ed.synopsis")}
+              <label>{t("ed.synopsis")} <Lock on={synopsis.trim() !== ""} onUnlock={() => setSynopsis("")} />
                 <textarea id="ed-synopsis" rows={5} maxLength={4000} value={synopsis} placeholder={a.synopsis || ""} onInput={(e) => setSynopsis((e.target as HTMLTextAreaElement).value)} />
               </label>
               <label class="check"><input id="ed-watched" type="checkbox" checked={watched} onChange={(e) => setWatched((e.target as HTMLInputElement).checked)} /> <span id="ed-watched-label">{seenLabel(d)}</span></label>

@@ -56,7 +56,14 @@ export const en = {
   // ------------------------------------------------------------------ library: cards and sections
   "watched.dvd": "Watched",
   "watched.cd": "Listened",
-  "card.keys": "M: menu · E: edit · W: watched · F: favorite",
+  "card.keys": "Enter: details · P: play · M: menu · E: edit · W: watched · F: favorite",
+  "dp.back": "Back",
+  "dp.hours": "{h} h {m} min",
+  "dp.minutes": "{m} min",
+  "dp.ageRating": "Age rating",
+  "dp.rating": "TMDB rating",
+  "dp.trailer": "Trailer",
+  "dp.closeTrailer": "Close the trailer",
   "card.startOver": "Start over",
   "card.leaveContinue.dvd": "Remove from Continue watching (starts over next time)",
   "card.leaveContinue.cd": "Remove from Continue listening (starts over next time)",
@@ -125,6 +132,8 @@ export const en = {
   "ed.posterSaved": "Poster saved.",
   "ed.confirmClear": "Remove all edits for this disc (including watched status and custom cover)?",
   "ed.clear": "Clear edits",
+  "ed.locked": "Locked: edited by hand, the automatic updates leave it as it is. Click to unlock and use what was found.",
+  "ed.unlock": "Unlock",
   "ed.saveFailed": "Could not save.",
 
   // ------------------------------------------------------------------ library: the poster picker

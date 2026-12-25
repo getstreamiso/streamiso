@@ -14,6 +14,9 @@ export interface SplashDisc {
   disc?: number | string | null;
   /** The cover fills its frame, cropped (the default), or shows whole. */
   coverFill?: boolean;
+  /** From TMDB: a wide picture behind it, and the title's logo instead of its name. */
+  backdrop?: string | null;
+  logo?: string | null;
 }
 
 /** "1995 · Season 2 · Disc 1", without the parts the disc does not have. */
@@ -54,12 +57,14 @@ export function takeSplash(): SplashDisc | null {
 export function DiscSplash({ disc, step, note, still }: { disc: SplashDisc | null; step: number; note?: string; still?: boolean }) {
   const details = disc ? splashDetails(disc) : "";
   return (
-    <div class={"disc-splash" + (disc ? "" : " bare") + (still ? " still" : "")} role="status" aria-live="polite">
-      {disc && <div class="splash-bg" style={{ backgroundImage: "url(\"" + disc.cover + "\")" }} />}
+    <div class={"disc-splash" + (disc ? "" : " bare") + (still ? " still" : "") + (disc && disc.backdrop ? " backdrop" : "")} role="status" aria-live="polite">
+      {disc && <div class="splash-bg" style={{ backgroundImage: "url(\"" + (disc.backdrop || disc.cover) + "\")" }} />}
       <div class="splash-body">
         {disc && <img class={"splash-art " + disc.kind + (disc.coverFill === false ? " whole" : "")} src={disc.cover} alt="" />}
         <div class="splash-text">
-          {disc && <h1>{disc.name}</h1>}
+          {disc && (disc.logo
+            ? <h1 class="splash-logo"><img src={disc.logo} alt={disc.name} /></h1>
+            : <h1>{disc.name}</h1>)}
           {details && <p class="splash-details">{details}</p>}
           <ol class="splash-steps">
             {SPLASH_STEPS.map((key, i) => (

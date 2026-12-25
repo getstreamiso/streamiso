@@ -5,6 +5,7 @@ package tmdb
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -44,7 +45,13 @@ func (c *Client) Get(path string, params ...[2]string) (map[string]any, error) {
 	return m, nil
 }
 
-// Image downloads a poster, by the path TMDB gives for it ("/abc.jpg").
-func (c *Client) Image(path string) ([]byte, error) {
-	return httpx.Get(c.ImageURL+path, c.headers(), 20*time.Second, 0)
+var sizeRE = regexp.MustCompile(`/(w\d+|original)$`)
+
+// Image downloads an image, by the path TMDB gives for it ("/abc.jpg"), at the width of ImageURL or at size.
+func (c *Client) Image(path, size string) ([]byte, error) {
+	base := c.ImageURL
+	if size != "" {
+		base = sizeRE.ReplaceAllString(base, "/"+size)
+	}
+	return httpx.Get(base+path, c.headers(), 20*time.Second, 0)
 }

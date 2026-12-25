@@ -36,6 +36,33 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 		"tmdb":      s.metadata.TMDB(), "musicbrainz": s.metadata.MusicBrainz(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 
+// handleDisc is the disc page: the disc as in /api/discs, with a CD's tracks.
+func (s *Server) handleDisc(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	writeJSON(w, 200, s.library.Detail(d, userOf(r).ID))
+}
+
+// handleArt sends a disc's backdrop or logo.
+func (s *Server) handleArt(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	name := r.PathValue("name")
+	file := ""
+	if slices.Contains(app.ArtNames, name) {
+		file = s.library.Art(d, name)
+	}
+	if file == "" {
+		htmlError(w, 404)
+		return
+	}
+	serveFile(w, r, file, 86400, "")
+}
+
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
 	if d == nil {

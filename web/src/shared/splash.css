@@ -34,10 +34,16 @@
 @media (max-width: 640px), (max-aspect-ratio: 4/5) {
   .splash-body { flex-direction: column; text-align: center; padding: 24px; gap: 24px; }
   .splash-art { width: min(52vw, 260px); }
+  .splash-logo img { margin: 0 auto; object-position: center; }
   .splash-steps { justify-content: center; }
   .splash-note { margin-left: auto; margin-right: auto; }
 }
 
+/* a TMDB backdrop: sharp, dimmed, instead of the blurred cover; the logo instead of the name */
+.disc-splash.backdrop .splash-bg { inset: 0; filter: brightness(.38); transform: none; }
+.splash-logo { line-height: 0; }
+.splash-logo img { display: block; max-width: min(100%, 420px); max-height: 150px; object-fit: contain; object-position: left center;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, .6)); }
 /* handed over from the library: already on screen */
 .disc-splash.still .splash-bg, .disc-splash.still .splash-body { animation: none; }
 @keyframes splash-in { from { opacity: 0; } }

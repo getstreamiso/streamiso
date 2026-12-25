@@ -7,6 +7,8 @@ import { discTags, groupHeading, resumeText, seasonOf, seenLabel, subText } from
 import type { MenuEntry } from "./Menu";
 
 export interface DiscActions {
+  /** Opens the disc's page. */
+  open(d: Disc): void;
   play(d: Disc, resume: boolean): void;
   toggleWatched(d: Disc): void;
   toggleFavorite(d: Disc): void;
@@ -62,7 +64,7 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
         type="button"
         class="card"
         title={d.title + (d.synopsis ? "\n\n" + d.synopsis.slice(0, 300) : "") + "\n\n" + formatSize(d.size) + " · " + t("card.keys")}
-        onClick={() => actions.play(d, !!d.resume)}
+        onClick={() => actions.open(d)}
       >
         <Cover id={d.id} v={d.cover_v} fill={d.cover_fill}>
           {pct !== null && (
@@ -79,6 +81,17 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
         {d.genres.length > 0 && <span class="genres">{discTags(aliases, d).slice(0, 3).join(" · ")}</span>}
         {d.resume && <span class="resume">{"▶ " + resumeText(d)}</span>}
       </button>
+      <span class="card-play-area"><button
+        type="button"
+        class="card-play"
+        tabIndex={-1}
+        title={d.resume ? resumeText(d) : t(d.kind === "cd" ? "dm.listen" : "dm.play")}
+        aria-label={(d.resume ? resumeText(d) : t(d.kind === "cd" ? "dm.listen" : "dm.play")) + ": " + d.title}
+        onClick={(e) => {
+          e.stopPropagation();
+          actions.play(d, !!d.resume);
+        }}
+      ><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z" /></svg></button></span>
       <button
         type="button"
         class="more"

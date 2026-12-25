@@ -62,6 +62,14 @@ export interface Disc {
   season: number | null;
   disc: number | null;
   rating: number | null;
+  /** The disc page's extras, from TMDB: the backdrop and logo (addresses), the trailer (a YouTube key), the age
+   * rating, the runtime (minutes) and the tagline. */
+  backdrop: string | null;
+  logo: string | null;
+  trailer: string | null;
+  age_rating: string | null;
+  runtime: number | null;
+  tagline: string;
   label: string;
   size: number;
   rel: string;
@@ -70,6 +78,11 @@ export interface Disc {
   custom_cover: boolean;
   custom: Edits;
   auto: AutoInfo;
+}
+
+/** GET /api/disc/<id>: the disc page. */
+export interface DiscDetail extends Disc {
+  tracks?: Track[];
 }
 
 export interface LibraryAnswer {
@@ -111,6 +124,8 @@ export interface PlayerInfo {
   season?: number | null;
   disc?: number | null;
   cover_fill?: boolean;
+  backdrop?: string | null;
+  logo?: string | null;
 }
 
 export interface TrackChoice {
