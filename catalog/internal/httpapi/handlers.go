@@ -63,6 +63,28 @@ func (s *Server) handleArt(w http.ResponseWriter, r *http.Request) {
 	serveFile(w, r, file, 86400, "")
 }
 
+// handleThumb serves a chapter's still (see app.Thumbs).
+func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	file := ""
+	if name := r.PathValue("name"); app.IsThumbName(name) {
+		file = s.library.Art(d, name)
+	}
+	if file == "" {
+		htmlError(w, 404)
+		return
+	}
+	serveFile(w, r, file, 86400, "")
+}
+
+// handleThumbs is the progress of the chapters' stills.
+func (s *Server) handleThumbs(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, s.library.ThumbsStatus())
+}
+
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
 	if d == nil {

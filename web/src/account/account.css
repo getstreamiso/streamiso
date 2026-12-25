@@ -124,3 +124,7 @@ button.danger { color: #ff8a80; }
 .fp-list li + li { margin-top: 0.25rem; }
 .fp-list button:hover, .fp-list button:focus-visible { background: var(--accent); color: #111; }
 .acc-panel .lib-item .set-field input { background: var(--panel); }
+
+/* the progress of the chapters' thumbnails (settings, libraries) */
+.thumbs-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; color: var(--muted); }
+.thumbs-progress progress { flex: 1; min-width: 10rem; max-width: 24rem; accent-color: var(--accent); }

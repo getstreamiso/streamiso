@@ -94,6 +94,15 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     else if (d.format !== "bluray") api<DiscDetail>("/api/disc/" + d.id).then((x) => setDvd(x.dvd), () => setDvd(undefined));
   }, [d.id]);
 
+  // while the chapters' stills are being made, they show as they come
+  useEffect(() => {
+    if (!dvd || dvd.thumbs_pending === 0) return;
+    const timer = setTimeout(() => {
+      api<DiscDetail>("/api/disc/" + d.id).then((x) => setDvd(x.dvd), () => undefined);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [dvd, d.id]);
+
   // the trailer's close button while it shows, its own button again once it closes
   const trailerShown = useRef(false);
   useEffect(() => {
@@ -250,14 +259,16 @@ interface SectionsProps {
   play(title: number, chapter?: number): void;
 }
 
-/** A row of a list of titles: its number, its name, its length, and what it plays. */
-function TitleRow({ n, name, sub, length, label, onPlay }: {
-  n: string | number; name: string; sub?: string; length: number; label: string; onPlay(): void;
+/** A row of a list of titles: its number, its still (undefined: none shown; "": not made yet), its name, its length,
+ * and what it plays. */
+function TitleRow({ n, thumb, name, sub, length, label, onPlay }: {
+  n: string | number; thumb?: string; name: string; sub?: string; length: number; label: string; onPlay(): void;
 }) {
   return (
     <li>
       <button type="button" class="dp-item" onClick={onPlay} aria-label={label}>
         <span class="n">{n}</span>
+        {thumb !== undefined && <span class="dp-thumb">{thumb && <img src={thumb} alt="" loading="lazy" />}</span>}
         <span class="tt">{name}{sub && <span class="dp-sub muted">{sub}</span>}</span>
         <span class="d">{fmtTime(length)}</span>
       </button>
@@ -279,8 +290,12 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
   // the chapters, numbered as the disc numbers them, but not one that starts in the last seconds (a few discs end so)
   const chapters = main.chapters.map((at, i) => ({ n: i + 1, at })).filter((c) => c.n === 1 || c.at < main.duration - 3);
   const series = !!eps && (eps.list.length > 0 || editable);
+  // a title's still: shown once any is made or some are coming, else none (no ffmpeg on the server)
+  const stills = Object.keys(dvd.thumbs).length > 0 || dvd.thumbs_pending > 0;
+  const still = (title: number, chapter = 1) => (stills ? dvd.thumbs["t" + title + "c" + chapter] || "" : undefined);
   return (
     <>
+      {dvd.thumbs_pending > 0 && <p class="muted small dp-thumbs-note">{t("dp.thumbsComing", { n: dvd.thumbs_pending })}</p>}
       {series && eps && (
         <section class="dp-section dp-episodes">
           <h2>
@@ -301,7 +316,7 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
                   {eps.list.map((x) => {
                     const name = x.name || t("dp.episode", { n: x.episode });
                     return (
-                      <TitleRow key={x.title + ":" + x.episode} n={x.episode} name={name} sub={x.overview} length={x.duration}
+                      <TitleRow key={x.title + ":" + x.episode} n={x.episode} thumb={still(x.title)} name={name} sub={x.overview} length={x.duration}
                         label={t("dp.playEpisode", { n: x.episode, name })} onPlay={() => play(x.title)} />
                     );
                   })}
@@ -315,7 +330,7 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
           <h2>{t("dp.chapters")}</h2>
           <ol class="dp-tracks dp-chapters">
             {chapters.map(({ n, at }) => (
-              <TitleRow key={n} n={n} name={t("dp.chapter", { n })} length={at} label={t("dp.playChapter", { n, at: fmtTime(at) })}
+              <TitleRow key={n} n={n} thumb={still(main.n, n)} name={t("dp.chapter", { n })} length={at} label={t("dp.playChapter", { n, at: fmtTime(at) })}
                 onPlay={() => play(main.n, n)} />
             ))}
           </ol>
@@ -326,7 +341,7 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
           <h2>{t("dp.extras")}</h2>
           <ol class="dp-tracks dp-titles">
             {extras.map((x) => (
-              <TitleRow key={x.n} n={x.n} name={t("dp.title", { n: x.n })} sub={x.angles > 1 ? tn("dp.angles", x.angles) : ""}
+              <TitleRow key={x.n} n={x.n} thumb={still(x.n)} name={t("dp.title", { n: x.n })} sub={x.angles > 1 ? tn("dp.angles", x.angles) : ""}
                 length={x.duration} label={t("dp.playTitle", { n: x.n, length: fmtTime(x.duration) })} onPlay={() => play(x.n)} />
             ))}
           </ol>
@@ -338,7 +353,7 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
           <p class="muted small">{t("dp.eggsNote")}</p>
           <ol class="dp-tracks">
             {eggs.map((x) => (
-              <TitleRow key={x.n} n={x.n} name={t("dp.title", { n: x.n })} sub={t(("dp.egg." + x.egg) as "dp.egg.unreferenced")}
+              <TitleRow key={x.n} n={x.n} thumb={still(x.n)} name={t("dp.title", { n: x.n })} sub={t(("dp.egg." + x.egg) as "dp.egg.unreferenced")}
                 length={x.duration} label={t("dp.playTitle", { n: x.n, length: fmtTime(x.duration) })} onPlay={() => play(x.n)} />
             ))}
           </ol>

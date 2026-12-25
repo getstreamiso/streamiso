@@ -152,6 +152,7 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 		return nil, err
 	}
 	timings := map[int]map[int]vtsTitle{}
+	videoAt := map[int]int64{} // where each title set's video (VTS_nn_1.VOB on) starts in the image, in sectors
 	vtsIFO := map[int][]byte{}
 	for _, n := range sets {
 		e, ok := findFile(files, fmt.Sprintf("VTS_%02d_0.IFO", n))
@@ -164,6 +165,7 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 		}
 		if v, err := parseVTS(data, menuLanguage); err == nil {
 			vtsIFO[n] = data
+			videoAt[n] = int64(e.lba) + int64(u32(data, 0xC4))
 			layout.SetMenus[n] = v.menus
 			layout.Sets[n] = v.set
 			timings[n] = v.titles
@@ -175,6 +177,13 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 		local[[2]int{t.Set, inSet[i]}] = t.N
 		if tt, ok := timings[t.Set][inSet[i]]; ok {
 			t.Duration, t.Chapters = tt.duration, tt.chapters
+			for _, s := range tt.spans {
+				var span [2]int64
+				if s[1] > 0 {
+					span = [2]int64{(videoAt[t.Set] + s[0]) * sectorSize, (videoAt[t.Set]+s[1]+1)*sectorSize - 1}
+				}
+				t.Spans = append(t.Spans, span)
+			}
 		}
 	}
 	readRefs(f, files, layout, vmg, vtsIFO, local)
@@ -269,6 +278,7 @@ func parseVMG(b []byte, menuLanguage string) (l *domain.DVDLayout, sets, inSet [
 type vtsTitle struct {
 	duration float64
 	chapters []float64
+	spans    [][2]int64 // each chapter's first and last sector, from the start of the title set's video
 }
 
 type vtsInfo struct {
@@ -392,6 +402,7 @@ type pgc struct {
 	duration float64
 	entry    []int // the first cell of program n+1, from 1
 	cells    []float64
+	sectors  [][2]int64 // each cell's first and last sector
 }
 
 func readPGC(b []byte, at int) pgc {
@@ -406,8 +417,25 @@ func readPGC(b []byte, at int) pgc {
 	}
 	for i := 0; i < cells; i++ {
 		p.cells = append(p.cells, dvdTime(b, cp+i*24+4))
+		p.sectors = append(p.sectors, [2]int64{int64(u32(b, cp+i*24+8)), int64(u32(b, cp+i*24+20))})
 	}
 	return p
+}
+
+// programSectors are the first and last sector of program prog (from 1) of a chain: from its first cell to the
+// cell before the next program's.
+func programSectors(c pgc, prog int) [2]int64 {
+	if prog < 1 || prog > len(c.entry) {
+		return [2]int64{}
+	}
+	first, last := c.entry[prog-1], len(c.sectors)
+	if prog < len(c.entry) {
+		last = c.entry[prog] - 1
+	}
+	if first < 1 || first > len(c.sectors) || last < first || last > len(c.sectors) {
+		return [2]int64{}
+	}
+	return [2]int64{c.sectors[first-1][0], c.sectors[last-1][1]}
 }
 
 // vtsTitles reads where the chapters of each title of a title set start: its part-of-title table (VTS_PTT_SRPT)
@@ -456,6 +484,7 @@ func vtsTitles(b []byte) map[int]vtsTitle {
 				}
 			}
 			tt.chapters = append(tt.chapters, start)
+			tt.spans = append(tt.spans, programSectors(c, prog))
 		}
 		if len(order) > 0 {
 			out[t] = tt

@@ -7,6 +7,7 @@ import { api, errorText, json } from "../shared/api";
 import { t } from "../shared/i18n";
 import { SaveButton, useSave } from "../shared/SaveButton";
 import { LibraryEditor } from "./Libraries";
+import { ThumbsProgress } from "./ThumbsProgress";
 import type { Library } from "./Libraries";
 
 export interface SettingsValues {
@@ -211,6 +212,8 @@ export function Settings({ section, onSection }: { section: SettingsSection; onS
       <p class="muted small">{t("set.librariesIntro")}</p>
       <LibraryEditor libraries={values.libraries} kinds={answer.choices.library_kind}
         onChange={(libraries) => set({ libraries })} />
+      <h4>{t("thumbs.title")}</h4>
+      <ThumbsProgress />
       </div>
 
       <div data-section="metadata" hidden={section !== "metadata"}>

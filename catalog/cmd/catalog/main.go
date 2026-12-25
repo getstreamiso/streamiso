@@ -31,9 +31,11 @@ import (
 	"streamiso/internal/adapters/tmdb"
 	"streamiso/internal/adapters/vlc"
 	"streamiso/internal/app"
+	"streamiso/internal/compat"
 	"streamiso/internal/config"
 	"streamiso/internal/domain"
 	"streamiso/internal/httpapi"
+	"streamiso/internal/ports"
 )
 
 func main() {
@@ -69,8 +71,6 @@ func main() {
 		s := settings.Get()
 		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage, MBContact: s.MBContact}
 	}, movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
-	// DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), after each scan
-	catalog.OnScan = metadata.EnrichAll
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
 	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
 	accounts := app.NewAccounts(db)
@@ -82,6 +82,23 @@ func main() {
 	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
 	playback.UseDVDMenus(dvd)
 	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
+	var frames ports.Frames
+	if f := media.NewFrames(); f != nil {
+		frames = f
+	} else {
+		log.Printf("WARNING: No ffmpeg: the chapters get no thumbnails")
+	}
+	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
+	thumbs.Name = func(d *domain.Disc) string { return compat.Str(library.ShownTitle(d)) }
+	library.UseThumbs(thumbs)
+	// After each scan: DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), and the chapters'
+	// thumbnails still to make are queued.
+	catalog.OnScan = func() {
+		go metadata.EnrichAll()
+		thumbs.Refill()
+	}
+	go thumbs.Run()
+	go catalog.Get(false) // the first scan now, so the thumbnails start without waiting for a visit
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {

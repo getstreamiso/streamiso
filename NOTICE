@@ -13,7 +13,9 @@ each under its own terms:
 - SIPSorcery (https://github.com/sipsorcery-org/sipsorcery), BSD 3-Clause with additional terms, and
   Concentus (https://github.com/lostromb/concentus), BSD 3-Clause, used by the player for WebRTC and Opus
 - FFmpeg and x264 (https://ffmpeg.org, https://www.videolan.org/developers/x264.html), GPL 2.0 or later,
-  installed from Debian in the player image and run as separate programs
+  installed from Debian in the player image and run as separate programs; FFmpeg (LGPL 2.1 or later), built
+  from its source with only MPEG decoding and JPEG encoding, in the catalog image for chapter thumbnails, run
+  as a separate program
 - OpenJDK (https://openjdk.org), GPL 2.0 with the Classpath Exception, installed from Debian in the player
   image for Blu-ray menus (BD-J)
 - Data from TMDB (https://www.themoviedb.org), MusicBrainz (https://musicbrainz.org)
