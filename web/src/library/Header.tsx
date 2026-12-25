@@ -2,11 +2,14 @@
 // button, whose menu holds the account, the settings, Refresh and the rest.
 import type { Ref } from "preact";
 import { t } from "../shared/i18n";
+import type { IconName } from "../shared/icons";
+import { Icon } from "../shared/icons";
 import type { Me } from "../shared/session";
 
 export interface TabEntry {
   key: string;
   label: string;
+  icon: IconName;
 }
 
 interface Props {
@@ -42,7 +45,7 @@ export function Header(p: Props) {
               p.onSearch(false);
               p.onTab(tab.key);
             }}
-          >{tab.label}</button>
+          ><Icon name={tab.icon} />{tab.label}</button>
         ))}
       </nav>
       <div class="spacer" />

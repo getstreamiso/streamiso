@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { api, errorText, json } from "../shared/api";
 import { t } from "../shared/i18n";
+import { SaveButton, useSave } from "../shared/SaveButton";
 import { LibraryEditor } from "./Libraries";
 import type { Library } from "./Libraries";
 
@@ -155,7 +156,7 @@ export function Settings({ section, onSection }: { section: SettingsSection; onS
   const [values, setValues] = useState<SettingsValues | null>(null);
   const [hosts, setHosts] = useState("");
   const [note, setNote] = useState({ text: "", error: false });
-  const [busy, setBusy] = useState(false);
+  const saving = useSave();
 
   function show(a: SettingsAnswer) {
     setAnswer(a);
@@ -193,15 +194,12 @@ export function Settings({ section, onSection }: { section: SettingsSection; onS
       setTimeout(() => bad.reportValidity(), 0);
       return;
     }
-    setBusy(true);
-    try {
-      const change = { ...values!, allowed_hosts: hosts.split(/[\s,]+/).filter(Boolean) };
-      show(await saveSettings(change));
-      setNote({ text: t("set.saved"), error: false });
-    } catch (err) {
-      setNote({ text: errorText(err, t("ed.saveFailed")), error: true });
-    }
-    setBusy(false);
+    setNote({ text: "", error: false });
+    const change = { ...values!, allowed_hosts: hosts.split(/[\s,]+/).filter(Boolean) };
+    await saving.run(() => saveSettings(change).then(show, (err) => {
+      setNote({ text: errorText(err, t("ed.saveFailed")), error: true }); // why: the field to fix
+      throw err;
+    }));
   }
 
   return (
@@ -281,7 +279,7 @@ export function Settings({ section, onSection }: { section: SettingsSection; onS
       <p class={note.error ? "error" : "acc-ok"} hidden={!note.text}>{note.text}</p>
       <div class="actions">
         <div class="spacer" />
-        <button type="submit" class="primary" disabled={busy}>{busy ? t("saving") : t("save")}</button>
+        <SaveButton state={saving.state} />
       </div>
     </form>
   );

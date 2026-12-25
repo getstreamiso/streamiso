@@ -64,7 +64,7 @@ A user, as these routes give it:
 | `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
-| `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"]}}`: the server's settings (below) |
+| `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"], "library_icon": ["movie", ...]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 | `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
 | `POST /api/settings/jellyfin/test` | administrator | `{"url"}`: checks a Jellyfin server's address before it is saved, `{"name", "version"}` (`502 jellyfin_unreachable`) |
@@ -149,7 +149,7 @@ The settings live in the database, and change only from the settings screen or t
 | `player_url` | The player's address behind a reverse proxy (`http://` or `https://`), for the stream page's `url`; empty for the server's own address, port 8081 |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
-| `libraries` | The libraries, a list (at most 50) of `{"name", "kind", "folders"}`: a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`). None at first |
+| `libraries` | The libraries, a list (at most 50) of `{"name", "kind", "folders", "icon"}`: a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`); `icon`, the icon of its tab, one of `library_icon`, or `""` for the one its name suggests. None at first |
 
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
 library again. Other library folders are scanned at once.
@@ -282,7 +282,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "genres": ["Animation", "Comedy"],
   "genre_aliases": { "Documentary": "Documentário" },
   "folders": ["/media/Movies", "/media/Music"],
-  "libraries": [{ "name": "Movies", "kind": "video" }, { "name": "Music", "kind": "music" }],
+  "libraries": [{ "name": "Movies", "kind": "video", "icon": "" }, { "name": "Music", "kind": "music", "icon": "headphones" }],
   "tmdb": true,
   "musicbrainz": true,
   "playing": "3dca5f54c298",

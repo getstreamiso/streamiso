@@ -3,6 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
 import { pickLang, setLang, t } from "../shared/i18n";
+import type { IconName } from "../shared/icons";
+import { Icon } from "../shared/icons";
+import { SaveButton, useSave } from "../shared/SaveButton";
 import type { Lang } from "../shared/i18n";
 import type { AccessKind, Me } from "../shared/session";
 import { ApiKeys, Devices, QuickConnect } from "./Devices";
@@ -18,26 +21,30 @@ function value(e: Event): string {
 function Profile({ me, onChange }: { me: Me; onChange(me: Me): void }) {
   const [name, setName] = useState(me.name);
   const [lang, setLangValue] = useState<string>(me.lang);
-  const [note, setNote] = useState({ text: "", error: false });
+  const [error, setError] = useState("");
+  const saving = useSave();
 
-  async function save(e: Event) {
+  function save(e: Event) {
     e.preventDefault();
-    try {
-      const next = await api<Me>("/api/me", json("PUT", { name: name.trim(), lang }));
-      if (next.lang) setLang(next.lang as Lang, true);
-      else {
-        try {
-          localStorage.removeItem("streamisoLang");
-        } catch {
-          /* ignore */
+    setError("");
+    saving.run(async () => {
+      try {
+        const next = await api<Me>("/api/me", json("PUT", { name: name.trim(), lang }));
+        if (next.lang) setLang(next.lang as Lang, true);
+        else {
+          try {
+            localStorage.removeItem("streamisoLang");
+          } catch {
+            /* ignore */
+          }
+          setLang(pickLang(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]));
         }
-        setLang(pickLang(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]));
+        onChange(next);
+      } catch (err) {
+        setError(errorText(err, t("ed.saveFailed")));
+        throw err;
       }
-      onChange(next);
-      setNote({ text: t("acc.saved"), error: false });
-    } catch (err) {
-      setNote({ text: errorText(err, t("ed.saveFailed")), error: true });
-    }
+    });
   }
 
   return (
@@ -53,10 +60,10 @@ function Profile({ me, onChange }: { me: Me; onChange(me: Me): void }) {
           <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
         </select>
       </label>
-      <p class={note.error ? "error" : "acc-ok"} hidden={!note.text}>{note.text}</p>
+      <p class="error" hidden={!error}>{error}</p>
       <div class="actions">
         <div class="spacer" />
-        <button type="submit" class="primary">{t("save")}</button>
+        <SaveButton state={saving.state} />
       </div>
     </form>
   );
@@ -66,23 +73,30 @@ function Password({ jellyfin }: { jellyfin: boolean }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [note, setNote] = useState({ text: "", error: false });
+  const [error, setError] = useState("");
+  const [loggedOut, setLoggedOut] = useState(false); // what else a new password did
+  const saving = useSave();
 
-  async function save(e: Event) {
+  function save(e: Event) {
     e.preventDefault();
-    if (next !== confirm) {
-      setNote({ text: t("acc.mismatch"), error: true });
-      return;
-    }
-    try {
-      await api("/api/me/password", json("POST", { current, new: next }));
-      setCurrent("");
-      setNext("");
-      setConfirm("");
-      setNote({ text: t("acc.passwordChanged"), error: false });
-    } catch (err) {
-      setNote({ text: errorText(err, t("ed.saveFailed")), error: true });
-    }
+    setError("");
+    setLoggedOut(false);
+    saving.run(async () => {
+      if (next !== confirm) {
+        setError(t("acc.mismatch"));
+        throw new Error("mismatch");
+      }
+      try {
+        await api("/api/me/password", json("POST", { current, new: next }));
+        setCurrent("");
+        setNext("");
+        setConfirm("");
+        setLoggedOut(true);
+      } catch (err) {
+        setError(errorText(err, t("ed.saveFailed")));
+        throw err;
+      }
+    });
   }
 
   if (jellyfin) {
@@ -106,10 +120,11 @@ function Password({ jellyfin }: { jellyfin: boolean }) {
       <label>{t("acc.confirm")}
         <input type="password" autocomplete="new-password" required value={confirm} onInput={(e) => setConfirm(value(e))} />
       </label>
-      <p class={note.error ? "error" : "acc-ok"} hidden={!note.text}>{note.text}</p>
+      <p class="error" hidden={!error}>{error}</p>
+      <p class="muted small" hidden={!loggedOut}>{t("acc.passwordChanged")}</p>
       <div class="actions">
         <div class="spacer" />
-        <button type="submit" class="primary">{t("acc.changePassword")}</button>
+        <SaveButton state={saving.state} label={t("acc.changePassword")} />
       </div>
     </form>
   );
@@ -233,6 +248,11 @@ type Section = "profile" | "devices" | "users" | "keys" | SettingsSection;
 const OWN: Section[] = ["profile", "devices"];
 const SERVER: Section[] = ["users", "keys", ...SETTINGS_SECTIONS];
 
+const SECTION_ICON: Record<Section, IconName> = {
+  profile: "person", devices: "devices", users: "users", keys: "key",
+  libraries: "libraries", metadata: "info", video: "tune", dvd: "disc", access: "lock", jellyfin: "link",
+};
+
 function sectionTitle(s: Section): string {
   if (s === "profile") return t("acc.profile");
   if (s === "devices") return t("acc.devices");
@@ -241,9 +261,11 @@ function sectionTitle(s: Section): string {
   return t(SECTION_TITLE[s]);
 }
 
-/** The section in the address (/account#libraries); a link with a Quick Connect code (?code=) opens the devices. */
+/** The section in the address (/account#libraries); a link with a Quick Connect code (?code=), or to
+ * #quickconnect (the user menu), opens the devices. */
 function sectionInAddress(admin: boolean): Section {
   const s = window.location.hash.replace(/^#/, "") as Section;
+  if ((s as string) === "quickconnect") return "devices";
   if (OWN.indexOf(s) !== -1 || (admin && SERVER.indexOf(s) !== -1)) return s;
   return new URLSearchParams(window.location.search).has("code") ? "devices" : "profile";
 }
@@ -272,7 +294,7 @@ export function Account({ me: first }: { me: Me }) {
 
   const link = (s: Section) => (
     <a key={s} href={"#" + s} class="acc-nav-item" aria-current={s === section ? "page" : undefined}
-      onClick={(e) => { e.preventDefault(); go(s); }}>{sectionTitle(s)}</a>
+      onClick={(e) => { e.preventDefault(); go(s); }}><Icon name={SECTION_ICON[s]} />{sectionTitle(s)}</a>
   );
   const isSettings = (SETTINGS_SECTIONS as readonly string[]).indexOf(section) !== -1;
 
@@ -298,7 +320,7 @@ export function Account({ me: first }: { me: Me }) {
         </nav>
         <main class="acc-page">
           {section === "profile" && <><Profile me={me} onChange={setMe} /><Password jellyfin={!!me.jellyfin} /></>}
-          {section === "devices" && <><QuickConnect onDone={() => setDevices((v) => v + 1)} /><Devices everyone={me.admin} version={devices} /></>}
+          {section === "devices" && <><QuickConnect focus={window.location.hash === "#quickconnect"} onDone={() => setDevices((v) => v + 1)} /><Devices everyone={me.admin} version={devices} /></>}
           {section === "users" && me.admin && <Users me={me} />}
           {section === "keys" && me.admin && <ApiKeys />}
           {me.admin && (

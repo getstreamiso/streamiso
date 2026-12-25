@@ -4,15 +4,19 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json, SESSION } from "../shared/api";
 import { hideAppSplash } from "../shared/appSplash";
-import { DiscSplash } from "../shared/DiscSplash";
+import type { SplashDisc } from "../shared/DiscSplash";
+import { DiscSplash, handSplash } from "../shared/DiscSplash";
 import { focusQuietly } from "../shared/format";
 import { t, tParts } from "../shared/i18n";
+import type { IconName } from "../shared/icons";
+import { libraryIcon } from "../shared/icons";
 import type { DiscActions } from "./Cards";
 import { DiscItem, discMenu, GroupItem } from "./Cards";
 import type { Prefs, SortKey, Tab } from "./catalog";
 import { byDiscNumber, discCount, isGroup, layout, seasonOf, tabDiscs, visibleList } from "./catalog";
 import { Editor } from "./Editor";
 import { Header } from "./Header";
+import type { TabEntry } from "./Header";
 import type { MenuEntry, OpenMenu } from "./Menu";
 import { Menu } from "./Menu";
 import { focusCard, focusGroup, move } from "./navigation";
@@ -36,6 +40,14 @@ const LIBRARY = "library=";
 /** The tab in the address (#favorites, #library=Movies), so a reload or the Back button keeps it. */
 function tabInAddress(): string {
   return decodeURIComponent(window.location.hash.replace(/^#/, ""));
+}
+
+/** What the splash of a disc that opens shows. */
+function splashOf(d: Disc): SplashDisc {
+  return {
+    name: d.title, kind: d.kind, cover: "/api/cover/" + d.id + "?v=" + d.cover_v,
+    year: d.year, season: d.season, disc: d.disc, coverFill: d.cover_fill,
+  };
 }
 
 function tabOf(key: string): Tab {
@@ -115,8 +127,8 @@ export function Library({ me }: { me: Me }) {
 
   // The tabs: the favorites, then the libraries in the order of the settings. One that is gone (renamed,
   // removed) gives way to the first library.
-  const tabs = [{ key: FAVORITES, label: t("tabs.favorites") }].concat(
-    (data ? data.libraries : []).map((l) => ({ key: LIBRARY + l.name, label: l.name })));
+  const tabs: TabEntry[] = [{ key: FAVORITES, label: t("tabs.favorites"), icon: "heart" as IconName }].concat(
+    (data ? data.libraries : []).map((l) => ({ key: LIBRARY + l.name, label: l.name, icon: libraryIcon(l) })));
   const fallback = tabs.length > 1 ? tabs[1].key : FAVORITES;
   const activeKey = tabs.some((x) => x.key === tabKey) ? tabKey : fallback;
   const tab = tabOf(activeKey);
@@ -187,6 +199,7 @@ export function Library({ me }: { me: Me }) {
       setOpening(d);
       api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
         markPlaying();
+        handSplash(splashOf(d));
         // Give VLC a moment to start before opening the stream.
         setTimeout(() => { window.location.href = res.player_url; }, 1200);
       }, () => {
@@ -250,11 +263,15 @@ export function Library({ me }: { me: Me }) {
   }
 
   function userMenu(anchor: HTMLElement) {
-    const entries: MenuEntry[] = [{ label: t("user.account"), run: () => { window.location.href = "/account"; } }];
-    if (me.admin) entries.push({ label: t("user.settings"), run: () => { window.location.href = "/account#libraries"; } });
-    entries.push({ label: rescanning ? t("user.refreshing") : t("refresh"), divided: true, run: () => { if (!rescanning) rescan(); } });
-    if (onServer) entries.push({ label: t("server"), run: onServer });
-    entries.push({ label: t("acc.logout"), divided: true, run: logout });
+    const go = (to: string) => () => { window.location.href = to; };
+    const entries: MenuEntry[] = [
+      { label: t("user.account"), icon: "person", run: go("/account") },
+      { label: t("qc.title"), icon: "quickConnect", run: go("/account#quickconnect") },
+    ];
+    if (me.admin) entries.push({ label: t("user.settings"), icon: "settings", run: go("/account#libraries") });
+    entries.push({ label: rescanning ? t("user.refreshing") : t("refresh"), icon: "refresh", divided: true, run: () => { if (!rescanning) rescan(); } });
+    if (onServer) entries.push({ label: t("server"), icon: "server", run: onServer });
+    entries.push({ label: t("acc.logout"), icon: "logout", divided: true, run: logout });
     setMenu({ anchor, heading: me.name, entries });
   }
 
@@ -413,10 +430,7 @@ export function Library({ me }: { me: Me }) {
       </main>
 
       {opening && (
-        <DiscSplash step={0} disc={{
-          name: opening.title, kind: opening.kind, cover: "/api/cover/" + opening.id + "?v=" + opening.cover_v,
-          year: opening.year, season: opening.season, disc: opening.disc, coverFill: opening.cover_fill,
-        }} />
+        <DiscSplash step={0} disc={splashOf(opening)} />
       )}
 
       <SeasonDialog

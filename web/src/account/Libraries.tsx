@@ -1,15 +1,19 @@
 // The libraries, as in Jellyfin: each has a name, a kind (video: DVD and Blu-ray images; music: audio CD
 // images) and folders, chosen in a browser of the folders Docker gives StreamISO (GET /api/folders). They are
 // saved with the other settings (PUT /api/settings, "libraries"); the catalog scans the new folders at once.
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../shared/api";
 import { t } from "../shared/i18n";
+import { Icon, LIBRARY_ICONS, suggestLibraryIcon } from "../shared/icons";
 import { Modal } from "../library/Modal";
 
 export interface Library {
   name: string;
   kind: string;
   folders: string[];
+  /** One of LIBRARY_ICONS; "" follows the name (suggestLibraryIcon). */
+  icon: string;
 }
 
 interface FolderList {
@@ -92,6 +96,27 @@ export function FolderPicker({ open, start, onPick, onClose }: {
   );
 }
 
+/** The icon of a library's tab: Automatic (the one its name suggests, which follows the name as it is typed) or
+ * one chosen. */
+function IconChoice({ library, onChange }: { library: Library; onChange(icon: string): void }) {
+  const suggested = suggestLibraryIcon(library.name, library.kind);
+  const icon = (LIBRARY_ICONS as readonly string[]).indexOf(library.icon) !== -1 ? library.icon : "";
+  const choice = (value: string, label: string, children: ComponentChildren) => (
+    <button key={value || "auto"} type="button" role="radio" aria-checked={icon === value ? "true" : "false"}
+      class={"lib-icon" + (value ? "" : " auto")} title={label} aria-label={label} onClick={() => onChange(value)}>{children}</button>
+  );
+  return (
+    <div class="set-field">
+      <label>{t("lib.iconLabel")}</label>
+      <div class="lib-icons" role="radiogroup" aria-label={t("lib.iconLabel")}>
+        {choice("", t("lib.iconAuto"), <><Icon name={suggested} /><span>{t("lib.iconAuto")}</span></>)}
+        {LIBRARY_ICONS.map((ic) => choice(ic, t(("lib.icon." + ic) as "lib.icon.movie"), <Icon name={ic} />))}
+      </div>
+      <p class="muted small">{t("lib.iconHelp")}</p>
+    </div>
+  );
+}
+
 /** The list of libraries, to add, rename, change and remove; onChange gets the whole new list. */
 export function LibraryEditor({ libraries, kinds, onChange }: {
   libraries: Library[];
@@ -112,7 +137,7 @@ export function LibraryEditor({ libraries, kinds, onChange }: {
 
   function add() {
     const kind = libraries.some((l) => l.kind === "video") && kinds.includes("music") ? "music" : kinds[0] || "video";
-    onChange([...libraries, { name: defaultName(kind), kind, folders: [] }]);
+    onChange([...libraries, { name: defaultName(kind), kind, folders: [], icon: "" }]);
     setPickFor(libraries.length); // straight to the first folder
   }
 
@@ -144,6 +169,7 @@ export function LibraryEditor({ libraries, kinds, onChange }: {
               </div>
             </div>
             <p class="muted small">{t(("lib.kindHelp." + l.kind) as "lib.kindHelp.video")}</p>
+            <IconChoice library={l} onChange={(icon) => change(i, { icon })} />
             <ul class="lib-folders">
               {l.folders.map((f) => (
                 <li key={f}>

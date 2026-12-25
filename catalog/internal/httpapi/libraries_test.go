@@ -83,7 +83,7 @@ func TestLibrariesSettings(t *testing.T) {
 	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
 
 	if _, body, _ := call(h, "GET", "/api/settings", "", admin); !strings.Contains(body, `"libraries":[]`) ||
-		!strings.Contains(body, `"library_kind":["video","music"]`) {
+		!strings.Contains(body, `"library_kind":["video","music"]`) || !strings.Contains(body, `"library_icon":["movie",`) {
 		t.Fatalf("no library at first: %s", body)
 	}
 
@@ -91,20 +91,20 @@ func TestLibrariesSettings(t *testing.T) {
 		code, body, _ := call(h, "PUT", "/api/settings", `{"libraries":`+libraries+`}`, admin)
 		return code, body
 	}
-	code, body := put(`[{"name":"  Movies  ","kind":"Video","folders":["` + root + `/Movies/","` + root + `/Movies"]},` +
+	code, body := put(`[{"name":"  Movies  ","kind":"Video","folders":["` + root + `/Movies/","` + root + `/Movies"],"icon":" Kids "},` +
 		`{"name":"Music","kind":"music","folders":["` + root + `/Music"]}]`)
 	var got struct {
 		Settings struct {
 			Libraries []struct {
-				Name, Kind string
-				Folders    []string
+				Name, Kind, Icon string
+				Folders          []string
 			}
 		}
 	}
 	if code != 200 || json.Unmarshal([]byte(body), &got) != nil {
 		t.Fatalf("PUT libraries: %d %s", code, body)
 	}
-	if l := got.Settings.Libraries; len(l) != 2 || l[0].Name != "Movies" || l[0].Kind != "video" ||
+	if l := got.Settings.Libraries; len(l) != 2 || l[0].Name != "Movies" || l[0].Kind != "video" || l[0].Icon != "kids" || l[1].Icon != "" ||
 		len(l[0].Folders) != 1 || l[0].Folders[0] != root+"/Movies" {
 		t.Errorf("after PUT: %+v", l)
 	}
@@ -116,6 +116,7 @@ func TestLibrariesSettings(t *testing.T) {
 		{`[{"name":"","kind":"video","folders":["` + root + `"]}]`, "library_name"},
 		{`[{"name":"A","kind":"games","folders":["` + root + `"]}]`, "bad_library"},
 		{`[{"name":"A","kind":"video","folders":[]}]`, "library_no_folder"},
+		{`[{"name":"A","kind":"video","folders":["` + root + `"],"icon":"rocket"}]`, "bad_library"},
 		{`[{"name":"A","kind":"video","folders":["` + root + `"]},{"name":"a","kind":"music","folders":["` + root + `"]}]`, "library_twice"},
 	} {
 		if code, body := put(c.libraries); code != 400 || !strings.Contains(body, `"`+c.code+`"`) {

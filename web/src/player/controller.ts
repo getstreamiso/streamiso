@@ -5,12 +5,15 @@
 import { answerText, SESSION } from "../shared/api";
 import { t } from "../shared/i18n";
 import type { SplashDisc } from "../shared/DiscSplash";
+import { takeSplash } from "../shared/DiscSplash";
 import type { PlayerInfo, PlayerStatus, Track, TrackChoice } from "../shared/types";
 
 export interface State {
   title: string;
   /** What the splash screen shows while the disc opens (null until the server said what is open). */
   splash: SplashDisc | null;
+  /** The splash came from the library, already on screen: it shows without coming in again. */
+  splashStill: boolean;
   kind: "dvd" | "cd";
   /** A Blu-ray: its menu shows when it opens, so the bar has no menu buttons. */
   bluray: boolean;
@@ -99,7 +102,7 @@ async function call<T>(path: string, body?: unknown): Promise<Answer<T>> {
 
 export class PlayerController {
   s: State = {
-    title: "", splash: null, kind: "dvd", bluray: false, artist: "", cover: "", tracks: [], frameSrc: "", status: null, volume: 100,
+    title: "", splash: null, splashStill: false, kind: "dvd", bluray: false, artist: "", cover: "", tracks: [], frameSrc: "", status: null, volume: 100,
     dragging: false, dragPct: 0, hold: null, uiOpen: true, pop: null, needStart: false, started: false, bdOpening: false, resumeAt: 0,
     loadingDone: false, toast: "", toastShown: false, fsSupported: false, fullscreen: false, unlock: false,
     navPadPref: readStored("streamisoNavPad") === "on" ? true : readStored("streamisoNavPad") === "off" ? false : null,
@@ -147,6 +150,8 @@ export class PlayerController {
 
   // ------------------------------------------------------------------ start-up
   start(): void {
+    const handed = takeSplash();
+    if (handed) this.set({ splash: handed, splashStill: true });
     const keep = () => this.keepUi();
     document.addEventListener("mousemove", keep);
     document.addEventListener("touchstart", keep, { passive: true });
@@ -183,7 +188,7 @@ export class PlayerController {
       if (d.kind === "cd") {
         Object.assign(change, { kind: "cd", tracks: d.tracks || [], artist: d.artist || "", cover: d.cover || "" });
       }
-      if (d.id && d.cover) {
+      if (d.id && d.cover && !this.s.splash) {
         change.splash = { name: d.name || d.title || "", kind: d.kind, cover: d.cover, year: d.year, season: d.season,
           disc: d.disc, coverFill: d.cover_fill };
       }

@@ -78,7 +78,7 @@ export interface LibraryAnswer {
   genre_aliases: Record<string, string>;
   folders: string[]; // the libraries' folders; none while no library is set
   /** The libraries, in the order of the settings: a tab each. */
-  libraries: { name: string; kind: "video" | "music" }[];
+  libraries: { name: string; kind: "video" | "music"; icon: string }[];
   tmdb: boolean;
   /** A contact for MusicBrainz is set: CDs can be searched for ("Search as"). */
   musicbrainz: boolean;

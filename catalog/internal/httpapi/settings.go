@@ -18,7 +18,7 @@ func settingsView(s domain.Settings) map[string]any {
 	return map[string]any{
 		"settings": s,
 		"choices": map[string]any{"h264_profile": domain.H264Profiles, "deinterlace": domain.DeinterlaceModes,
-			"library_kind": domain.LibraryKinds},
+			"library_kind": domain.LibraryKinds, "library_icon": domain.LibraryIcons},
 	}
 }
 
