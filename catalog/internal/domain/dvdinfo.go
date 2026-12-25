@@ -121,7 +121,8 @@ func (l *DVDLayout) Egg(t *DVDTitle) string {
 
 // EpisodeTitles are the titles of a series disc that look like its episodes, in the disc's order: those whose
 // length is near typical (an episode's, in seconds; 0: the middle length of the titles of 8 minutes or more),
-// leaving out a title that repeats the one before it (another way into the same episode).
+// leaving out a title that repeats the one before it (another way into the same episode). When most of them have
+// chapters, one with none (a single chapter) is an extra of about an episode's length: a documentary, a commentary.
 func (l *DVDLayout) EpisodeTitles(typical float64) []int {
 	if l == nil {
 		return nil
@@ -151,6 +152,21 @@ func (l *DVDLayout) EpisodeTitles(typical float64) []int {
 		}
 		out = append(out, t.N)
 		last = t
+	}
+	single := 0
+	for _, n := range out {
+		if len(l.Title(int64(n)).Chapters) <= 1 {
+			single++
+		}
+	}
+	if single > 0 && single*2 < len(out) {
+		kept := out[:0]
+		for _, n := range out {
+			if len(l.Title(int64(n)).Chapters) > 1 {
+				kept = append(kept, n)
+			}
+		}
+		out = kept
 	}
 	return out
 }
