@@ -35,7 +35,7 @@ func (thumbLayouts) Layout(string) (*domain.DVDLayout, error) {
 	return &domain.DVDLayout{Titles: []domain.DVDTitle{
 		{N: 1, Duration: 3000, Spans: [][2]int64{{1000, 9000}, {10000, 19000}, {20000, 29000}, {30000, 39000}}},
 		{N: 2, Duration: 10, Spans: [][2]int64{{40000, 41000}}},                  // too short
-		{N: 3, Duration: 300, Spans: [][2]int64{{50000, 59000}, {60000, 69000}}}, // an extra: its first chapter
+		{N: 3, Duration: 300, Spans: [][2]int64{{50000, 59000}, {60000, 69000}}}, // an extra: its middle
 	}}, nil
 }
 
@@ -70,7 +70,7 @@ func TestThumbs(t *testing.T) {
 		t.Errorf("the disc whose page opened was not first: %v", frames.calls[:3])
 	}
 	made, pending := th.OfDisc(good, layout)
-	if len(made) != 5 || pending != 0 || made["t3c1"] == nil || made["t3c2"] != nil || made["t2c1"] != nil {
+	if len(made) != 5 || pending != 0 || made["t3"] == nil || made["t3c1"] != nil || made["t2"] != nil {
 		t.Errorf("made: %v, %d pending", made, pending)
 	}
 	if n := len(covers.art["g.t1c1"]); n != 5000 {
@@ -86,7 +86,10 @@ func TestThumbs(t *testing.T) {
 	if _, pending := th.OfDisc(bad, layout); badCalls != 3 || pending != 0 {
 		t.Errorf("the bad disc: %d tries, %d pending", badCalls, pending)
 	}
-	if !IsThumbName("t1c12") || IsThumbName("t0c1") || IsThumbName("backdrop") || IsThumbName("t1c1/../x") {
+	if s, _ := spanAt([][2]int64{{50000, 59000}, {60000, 69000}}, 0.5); s != [2]int64{60000, 69000} {
+		t.Errorf("the middle: %v", s)
+	}
+	if !IsThumbName("t1c12") || !IsThumbName("t3") || IsThumbName("t0c1") || IsThumbName("backdrop") || IsThumbName("t1c1/../x") {
 		t.Error("IsThumbName")
 	}
 }

@@ -350,7 +350,8 @@ function DVDSections({ id, dvd, langs, play }: SectionsProps) {
   const series = !!eps && eps.list.length > 0;
   // a title's still: shown once any is made or some are coming, else none (no ffmpeg on the server)
   const stills = Object.keys(dvd.thumbs).length > 0 || dvd.thumbs_pending > 0;
-  const still = (title: number, chapter = 1) => (stills ? dvd.thumbs["t" + title + "c" + chapter] || "" : undefined);
+  // a chapter's still, or with no chapter a whole title's (from its middle)
+  const still = (title: number, chapter?: number) => (stills ? dvd.thumbs["t" + title + (chapter ? "c" + chapter : "")] || "" : undefined);
   return (
     <>
       {dvd.thumbs_pending > 0 && <p class="muted small dp-thumbs-note">{t("dp.thumbsComing", { n: dvd.thumbs_pending })}</p>}
