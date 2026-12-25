@@ -1,12 +1,8 @@
 # Built from the repository root (see the catalog service in docker-compose.yml).
 
-# The web page: TypeScript and Preact, type-checked, tested and bundled into static files
-FROM node:22-alpine AS web
-WORKDIR /web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/ ./
-RUN npx tsc --noEmit && npx vite build
+# The web page: the bundle that github.com/getstreamiso/streamiso-web publishes, in /dist
+ARG WEB_IMAGE=ghcr.io/getstreamiso/streamiso-web:master
+FROM ${WEB_IMAGE} AS web
 
 # ffmpeg for the chapters' thumbnails, built with only what they need: reading an MPEG program stream (a piece of
 # a DVD's video), decoding MPEG-1/2, picking and scaling a frame, writing a JPEG. Static, about 2 MB.
@@ -39,7 +35,7 @@ RUN apk add --no-cache ca-certificates
 WORKDIR /app
 COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=build /catalog /app/catalog
-COPY --from=web /web/dist ./static
+COPY --from=web /dist ./static
 
 EXPOSE 8080
 CMD ["/app/catalog"]

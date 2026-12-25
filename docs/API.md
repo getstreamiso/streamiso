@@ -232,7 +232,7 @@ names values:
 {"error": "Year: use a value between 1888 and 2100", "code": "out_of_range", "params": {"field": "year", "min": 1888, "max": 2100}}
 ```
 
-Apps can show `error` as it is, or translate by `code` (the web page does, in `web/src/shared/locales`). A code an
+Apps can show `error` as it is, or translate by `code` (the web page does, in `src/shared/locales` of [streamiso-web](https://github.com/getstreamiso/streamiso-web)). A code an
 app does not know may come from a newer server: it shows `error` then. A 404, 405 or 413 is an HTML page, as before.
 
 | Code | Status | Params | When |
@@ -662,7 +662,7 @@ media token (`?t=`); a playlist asked with one names its segments with it.
 
 The picture and sound are not part of this API. They are a WebRTC stream served by the player container. Show
 them with an `<iframe src="<player.url of GET /api/sessions/main>">`: the URL opens the player's stream page
-([`player/www/index.html`](../player/www/index.html), plain ES5 for old TV browsers), which holds nothing but the
+([`www/index.html`](https://github.com/getstreamiso/streamiso-player/blob/master/www/index.html) of streamiso-player, plain ES5 for old TV browsers), which holds nothing but the
 picture. It sends its offer to the player in one request (`POST /api/webrtc/offer` on the player's port, with the
 password from the URL) and gets the answer back.
 

@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-// Only what the player's HLS writes (see player/src/Hls.cs).
+// Only what the player's HLS writes (see src/Hls.cs in streamiso-player).
 var hlsFileName = regexp.MustCompile(`^(index\.m3u8|seg\d{5}\.ts)$`)
 
 // HLS starts and stops the player's broadcast and serves what it writes.
