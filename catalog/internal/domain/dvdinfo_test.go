@@ -56,6 +56,7 @@ func TestEpisodeTitles(t *testing.T) {
 		ep(6, 2, 1305, 6),
 		ep(7, 3, 300, 1), // an extra
 		ep(8, 3, 20, 1),
+		ep(9, 3, 1024, 1), // an extra of about an episode's length, in one chapter
 	}}
 	got := l.EpisodeTitles(0)
 	if want := []int{2, 4, 5, 6}; !reflect.DeepEqual(got, want) {
@@ -67,6 +68,10 @@ func TestEpisodeTitles(t *testing.T) {
 	// TMDB's runtime of 45 minutes: none of these
 	if got := l.EpisodeTitles(45 * 60); got != nil {
 		t.Errorf("episodes of 45 min: %v", got)
+	}
+	// episodes of a single chapter each are still episodes
+	if got := (&DVDLayout{Titles: []DVDTitle{ep(1, 1, 1320, 1), ep(2, 1, 1300, 1), ep(3, 1, 1310, 1)}}).EpisodeTitles(0); len(got) != 3 {
+		t.Errorf("episodes of one chapter: %v", got)
 	}
 	if got := (&DVDLayout{Titles: []DVDTitle{ep(1, 1, 300, 1)}}).EpisodeTitles(0); got != nil {
 		t.Errorf("episodes of a disc of extras: %v", got)
