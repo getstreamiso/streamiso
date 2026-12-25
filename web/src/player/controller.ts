@@ -119,6 +119,8 @@ export class PlayerController {
   private ready = false; // the player answered the status call
   private videoReady = false; // the stream delivered its first frame
   private resumePending = false;
+  private soundAllowed: boolean | null = null; // the stream page plays with sound (null: it has not said yet)
+  private startWaited = false;
   private infoLoaded = false; // the session's info came (it says whether there is a position to jump to)
   private resumeBusy = false;
   private resumedCd = false;
@@ -464,11 +466,18 @@ export class PlayerController {
     setTimeout(() => this.cmd("start"), 250);
   }
 
-  // DVDs open paused and wait for a click on the big button. The click is a real user gesture, so the
-  // browser allows sound, and the video gets the keyboard focus (and, through the bridge, control).
+  // DVDs open paused. Where the browser lets the stream play with sound, the disc starts by itself; where it
+  // blocks it, the big button waits for a click, a real user gesture that allows sound (and gives the video the
+  // keyboard focus, and through the bridge, control). The stream page says which within a second or so.
   private showStart(): void {
     if (this.s.kind !== "dvd" || this.s.needStart || this.s.started) return;
+    if (this.soundAllowed === null && !this.startWaited) {
+      this.startWaited = true;
+      setTimeout(() => this.showStart(), 2000);
+      return;
+    }
     this.set({ needStart: true });
+    if (this.soundAllowed) this.startDisc();
   }
 
   /** The disc is running: the start screen goes, and so does the bar, leaving the disc's menu uncovered. */
@@ -596,6 +605,12 @@ export class PlayerController {
       this.set({ unlock: !d.ok });
       // The CD opens paused; start it once sound can really be heard.
       if (d.ok) this.resumeCd();
+    } else if (d.type === "audio-state") {
+      if (!d.ok && !this.videoReady) return; // no picture yet, so no sound either: not an answer
+      const first = this.soundAllowed === null;
+      this.soundAllowed = !!d.ok;
+      if (d.ok && this.s.needStart) this.startDisc(); // the button needs no click after all
+      else if (first && this.startWaited) this.showStart(); // the answer the start screen waits for
     } else if (d.type === "activity") this.keepUi();
     else if (d.type === "key" && typeof d.action === "string") {
       this.keepUi();
