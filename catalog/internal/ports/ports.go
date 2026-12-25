@@ -69,6 +69,14 @@ type Users interface {
 	DeleteSessionByID(id int64) error
 	DeleteUserSessions(uid int64, except string) error // a user's logins but one ("" for none); API keys stay
 
+	// Invitations are stored under the hash of their token, as sessions are.
+	CreateInvite(hash string, inv *domain.Invite) error           // sets its ID
+	InviteByToken(hash string, now int64) (*domain.Invite, error) // nil when there is none or it has lapsed
+	ListInvites(now int64) ([]domain.Invite, error)               // the ones not lapsed, newest first
+	DeleteInvite(id int64) (bool, error)                          // false when there was none
+	// AcceptInvite spends the invitation and makes the account at once; false when the invitation is gone.
+	AcceptInvite(hash string, now int64, u *domain.User, passwordHash string) (bool, error)
+
 	// Secret is the server's secret of that name, made by fresh the first time.
 	Secret(name string, fresh func() []byte) ([]byte, error)
 }

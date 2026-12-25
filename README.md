@@ -292,8 +292,9 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    ```
 3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
    administrator's account (name and password), lets you make the libraries (a name, a kind, and folders chosen
-   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users, and
-   change the other settings, on the account page (the button with your initial, top right).
+   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users (or
+   send them an invitation's link, where they make their own password), and change the other settings, on the
+   account page (the button with your initial, top right).
 4. Pick a disc.
 
 Test in a desktop browser first, then on the TV.
@@ -702,12 +703,10 @@ What is left, by phase, to come close to Jellyfin. Each phase builds on the ones
 database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
-app, each viewer's DVD languages, the scheduled tasks, the backups and the users' avatars.
+app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars and the invitations.
 
 **Accounts and apps**
 
-- Invite a user: a link that opens the sign-up with the account already filled in (name, libraries, rights) or
-  empty, where the guest picks a name and makes a password
 - The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
   of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
   as on the web
