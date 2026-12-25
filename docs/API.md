@@ -570,8 +570,8 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 
 | `action` | `value` | Effect |
 |---|---|---|
-| `resume_apply` | none | Jump to the saved position (once). Send before `start` |
-| `start` | none | Start a disc that was opened paused (once) |
+| `resume_apply` | none | Jump to the saved position, or the title and chapter asked for (once). Send before `start` |
+| `start` | none | Start a disc that was opened paused (once); a jump not made yet is made first |
 | `toggle` | none | Pause or play |
 | `seek` | seconds, 0-86400 | Seek. For CDs the seconds count from the start of the current track |
 | `chapter_next`, `chapter_prev` | none | DVD chapters. For CDs these mean next and previous track (previous restarts the track when it is past 3 seconds) |

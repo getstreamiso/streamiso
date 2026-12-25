@@ -109,6 +109,7 @@ func (oneLayout) Layout(string) (*domain.DVDLayout, error) {
 	return &domain.DVDLayout{Titles: []domain.DVDTitle{
 		{N: 1, Set: 1, Angles: 1, Duration: 3441.4, Chapters: []float64{0, 363.5, 794.6}},
 		{N: 2, Set: 1, Angles: 1, Duration: 36.4, Chapters: []float64{0}},
+		{N: 3, Set: 2, Angles: 1, Duration: 1167.1, Chapters: []float64{0, 0.4, 32.4}}, // begins with a stub
 	}}, nil
 }
 
@@ -121,7 +122,7 @@ func TestPlayingATitleAndChapter(t *testing.T) {
 		t.Error("a chapter was opened without the disc's IFO files")
 	}
 	s.playback.UseDVDMenus(oneLayout{})
-	for _, bad := range []StartAt{{Title: 3}, {Title: 1, Chapter: 4}, {Title: 0}} {
+	for _, bad := range []StartAt{{Title: 4}, {Title: 1, Chapter: 4}, {Title: 0}} {
 		if _, err := s.Play(MainSession, d, false, &bad, ana); err == nil {
 			t.Errorf("%+v opened", bad)
 		}
@@ -132,6 +133,9 @@ func TestPlayingATitleAndChapter(t *testing.T) {
 	}{
 		{StartAt{Title: 1, Chapter: 3}, resumeAt{Title: 1, Chapter: 3, Time: 794, Asked: true}},
 		{StartAt{Title: 2}, resumeAt{Title: 2, Time: 0, Asked: true}},
+		{StartAt{Title: 3}, resumeAt{Title: 3, Chapter: 2, Time: 0, Asked: true}}, // past the stub (0.4 s, whole seconds)
+		{StartAt{Title: 3, Chapter: 1}, resumeAt{Title: 3, Chapter: 2, Time: 0, Asked: true}},
+		{StartAt{Title: 1, Chapter: 1}, resumeAt{Title: 1, Time: 0, Asked: true}},
 	}
 	for _, c := range cases {
 		if _, err := s.Play(MainSession, d, true, &c.at, ana); err != nil {

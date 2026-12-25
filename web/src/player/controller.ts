@@ -119,6 +119,7 @@ export class PlayerController {
   private ready = false; // the player answered the status call
   private videoReady = false; // the stream delivered its first frame
   private resumePending = false;
+  private infoLoaded = false; // the session's info came (it says whether there is a position to jump to)
   private resumeBusy = false;
   private resumedCd = false;
   private bdOpened = false; // the Blu-ray opening cover was shown once already
@@ -184,6 +185,7 @@ export class PlayerController {
     call<{ player: PlayerInfo }>(SESSION).then((r) => {
       const d = r.body.player ?? ({} as PlayerInfo);
       this.resumePending = !!d.resume;
+      this.infoLoaded = true;
       const change: Partial<State> = { resumeAt: d.resume_at || 0, frameSrc: d.url, bluray: d.format === "bluray" };
       if (d.kind === "cd") {
         Object.assign(change, { kind: "cd", tracks: d.tracks || [], artist: d.artist || "", cover: d.cover || "" });
@@ -198,6 +200,8 @@ export class PlayerController {
       }
       this.set(change);
       if (d.kind === "cd") this.showUi(); // a CD's bar never collapses (the status may have come before the kind)
+    }, () => {
+      this.infoLoaded = true;
     });
     this.poll();
     setInterval(() => this.poll(), 1000);
@@ -418,6 +422,10 @@ export class PlayerController {
         return;
       }
       if (st.state === "offline") return;
+      if (!this.ready && !this.infoLoaded) { // not ready before knowing whether to jump first
+        this.applyStatus(st);
+        return;
+      }
       if (!this.ready) {
         this.ready = true;
         if (this.resumePending) {

@@ -345,15 +345,17 @@ func (p *Playback) applyResume(d *domain.Disc) error {
 	if d.Kind == "cd" {
 		return p.player.SeekTo(res.Time)
 	}
-	for i := 0; i < 25; i++ { // wait until the player has opened the disc
-		l, err := p.player.Length()
+	// wait until the player has opened the disc: paused (or playing) in whatever it starts with. Not its length,
+	// which a DVD's opening part may give as 0 for good.
+	for i := 0; i < 40; i++ {
+		st, err := p.player.Playback(false)
 		if err != nil {
 			return err
 		}
-		if timeOr0(l) > 0 {
+		if st["state"] == "paused" || st["state"] == "playing" {
 			break
 		}
-		time.Sleep(400 * time.Millisecond)
+		time.Sleep(250 * time.Millisecond)
 	}
 	if res.Title > 0 {
 		if err := p.player.SetTitle(res.Title); err != nil {
@@ -378,8 +380,13 @@ func (p *Playback) applyResume(d *domain.Disc) error {
 
 // startPlayback lets a disc that was opened paused start playing (once).
 func (p *Playback) startPlayback(d *domain.Disc) error {
-	wait, _, ok := p.pendingFor(d)
+	wait, res, ok := p.pendingFor(d)
 	waiting := ok && wait
+	if ok && res != nil { // the jump was not asked for (a page that missed it): made now, before it plays
+		if err := p.applyResume(d); err != nil {
+			return err
+		}
+	}
 	st, err := p.player.Playback(false)
 	if err != nil {
 		return err
@@ -404,23 +411,30 @@ type StartAt struct{ Title, Chapter int64 }
 
 var errNoSuchTitle = fail(400, "no_such_title", "The disc has no such title or chapter")
 
-// startTime is where a title's chapter starts, in whole seconds, as the disc's IFO files say.
-func (p *Playback) startTime(d *domain.Disc, at *StartAt) (int64, error) {
+// startAt is where a title's chapter starts, as the disc's IFO files say: the chapter the player jumps to (0: none,
+// the title's start) and its time in whole seconds. A title opened at its start skips the stubs it may begin with.
+func (p *Playback) startAt(d *domain.Disc, at *StartAt) (chapter, seconds int64, err error) {
 	if p.dvd == nil || d.Kind != "dvd" || d.Format == "bluray" {
-		return 0, errNoSuchTitle
+		return 0, 0, errNoSuchTitle
 	}
 	layout, err := p.dvd.Layout(d.Path)
 	if err != nil {
-		return 0, errNoSuchTitle
+		return 0, 0, errNoSuchTitle
 	}
 	t := layout.Title(at.Title)
 	if t == nil || at.Chapter < 0 || int(at.Chapter) > len(t.Chapters) {
-		return 0, errNoSuchTitle
+		return 0, 0, errNoSuchTitle
 	}
-	if at.Chapter == 0 {
-		return 0, nil
+	chapter = at.Chapter
+	if chapter <= 1 {
+		if chapter = t.FirstChapter(); chapter == 1 {
+			chapter = 0 // its start, as the title opens
+		}
 	}
-	return int64(t.Chapters[at.Chapter-1]), nil
+	if chapter == 0 {
+		return 0, 0, nil
+	}
+	return chapter, int64(t.Chapters[chapter-1]), nil
 }
 
 // Play opens a disc for a user: at a DVD's title and chapter when start is given, else from where they left it if
@@ -432,11 +446,11 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 		resume = false // see rememberPosition
 	}
 	if start != nil {
-		at, err := p.startTime(d, start)
+		chapter, at, err := p.startAt(d, start)
 		if err != nil {
 			return nil, err
 		}
-		res = &resumeAt{Title: start.Title, Chapter: start.Chapter, Time: at, Asked: true} // opened like a resume
+		res = &resumeAt{Title: start.Title, Chapter: chapter, Time: at, Asked: true} // opened like a resume
 	} else if resume && len(entry) > 0 {
 		t := compat.Int(compat.GetOr(entry, "time", int64(0))) - 5
 		if t < 0 {
