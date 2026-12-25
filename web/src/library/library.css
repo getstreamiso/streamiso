@@ -630,6 +630,17 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
 .dp-tracks .n { width: 1.75rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dp-tracks .tt { flex: 1; min-width: 0; }
 .dp-tracks .d { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dp-section { margin: 1.5rem 0; max-width: 46rem; }
+.dp-section h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.dp-section .dp-tracks { margin: 0; }
+.dp-tracks li > button.dp-item { display: flex; gap: 1rem; align-items: baseline; width: 100%; padding: 0; margin: 0; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dp-tracks li:has(> button.dp-item:focus), .dp-tracks li:has(> button.dp-item:hover) { border-color: var(--accent); }
+.dp-tracks li > button.dp-item:focus { outline: none; }
+.dp-tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.375rem 1.25rem; margin: 0; }
+.dp-tech dt { color: var(--muted); }
+.dp-tech dd { margin: 0; }
+.dp-tech ul { list-style: none; margin: 0; padding: 0; }
 .dp-file { margin-top: 1.5rem; word-break: break-all; }
 .dp-trailer { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; background: rgba(0, 0, 0, .9); }
 .dp-trailer iframe { width: min(92vw, 160vh); aspect-ratio: 16 / 9; border: 0; border-radius: 0.75rem; background: #000; }

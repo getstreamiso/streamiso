@@ -217,9 +217,9 @@ export function Library({ me }: { me: Me }) {
       history.pushState({ discPage: d.id }, "");
       setPageId(d.id);
     },
-    play(d, resume) {
+    play(d, resume, start) {
       setOpening(d);
-      api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume })).then((res) => {
+      api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume && !start, ...start })).then((res) => {
         markPlaying();
         handSplash(splashOf(d));
         // Give VLC a moment to start before opening the stream.

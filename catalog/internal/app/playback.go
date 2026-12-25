@@ -17,7 +17,11 @@ import (
 	"streamiso/internal/ports"
 )
 
-type resumeAt struct{ Title, Time int64 }
+// resumeAt is where a disc opens: where it was left, or (asked) a title and chapter of a DVD.
+type resumeAt struct {
+	Title, Time int64
+	Asked       bool // a title and chapter that were asked for, not where it was left
+}
 
 type Playback struct {
 	player  ports.Player
@@ -382,14 +386,45 @@ func (p *Playback) startPlayback(d *domain.Disc) error {
 
 // ---------------------------------------------------------------------------------- the use cases
 
-// Play opens a disc for a user, from where they left it if resume is asked (else it starts over).
-func (p *Playback) Play(d *domain.Disc, resume bool, uid int64) (map[string]any, error) {
+// StartAt is a DVD's title (from 1) and chapter (from 1; 0 for its start) to open the disc at.
+type StartAt struct{ Title, Chapter int64 }
+
+var errNoSuchTitle = fail(400, "no_such_title", "The disc has no such title or chapter")
+
+// startTime is where a title's chapter starts, in whole seconds, as the disc's IFO files say.
+func (p *Playback) startTime(d *domain.Disc, at *StartAt) (int64, error) {
+	if p.dvd == nil || d.Kind != "dvd" || d.Format == "bluray" {
+		return 0, errNoSuchTitle
+	}
+	layout, err := p.dvd.Layout(d.Path)
+	if err != nil {
+		return 0, errNoSuchTitle
+	}
+	t := layout.Title(at.Title)
+	if t == nil || at.Chapter < 0 || int(at.Chapter) > len(t.Chapters) {
+		return 0, errNoSuchTitle
+	}
+	if at.Chapter == 0 {
+		return 0, nil
+	}
+	return int64(t.Chapters[at.Chapter-1]), nil
+}
+
+// Play opens a disc for a user: at a DVD's title and chapter when start is given, else from where they left it if
+// resume is asked (else it starts over).
+func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) (map[string]any, error) {
 	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
 	if d.Format == "bluray" {
 		resume = false // see rememberPosition
 	}
-	if resume && len(entry) > 0 {
+	if start != nil {
+		at, err := p.startTime(d, start)
+		if err != nil {
+			return nil, err
+		}
+		res = &resumeAt{Title: start.Title, Time: at, Asked: true} // opened like a resume: the title, then the time in it
+	} else if resume && len(entry) > 0 {
 		t := compat.Int(compat.GetOr(entry, "time", int64(0))) - 5
 		if t < 0 {
 			t = 0
@@ -431,7 +466,7 @@ func (p *Playback) Info() map[string]any {
 		_, res, _ := p.pendingFor(d)
 		out["resume"] = res != nil
 		out["resume_at"] = nil
-		if res != nil {
+		if res != nil && !res.Asked { // the player says "continue from" this
 			out["resume_at"] = res.Time
 		}
 		for k, v := range p.library.Shown(d) {

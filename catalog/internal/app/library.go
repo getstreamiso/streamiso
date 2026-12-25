@@ -18,6 +18,7 @@ import (
 )
 
 type Library struct {
+	dvd      ports.DVDMenus // a DVD's titles and chapters, for its page (nil: none shown)
 	lib      ports.Library
 	meta     ports.Metadata
 	resume   ports.UserDiscs
@@ -247,13 +248,53 @@ func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
 	return l.DiscView(d, l.lib.Load(), uid, l.own(uid))
 }
 
-// Detail is what the disc page shows: the View, and a CD's tracks.
+// UseDVD gives the disc page the titles and chapters of a DVD, read from its IFO files.
+func (l *Library) UseDVD(dvd ports.DVDMenus) { l.dvd = dvd }
+
+// Detail is what the disc page shows: the View, a CD's tracks, and a DVD's titles (with their chapters and their
+// title set's picture, sound and subtitles) and which of them is the main one.
 func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	out := l.View(d, uid)
 	if d.Kind == "cd" {
 		out["tracks"] = cdTracksView(d)
 	}
+	if layout := l.dvdLayout(d); layout != nil {
+		titles := make([]any, 0, len(layout.Titles))
+		for _, t := range layout.Titles {
+			set := layout.Sets[t.Set]
+			titles = append(titles, map[string]any{"n": t.N, "duration": compat.Round2(t.Duration), "chapters": roundAll(t.Chapters),
+				"angles": t.Angles, "video": set.Video, "audio": nonNil(set.Audio), "subtitles": nonNil(set.Subtitles)})
+		}
+		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle()}
+	}
 	return out
+}
+
+// dvdLayout is what a DVD image's IFO files say, or nil (a Blu-ray, a CD, an unreadable image).
+func (l *Library) dvdLayout(d *domain.Disc) *domain.DVDLayout {
+	if l.dvd == nil || d.Kind != "dvd" || d.Format == "bluray" {
+		return nil
+	}
+	layout, err := l.dvd.Layout(d.Path)
+	if err != nil {
+		return nil
+	}
+	return layout
+}
+
+func roundAll(list []float64) []any {
+	out := make([]any, len(list))
+	for i, v := range list {
+		out[i] = compat.Round2(v)
+	}
+	return out
+}
+
+func nonNil[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
 }
 
 // Discs is the library a user may see, sorted by sort title, with every genre tag in use and the disc that is

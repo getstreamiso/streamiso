@@ -1,5 +1,5 @@
 // The cards: one disc, or a group of discs (a season, a film on several discs).
-import type { Disc } from "../shared/types";
+import type { Disc, StartAt } from "../shared/types";
 import { formatSize } from "../shared/format";
 import type { Group } from "./catalog";
 import { t, tn } from "../shared/i18n";
@@ -9,7 +9,8 @@ import type { MenuEntry } from "./Menu";
 export interface DiscActions {
   /** Opens the disc's page. */
   open(d: Disc): void;
-  play(d: Disc, resume: boolean): void;
+  /** start: a DVD's title and chapter, instead of where it was left */
+  play(d: Disc, resume: boolean, start?: StartAt): void;
   toggleWatched(d: Disc): void;
   toggleFavorite(d: Disc): void;
   /** null when the user may not edit the discs' details */

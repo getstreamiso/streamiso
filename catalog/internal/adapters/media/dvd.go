@@ -1,7 +1,8 @@
 package media
 
-// Reading a DVD image's menus: the ISO 9660 file system finds VIDEO_TS, and its IFO files list the titles and
-// which menus each part of the disc has (see domain.DVDLayout). Only the IFO files are read, a few KB each.
+// Reading a DVD image's menus and titles: the ISO 9660 file system finds VIDEO_TS, and its IFO files list the
+// titles with their chapters, which menus each part of the disc has, and the picture, sound and subtitles of each
+// title set (see domain.DVDLayout). Only the IFO files are read, a few KB each.
 
 import (
 	"encoding/binary"
@@ -146,10 +147,11 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 	if err != nil {
 		return nil, err
 	}
-	layout, sets, err := parseVMG(vmg, menuLanguage)
+	layout, sets, inSet, err := parseVMG(vmg, menuLanguage)
 	if err != nil {
 		return nil, err
 	}
+	timings := map[int]map[int]vtsTitle{}
 	for _, n := range sets {
 		e, ok := findFile(files, fmt.Sprintf("VTS_%02d_0.IFO", n))
 		if !ok {
@@ -159,8 +161,16 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 		if err != nil {
 			continue
 		}
-		if menus, err := parseVTS(data, menuLanguage); err == nil {
-			layout.SetMenus[n] = menus
+		if v, err := parseVTS(data, menuLanguage); err == nil {
+			layout.SetMenus[n] = v.menus
+			layout.Sets[n] = v.set
+			timings[n] = v.titles
+		}
+	}
+	for i := range layout.Titles {
+		t := &layout.Titles[i]
+		if tt, ok := timings[t.Set][inSet[i]]; ok {
+			t.Duration, t.Chapters = tt.duration, tt.chapters
 		}
 	}
 	return layout, nil
@@ -219,16 +229,16 @@ func menusOf(b []byte, at int, menuLanguage string) map[string]bool {
 	return out
 }
 
-// parseVMG reads VIDEO_TS.IFO: whether the disc has a Title menu, and the title set of each title.
-func parseVMG(b []byte, menuLanguage string) (*domain.DVDLayout, []int, error) {
+// parseVMG reads VIDEO_TS.IFO: whether the disc has a Title menu, and the titles (their title set, angles and
+// number within the set, inSet, by which the set's IFO gives their chapters).
+func parseVMG(b []byte, menuLanguage string) (l *domain.DVDLayout, sets, inSet []int, err error) {
 	if len(b) < 0x100 || string(b[:12]) != "DVDVIDEO-VMG" {
-		return nil, nil, errors.New("VIDEO_TS.IFO is not a video manager")
+		return nil, nil, nil, errors.New("VIDEO_TS.IFO is not a video manager")
 	}
-	l := &domain.DVDLayout{SetMenus: map[int]map[string]bool{}}
+	l = &domain.DVDLayout{SetMenus: map[int]map[string]bool{}, Sets: map[int]domain.DVDSet{}}
 	l.TitleMenu = menusOf(b, u32(b, 0xC8)*sectorSize, menuLanguage)[domain.MenuTitle]
 	srpt := u32(b, 0xC4) * sectorSize
 	seen := map[int]bool{}
-	var sets []int
 	for i, n := 0, u16(b, srpt); i < n && i < 99; i++ {
 		e := srpt + 8 + i*12
 		if e+12 > len(b) {
@@ -236,20 +246,215 @@ func parseVMG(b []byte, menuLanguage string) (*domain.DVDLayout, []int, error) {
 		}
 		set := int(b[e+6])
 		l.TitleSets = append(l.TitleSets, set)
+		angles := int(b[e+1])
+		if angles < 1 {
+			angles = 1
+		}
+		l.Titles = append(l.Titles, domain.DVDTitle{N: i + 1, Set: set, Angles: angles, Chapters: []float64{}})
+		inSet = append(inSet, int(b[e+7]))
 		if !seen[set] {
 			seen[set] = true
 			sets = append(sets, set)
 		}
 	}
-	return l, sets, nil
+	return l, sets, inSet, nil
 }
 
-// parseVTS reads a title set's VTS_nn_0.IFO: which menus of its own it has.
-func parseVTS(b []byte, menuLanguage string) (map[string]bool, error) {
-	if len(b) < 0x100 || string(b[:12]) != "DVDVIDEO-VTS" {
+// vtsTitle is the timing of one title of a title set: its length, and where each chapter starts.
+type vtsTitle struct {
+	duration float64
+	chapters []float64
+}
+
+type vtsInfo struct {
+	menus  map[string]bool
+	set    domain.DVDSet
+	titles map[int]vtsTitle // by the title's number within the set
+}
+
+// parseVTS reads a title set's VTS_nn_0.IFO: which menus of its own it has, its picture, sound and subtitles, and
+// the chapters of its titles.
+func parseVTS(b []byte, menuLanguage string) (*vtsInfo, error) {
+	if len(b) < 0x300 || string(b[:12]) != "DVDVIDEO-VTS" {
 		return nil, errors.New("not a title set")
 	}
 	menus := menusOf(b, u32(b, 0xD0)*sectorSize, menuLanguage)
 	delete(menus, domain.MenuTitle) // only the video manager's Title menu is the disc's
-	return menus, nil
+	return &vtsInfo{menus: menus, set: vtsAttributes(b), titles: vtsTitles(b)}, nil
+}
+
+var audioCodecs = map[byte]string{0: "AC-3", 2: "MPEG-1", 3: "MPEG-2", 4: "LPCM", 6: "DTS"}
+
+// lang is the ISO 639-1 code at b[at:at+2], "" when it is not two letters.
+func lang(b []byte, at int) string {
+	if at+2 > len(b) {
+		return ""
+	}
+	s := strings.ToLower(string(b[at : at+2]))
+	if s[0] < 'a' || s[0] > 'z' || s[1] < 'a' || s[1] > 'z' {
+		return ""
+	}
+	return s
+}
+
+// vtsAttributes reads a title set's video attributes (0x200), its sound tracks (0x202) and subtitles (0x254).
+func vtsAttributes(b []byte) domain.DVDSet {
+	v0, v1 := b[0x200], b[0x201]
+	video := domain.DVDVideo{Codec: "MPEG-2", Standard: "NTSC", Aspect: "4:3"}
+	if (v0>>6)&3 == 0 {
+		video.Codec = "MPEG-1"
+	}
+	if (v0>>4)&3 == 1 {
+		video.Standard = "PAL"
+	}
+	if (v0>>2)&3 == 3 {
+		video.Aspect = "16:9"
+	}
+	height := 480
+	if video.Standard == "PAL" {
+		height = 576
+	}
+	switch (v1 >> 3) & 7 {
+	case 0:
+		video.Width, video.Height = 720, height
+	case 1:
+		video.Width, video.Height = 704, height
+	case 2:
+		video.Width, video.Height = 352, height
+	default:
+		video.Width, video.Height = 352, height/2
+	}
+	set := domain.DVDSet{Video: video, Audio: []domain.DVDAudio{}, Subtitles: []domain.DVDSubtitle{}}
+	for i, n := 0, u16(b, 0x202); i < n && i < 8; i++ {
+		at := 0x204 + i*8
+		a := domain.DVDAudio{Codec: audioCodecs[b[at]>>5], Channels: int(b[at+1]&7) + 1}
+		if a.Codec == "" {
+			a.Codec = "?"
+		}
+		if (b[at]>>2)&3 == 1 {
+			a.Lang = lang(b, at+2)
+		}
+		switch b[at+5] {
+		case 2:
+			a.Kind = "visually_impaired"
+		case 3, 4:
+			a.Kind = "commentary"
+		}
+		set.Audio = append(set.Audio, a)
+	}
+	for i, n := 0, u16(b, 0x254); i < n && i < 32; i++ {
+		at := 0x256 + i*6
+		if at+6 > len(b) {
+			break
+		}
+		s := domain.DVDSubtitle{}
+		if b[at]&3 == 1 {
+			s.Lang = lang(b, at+2)
+		}
+		switch b[at+5] {
+		case 2, 6:
+			s.Kind = "large"
+		case 3, 7:
+			s.Kind = "children"
+		case 5:
+			s.Kind = "captions"
+		case 9:
+			s.Kind = "forced"
+		case 13, 14, 15:
+			s.Kind = "commentary"
+		}
+		set.Subtitles = append(set.Subtitles, s)
+	}
+	return set
+}
+
+func bcd(x byte) float64 { return float64(x>>4)*10 + float64(x&0x0f) }
+
+// dvdTime reads a playback time (BCD hours, minutes, seconds, frames; the frame rate in the top bits).
+func dvdTime(b []byte, at int) float64 {
+	if at < 0 || at+4 > len(b) {
+		return 0
+	}
+	fps := 30.0
+	if b[at+3]>>6 == 1 {
+		fps = 25
+	}
+	return bcd(b[at])*3600 + bcd(b[at+1])*60 + bcd(b[at+2]) + bcd(b[at+3]&0x3f)/fps
+}
+
+// pgc is what one program chain says: its length, the first cell of each program, and each cell's length.
+type pgc struct {
+	duration float64
+	entry    []int // the first cell of program n+1, from 1
+	cells    []float64
+}
+
+func readPGC(b []byte, at int) pgc {
+	p := pgc{duration: dvdTime(b, at+4)}
+	if at+0xEA > len(b) {
+		return p
+	}
+	programs, cells := int(b[at+2]), int(b[at+3])
+	pm, cp := at+u16(b, at+0xE6), at+u16(b, at+0xE8)
+	for i := 0; i < programs && pm+i < len(b); i++ {
+		p.entry = append(p.entry, int(b[pm+i]))
+	}
+	for i := 0; i < cells; i++ {
+		p.cells = append(p.cells, dvdTime(b, cp+i*24+4))
+	}
+	return p
+}
+
+// vtsTitles reads where the chapters of each title of a title set start: its part-of-title table (VTS_PTT_SRPT)
+// gives each chapter's program chain and program, and the chains (VTS_PGCIT) the length of their cells.
+func vtsTitles(b []byte) map[int]vtsTitle {
+	out := map[int]vtsTitle{}
+	ptt, pgcit := u32(b, 0xC8)*sectorSize, u32(b, 0xCC)*sectorSize
+	if ptt == 0 || pgcit == 0 || ptt >= len(b) || pgcit >= len(b) {
+		return out
+	}
+	chains := map[int]pgc{}
+	chain := func(n int) pgc {
+		if c, ok := chains[n]; ok {
+			return c
+		}
+		var c pgc
+		if n >= 1 && n <= u16(b, pgcit) {
+			c = readPGC(b, pgcit+u32(b, pgcit+8+(n-1)*8+4))
+		}
+		chains[n] = c
+		return c
+	}
+	titles := u16(b, ptt)
+	end := ptt + u32(b, ptt+4) + 1
+	for t := 1; t <= titles && t <= 99; t++ {
+		from := ptt + u32(b, ptt+8+(t-1)*4)
+		to := end
+		if t < titles {
+			to = ptt + u32(b, ptt+8+t*4)
+		}
+		var tt vtsTitle
+		var order []int // the title's chains, in the order it plays them
+		base := map[int]float64{}
+		for e := from; e+4 <= to && e+4 <= len(b) && len(tt.chapters) < 999; e += 4 {
+			n, prog := u16(b, e), u16(b, e+2)
+			c := chain(n)
+			if _, seen := base[n]; !seen {
+				base[n] = tt.duration
+				tt.duration += c.duration
+				order = append(order, n)
+			}
+			start := base[n]
+			if prog >= 1 && prog <= len(c.entry) {
+				for i := 0; i < c.entry[prog-1]-1 && i < len(c.cells); i++ {
+					start += c.cells[i]
+				}
+			}
+			tt.chapters = append(tt.chapters, start)
+		}
+		if len(order) > 0 {
+			out[t] = tt
+		}
+	}
+	return out
 }

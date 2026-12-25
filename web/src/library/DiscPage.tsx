@@ -3,10 +3,10 @@
 // more), the tagline, synopsis and genres, a CD's tracks, and the file. It opens over the library from a card,
 // and Back (the browser's, the remote's) or Escape closes it.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Disc, DiscDetail } from "../shared/types";
+import type { Disc, DiscDetail, DVDTitle } from "../shared/types";
 import { api } from "../shared/api";
 import { fmtTime, formatSize } from "../shared/format";
-import { t, tn } from "../shared/i18n";
+import { currentLang, t, tn } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
 import { discTags, resumeText, seenLabel } from "./catalog";
 
@@ -25,6 +25,34 @@ export function runtimeText(min: number | null | undefined): string {
   return h ? t("dp.hours", { h, m }) : t("dp.minutes", { m });
 }
 
+/** A language's name in the page's language: "Português", "English"; the code when the browser does not know it. */
+function langName(code: string): string {
+  if (!code) return t("dp.langUnknown");
+  try {
+    const name = new Intl.DisplayNames([currentLang()], { type: "language" }).of(code);
+    return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
+
+/** "2.0", "5.1": a sound track's channels as a disc's box says them. */
+function channelsText(n: number): string {
+  if (n >= 6) return (n - 1) + ".1";
+  if (n === 1) return "1.0";
+  return n + ".0";
+}
+
+/** A track's kind (a commentary...), in brackets, or nothing. */
+function kindText(kind: string): string {
+  return kind ? " (" + t(("dp.kind." + kind) as "dp.kind.commentary") + ")" : "";
+}
+
+/** The titles that are worth listing besides the main one: half a minute or more (shorter are menus' loops). */
+export function extraTitles(titles: DVDTitle[], main: number): DVDTitle[] {
+  return titles.filter((x) => x.n !== main && x.duration >= 30);
+}
+
 function given(v: unknown): boolean {
   return v !== null && v !== undefined && v !== "";
 }
@@ -33,6 +61,7 @@ const PLAY = <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 
 export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
   const [tracks, setTracks] = useState<DiscDetail["tracks"]>(undefined);
+  const [dvd, setDvd] = useState<DiscDetail["dvd"]>(undefined);
   const [trailer, setTrailer] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -45,7 +74,9 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     playRef.current?.focus();
     if (pageRef.current) pageRef.current.scrollTop = 0;
     setTracks(undefined);
+    setDvd(undefined);
     if (cd) api<DiscDetail>("/api/disc/" + d.id).then((x) => setTracks(x.tracks || []), () => setTracks([]));
+    else if (d.format !== "bluray") api<DiscDetail>("/api/disc/" + d.id).then((x) => setDvd(x.dvd), () => setDvd(undefined));
   }, [d.id]);
 
   // the trailer's close button while it shows, its own button again once it closes
@@ -68,9 +99,13 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     const buttons = Array.from(actionsRef.current?.querySelectorAll<HTMLElement>("button") || []);
     const i = buttons.indexOf(document.activeElement as HTMLElement);
     if (i === -1) {
-      if (e.key === "ArrowUp" && (document.activeElement as HTMLElement)?.closest(".dp-tracks li:first-child")) {
+      const items = Array.from(pageRef.current?.querySelectorAll<HTMLElement>(".dp-item") || []);
+      const j = items.indexOf(document.activeElement as HTMLElement);
+      if (j !== -1 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
-        buttons[0]?.focus();
+        const next = items[j + (e.key === "ArrowDown" ? 1 : -1)];
+        if (next) next.focus();
+        else if (e.key === "ArrowUp") buttons[0]?.focus();
       }
       return;
     }
@@ -78,7 +113,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
       e.preventDefault();
       buttons[(i + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length].focus();
     } else if (e.key === "ArrowDown") {
-      const first = pageRef.current?.querySelector<HTMLElement>(".dp-tracks li");
+      const first = pageRef.current?.querySelector<HTMLElement>(".dp-item");
       if (first) {
         e.preventDefault();
         first.focus();
@@ -158,7 +193,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
           {cd && tracks && tracks.length > 0 && (
             <ol class="dp-tracks">
               {tracks.map((tr) => (
-                <li key={tr.n} tabIndex={-1}>
+                <li key={tr.n} tabIndex={-1} class="dp-item">
                   <span class="n">{tr.n}</span>
                   <span class="tt">{tr.title}{tr.artist && tr.artist !== d.artist ? <span class="muted"> · {tr.artist}</span> : null}</span>
                   <span class="d">{tr.length ? fmtTime(tr.length) : ""}</span>
@@ -166,6 +201,8 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
               ))}
             </ol>
           )}
+
+          {dvd && <DVDSections dvd={dvd} play={(title, chapter) => actions.play(d, false, { title, chapter })} />}
 
           <p class="dp-file muted small">
             {d.rel}{d.label ? " · " + t("ed.label", { label: d.label }) : ""} · {formatSize(d.size)}
@@ -186,5 +223,67 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A DVD's chapters (of its main title), its other titles (the extras) and what its picture, sound and subtitles are. */
+function DVDSections({ dvd, play }: { dvd: NonNullable<DiscDetail["dvd"]>; play(title: number, chapter?: number): void }) {
+  const main = dvd.titles.find((x) => x.n === dvd.main);
+  const extras = extraTitles(dvd.titles, dvd.main);
+  if (!main) return null;
+  // the chapters, numbered as the disc numbers them, but not one that starts in the last seconds (a few discs end so)
+  const chapters = main.chapters.map((at, i) => ({ n: i + 1, at })).filter((c) => c.n === 1 || c.at < main.duration - 3);
+  const v = main.video;
+  const video = [v.codec, v.standard, v.aspect, v.width && v.height ? v.width + "×" + v.height : ""].filter(Boolean).join(" · ");
+  return (
+    <>
+      {chapters.length > 1 && (
+        <section class="dp-section">
+          <h2>{t("dp.chapters")}</h2>
+          <ol class="dp-tracks dp-chapters">
+            {chapters.map(({ n, at }) => (
+              <li key={n}>
+                <button type="button" class="dp-item" onClick={() => play(main.n, n)}
+                  aria-label={t("dp.playChapter", { n, at: fmtTime(at) })}>
+                  <span class="n">{n}</span>
+                  <span class="tt">{t("dp.chapter", { n })}</span>
+                  <span class="d">{fmtTime(at)}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {extras.length > 0 && (
+        <section class="dp-section">
+          <h2>{t("dp.extras")}</h2>
+          <ol class="dp-tracks dp-titles">
+            {extras.map((x) => (
+              <li key={x.n}>
+                <button type="button" class="dp-item" onClick={() => play(x.n)}
+                  aria-label={t("dp.playTitle", { n: x.n, length: fmtTime(x.duration) })}>
+                  <span class="n">{x.n}</span>
+                  <span class="tt">{t("dp.title", { n: x.n })}{x.angles > 1 ? <span class="muted"> · {tn("dp.angles", x.angles)}</span> : null}</span>
+                  <span class="d">{fmtTime(x.duration)}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <section class="dp-section dp-tech">
+        <h2>{t("dp.tech")}</h2>
+        <dl>
+          {video && <><dt>{t("dp.video")}</dt><dd>{video}</dd></>}
+          {main.audio.length > 0 && <><dt>{t("dp.audio")}</dt><dd><ul>
+            {main.audio.map((a, i) => <li key={i}>{langName(a.lang)} · {a.codec} {channelsText(a.channels)}{kindText(a.kind)}</li>)}
+          </ul></dd></>}
+          {main.subtitles.length > 0 && <><dt>{t("dp.subtitles")}</dt><dd><ul>
+            {main.subtitles.map((s, i) => <li key={i}>{langName(s.lang)}{kindText(s.kind)}</li>)}
+          </ul></dd></>}
+          {main.angles > 1 && <><dt>{t("dp.anglesLabel")}</dt><dd>{main.angles}</dd></>}
+        </dl>
+      </section>
+    </>
   );
 }

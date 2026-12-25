@@ -307,12 +307,32 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := s.sessions.Play(sessionID(r), d, payload != nil && compat.Truthy(payload["resume"]), userOf(r))
+	// {"title": n, "chapter": n}: a DVD's title (from 1) and chapter (from 1), instead of where it was left
+	var start *app.StartAt
+	if payload != nil && payload["title"] != nil {
+		title, okT := wholeNumber(payload["title"])
+		chapter, okC := wholeNumber(compat.GetOr(payload, "chapter", int64(0)))
+		if !okT || !okC {
+			answerError(w, &app.Failure{Status: 400, Code: "no_such_title", Msg: "The disc has no such title or chapter"})
+			return
+		}
+		start = &app.StartAt{Title: title, Chapter: chapter}
+	}
+	out, err := s.sessions.Play(sessionID(r), d, payload != nil && compat.Truthy(payload["resume"]), start, userOf(r))
 	if err != nil {
 		answerError(w, err)
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+// wholeNumber reads a whole number from 0 to 999 of a request.
+func wholeNumber(v any) (int64, bool) {
+	f, ok := compat.ToFloat(v)
+	if !compat.IsInt(v) || !ok || f < 0 || f > 999 {
+		return 0, false
+	}
+	return int64(f), true
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {

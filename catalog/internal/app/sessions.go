@@ -97,12 +97,12 @@ func (s *PlayerSessions) Get(id string) (*PlayerSession, error) {
 }
 
 // Play opens a disc in a session for a user (see Playback.Play): they are its opener now.
-func (s *PlayerSessions) Play(id string, d *domain.Disc, resume bool, u *domain.User) (map[string]any, error) {
+func (s *PlayerSessions) Play(id string, d *domain.Disc, resume bool, start *StartAt, u *domain.User) (map[string]any, error) {
 	p, err := s.Playback(id)
 	if err != nil {
 		return nil, err
 	}
-	out, err := p.Play(d, resume, u.ID)
+	out, err := p.Play(d, resume, start, u.ID)
 	if err == nil {
 		s.mu.Lock()
 		s.opener = &Opener{UserID: u.ID, UserName: u.Name, At: time.Now()}
