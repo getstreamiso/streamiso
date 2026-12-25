@@ -691,10 +691,14 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Roadmap
 
-- More automated tests (playback, the VLC client)
-- Multiple simultaneous sessions (one player container per session)
-- SyncPlay, as in Jellyfin: watch a session together as a group, with who may control it, and the TVs (HLS) kept
-  in step with the browsers (needs the multiple sessions)
+What is left, by phase, to come close to Jellyfin. Each phase builds on the ones before it. Done so far: the SQLite
+database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
+settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
+disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
+app, each viewer's DVD languages, the scheduled tasks and the backups.
+
+**Accounts and apps**
+
 - Invite a user: a link that opens the sign-up with the account already filled in (name, libraries, rights) or
   empty, where the guest picks a name and makes a password
 - A user's avatar, chosen from a gallery. A scheduled task makes the gallery from the people and characters of the
@@ -703,10 +707,70 @@ image. Whether you may use it depends on your country. Unprotected images work o
 - The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
   of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
   as on the web
-- Playlists and collections, as in Jellyfin: add discs, titles and episodes to a playlist, played one after the
-  other, or to a collection, shown in the library as one card
 - One address per server in every app: no second (Tailscale) address. The app asks for the server the first time it
   starts, and it is changed in the app's settings
+
+**Metadata**
+
+- More sources: TVDB, OMDb (the IMDb rating) and fanart.tv (better logos and backdrops)
+
+**Sessions and watching together**
+
+- Multiple simultaneous sessions, with different discs: a player (libVLC and encoder) per session, each taking its
+  share of the CPU
+- SyncPlay, as in Jellyfin: watch a session together as a group, with an invite link, who is watching, who may
+  control it, reactions and chat, and the TVs (HLS) kept in step with the browsers
+- Optional: several versions of the video at once (e.g. 480p, 360p, 240p), each viewer getting what its connection
+  can take. 50 to 80% more CPU for a DVD, so only if watching with people outside the home becomes common
+- Who is watching now, on the dashboard and the home page
+- Control a TV from the phone: pick a session and use the phone as its remote
+- Statistics: what was watched, when and by whom
+- Chromecast: a receiver of its own that opens the player page (a US$ 5 registration with Google)
+- DLNA: the HLS stream, with no menus (DLNA cannot send the arrows)
+
+**Home page and library**
+
+- More home sections: next episode, by genre
+- Playlists and collections, as in Jellyfin: add discs, titles and episodes to a playlist, played one after the
+  other (CDs above all), or to a collection, manual or TMDB's (e.g. "Harry Potter"), shown in the library as one card
+- Browse by letter (A to Z)
+- "Because you watched...": by genre and cast, with no outside service
+- Scan as soon as a file is added (inotify), besides the scheduled scan
+
+**Playback**
+
+- Play the next episode or disc by itself
+- Quality per user or device, on the settings screen
+- Playback speed: libVLC changes it and the sound follows
+- Skip the opening and the credits: for series by comparing the episodes' sound, as Jellyfin's Intro Skipper plugin;
+  for films by the chapters
+- Quality that follows the network: when the browser reports lost packets, the player restarts its encoder at a
+  lower bit rate (a hiccup under 1 s) and goes back up when the network recovers
+
+**Administration**
+
+- Dashboard: the server's state, the sessions, the scans, the errors
+- Activity log: who logged in, watched or edited what
+- The catalog's and the player's logs on screen
+- Restore a backup from the screen
+- More automated tests (playback, the VLC client)
+
+**Music**
+
+- Artist and album pages
+- Lyrics from LRCLIB, synced when there are
+- Mixes and radio by artist, genre and year, from MusicBrainz's tags
+
+**Clients and extensions**
+
+- A desktop app (Windows, macOS, Linux), with Tauri or Electron around the web page
+- iOS: the web page in a WebView (WebRTC since iOS 14.3)
+- tvOS: costlier, since the Apple TV has no WebView: a native WebRTC library and screens of its own in Swift
+- Plugins: what they cover (metadata, actions, screens) decided when it is their turn
+
+**Not planned:** parental control, LDAP and SSO, tags and studios as filters, books and photos, NFO files, trickplay,
+subtitle downloads, external subtitles, offline viewing, notifications and webhooks, HTTPS of its own, Roku, Kodi,
+Live TV.
 
 ## Project layout
 
