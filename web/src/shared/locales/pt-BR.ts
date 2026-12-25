@@ -10,6 +10,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "loading": "Carregando…",
   "splash.opening": "Abrindo o disco",
   "splash.connecting": "Conectando o vídeo",
+  "splash.connectingSound": "Conectando o áudio",
   "splash.disc": "Disco {n}",
   "searching": "Buscando…",
   "discs.one": "{n} disco",
