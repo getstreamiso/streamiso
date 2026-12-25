@@ -1,10 +1,11 @@
 # Checks every push to master and every pull request: the catalog (Go), the web page, the compose files, the
-# images. Nothing is published.
+# images. A push to master, or a version tag, then publishes the images to ghcr.io (the images job).
 name: CI
 
 on:
   push:
     branches: [master]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -87,3 +88,54 @@ jobs:
           # no account yet: the pages lead to the setup, and the API wants one
           [ "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/)" = http://localhost:8080/setup ]
           [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/discs)" = 401 ]
+
+  # After the checks, a push to master publishes the images as :master, and a tag such as v0.8.0 as :0.8.0 and
+  # :latest, for streamiso-packaging (which installs StreamISO without building anything).
+  images:
+    if: github.event_name != 'pull_request'
+    needs: [catalog, web, compose]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: streamiso
+            context: .
+            file: catalog/Dockerfile
+          - image: streamiso-player
+            context: player
+            file: player/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

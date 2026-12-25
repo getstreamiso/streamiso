@@ -254,7 +254,6 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 - Docker Compose setup, project logo and icons
 
 **Known gaps**
-- The TV apps released so far still send `API_KEY`, which is gone: they need their next versions, which log in
 - One viewing session at a time
 - Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
@@ -728,7 +727,7 @@ review, bug reports and tests are especially valuable.
 
 - Open an issue first for anything big, so the direction can be agreed.
 - By contributing you agree that your work is released under the Apache License 2.0.
-- Keep it simple: plain files, no database, and nothing to install besides Docker.
+- Keep it simple: one SQLite file and plain files in the data folder, and nothing to install besides Docker.
 - Describe how you tested the change (which disc type, which browser or TV).
 
 ## License
