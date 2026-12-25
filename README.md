@@ -833,6 +833,9 @@ source and runs it as a separate program for the chapters' thumbnails.
 - [VLC](https://www.videolan.org/vlc/) (libVLC, libdvdnav, libbluray) and [LibVLCSharp](https://code.videolan.org/videolan/LibVLCSharp) play the discs; [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery) streams them over WebRTC; [FFmpeg](https://ffmpeg.org) with x264 encodes them
 - [Neko](https://github.com/m1k1o/neko), which StreamISO streamed through before it had its own player
 - Album data from [MusicBrainz](https://musicbrainz.org) and covers from the [Cover Art Archive](https://coverartarchive.org).
-- This product uses the TMDB API but is not endorsed or certified by TMDB.
+- This product uses the [TMDB](https://www.themoviedb.org) API but is not endorsed or certified by TMDB.
+- Avatars of cartoon characters: Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding missing information or [subscribing](https://thetvdb.com/subscribe). Character art from [fanart.tv](https://fanart.tv).
+- Anime characters from [AniList](https://anilist.co).
+- Each source is credited again under the avatar gallery, when the gallery shows its pictures. TheTVDB and fanart.tv need a key of the server's own admin; StreamISO ships none.
 
 "StreamISO" is not affiliated with Stremio.
