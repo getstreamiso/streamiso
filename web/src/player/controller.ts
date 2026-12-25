@@ -3,6 +3,7 @@
 // The view (Player.tsx) draws its state and calls its methods.
 
 import { answerText, SESSION } from "../shared/api";
+import { returnAddress } from "../shared/returnTo";
 import { t } from "../shared/i18n";
 import type { SplashDisc } from "../shared/DiscSplash";
 import { takeSplash } from "../shared/DiscSplash";
@@ -420,7 +421,7 @@ export class PlayerController {
       this.polling = false;
       const st = r.body;
       if (st.state === "idle") {
-        location.replace("/");
+        location.replace(returnAddress());
         return;
       }
       if (st.state === "offline") return;
@@ -571,7 +572,7 @@ export class PlayerController {
     } catch {
       /* ignore */
     }
-    const go = () => location.replace("/");
+    const go = () => location.replace(returnAddress());
     fetch(SESSION + "/stop", { method: "POST" }).then(go, go);
   }
 
