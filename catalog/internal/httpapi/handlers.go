@@ -28,9 +28,12 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 			folders = append(folders, f)
 		}
 	}
-	libraries := []map[string]string{}
+	u := userOf(r)
+	libraries := []map[string]string{} // the ones the user sees, each a tab
 	for _, l := range set.Libraries {
-		libraries = append(libraries, map[string]string{"name": l.Name, "kind": l.Kind, "icon": l.Icon})
+		if u.Admin || u.AllLibraries || slices.Contains(u.Libraries, l.ID) {
+			libraries = append(libraries, map[string]string{"id": l.ID, "name": l.Name, "kind": l.Kind, "icon": l.Icon})
+		}
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"libraries": libraries,
