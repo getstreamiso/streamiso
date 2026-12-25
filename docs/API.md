@@ -338,6 +338,10 @@ the browser's cookie, or `&t=<media_token>` in the URL, so `<img>` works from an
 
 The disc page: the disc as in `/api/discs`, and for a CD its `tracks` (`[{n, title, artist, start, length}]`).
 
+A DVD or Blu-ray adds `people`, from TMDB's credits: the directors (a film) or creators (a series), then up to 15 of
+the cast, as `[{id, name, role, kind, photo}]`. `kind` is `director`, `creator` or `cast` (`role` is the character);
+`photo` is `/api/person/<id>/photo`, or `null`.
+
 A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an image that cannot be read):
 
 ```json
@@ -371,6 +375,23 @@ and `by_hand` whether the user numbered them (below).
 `thumbs` are the chapters' stills made so far, by name (`t<title>c<chapter>`): every chapter of the main title, and
 the first of each other title of 30 seconds or more. `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`).
+
+### `GET /api/person/<id>`
+
+A person's page, `id` being TMDB's. Their details from TMDB in its language (the English biography when there is none),
+kept for 30 days, and the discs of the library the user may see that they are in:
+
+```json
+{ "id": 1158, "name": "Al Pacino", "biography": "...", "birthday": "1940-04-25", "deathday": null,
+  "place_of_birth": "New York, USA", "department": "Acting", "photo": "/api/person/1158/photo",
+  "discs": [ { "id": "3dca5f54c298", "role": "Lt. Vincent Hanna", "kind": "cast" } ] }
+```
+
+404 `no_such_person` when TMDB does not know them; 400 `tmdb_not_set` without a TMDB key (and nothing kept).
+
+### `GET /api/person/<id>/photo`
+
+Their photo (185 pixels wide), downloaded from TMDB the first time. 404 when they have none.
 
 ### `GET /api/disc/<id>/thumb/<name>`
 

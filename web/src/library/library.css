@@ -622,6 +622,34 @@ a.btn:hover, a.btn:focus { outline: none; border-color: var(--accent); }
 .dp-tagline { margin: 0 0 0.75rem; font-style: italic; font-size: 1.125rem; color: rgba(255, 255, 255, .8); }
 .dp-synopsis { margin: 0 0 1.25rem; font-size: 1.0625rem; line-height: 1.6; max-width: 48rem; -webkit-user-select: text; user-select: text; }
 .dp-genres { margin: 0 0 1.25rem; }
+.dp-genre { padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: inherit; font: inherit; }
+.dp-genre:hover, .dp-genre:focus { outline: none; color: var(--accent); border-bottom-color: var(--accent); }
+.dp-people { list-style: none; margin: 0; padding: 0 0 0.5rem; display: flex; gap: 0.75rem; overflow-x: auto; }
+.dp-people li { flex: none; }
+.dp-person { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 7.5rem; padding: 0.5rem 0.25rem;
+  border: 2px solid transparent; border-radius: 0.625rem; background: none; color: inherit; text-align: center; }
+.dp-person:hover, .dp-person:focus { outline: none; border-color: var(--accent); }
+.dp-face { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; overflow: hidden;
+  background: rgba(255, 255, 255, .08); font-size: 1.5rem; font-weight: 700; color: var(--muted); }
+.dp-face img { width: 100%; height: 100%; object-fit: cover; }
+.dp-pname { font-size: 0.875rem; line-height: 1.2; }
+.dp-prole { font-size: 0.8125rem; line-height: 1.2; }
+.dp-people-section { max-width: none; }
+/* a genre's or a person's page */
+.browse { padding: 5rem clamp(1rem, 4vw, 3rem) 3rem; }
+.bp-body { max-width: 90rem; margin: 0 auto; }
+.bp-person { display: flex; gap: 2.25rem; align-items: flex-start; margin-bottom: 2.5rem; }
+.bp-photo { flex: none; display: grid; place-items: center; width: clamp(9rem, 16vw, 13rem); aspect-ratio: 2 / 3; border-radius: 0.75rem;
+  overflow: hidden; background: rgba(255, 255, 255, .06); font-size: 2.5rem; font-weight: 700; color: var(--muted); }
+.bp-photo img { width: 100%; height: 100%; object-fit: cover; }
+.bp-about { min-width: 0; max-width: 56rem; }
+.bp-about h1, .bp-genre { margin: 0 0 0.875rem; font-size: clamp(1.75rem, 3.4vw, 3rem); line-height: 1.1; }
+.bp-bio { margin: 0 0 0.875rem; line-height: 1.6; -webkit-user-select: text; user-select: text; }
+.bp-credit { margin-top: 2rem; }
+@media (max-width: 700px) {
+  .bp-person { flex-direction: column; align-items: center; text-align: center; }
+  .bp-person .dp-facts { justify-content: center; }
+}
 .dp-tracks { list-style: none; margin: 0.5rem 0 1.5rem; padding: 0; max-width: 46rem; counter-reset: none; }
 .dp-tracks li { display: flex; gap: 1rem; align-items: baseline; padding: 0.625rem 0.75rem; border-radius: 0.5rem;
   border: 2px solid transparent; }
