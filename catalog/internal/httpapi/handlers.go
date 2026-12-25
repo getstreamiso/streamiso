@@ -108,6 +108,23 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, view)
 }
 
+// handleEpisodes numbers a series disc's titles by hand, and answers the disc page's details.
+func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	if err := s.library.SetEpisodes(d, payload); err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, s.library.Detail(d, userOf(r).ID))
+}
+
 func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
 	if d == nil {

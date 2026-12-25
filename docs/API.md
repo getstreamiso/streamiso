@@ -344,13 +344,35 @@ A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an imag
 { "main": 1, "titles": [ { "n": 1, "duration": 3441.43, "chapters": [0, 363.5, 794.6], "angles": 1,
   "video": { "codec": "MPEG-2", "standard": "NTSC", "aspect": "4:3", "width": 720, "height": 480 },
   "audio": [ { "codec": "AC-3", "channels": 2, "lang": "pt", "kind": "" } ],
-  "subtitles": [ { "lang": "pt", "kind": "" } ] } ] }
+  "subtitles": [ { "lang": "pt", "kind": "" } ], "egg": "" } ],
+  "episodes": null }
 ```
 
 `main` is the longest title. `n` is the title as the player numbers it, `duration` and `chapters` (where each
 starts) are in seconds. `lang` is an ISO 639-1 code, `""` when the disc does not say. An audio `kind` is `""`,
 `commentary` or `visually_impaired`; a subtitle `kind` is `""`, `captions`, `forced`, `commentary`, `children`
 or `large`.
+
+`egg` says why a title looks like an easter egg (experimental, a guess from the commands of the menus and their
+buttons): `unreferenced` (no command of the disc opens it), `hidden_button` (only buttons that no arrow leads to,
+or tiny ones, open it), or `""`.
+
+`episodes` is `null` for a film. For a series (matched to a TV series on TMDB) it numbers the titles that look like
+episodes, in order, after the episodes of the season's discs before it:
+
+```json
+{ "list": [ { "title": 2, "episode": 5, "duration": 1320.4, "name": "The One with...", "overview": "..." } ],
+  "play_all": 1, "season": [ { "n": 1, "name": "Pilot" } ], "by_hand": false }
+```
+
+`play_all` is the title that plays them one after another (0 for none), `season` the season's episodes on TMDB,
+and `by_hand` whether the user numbered them (below).
+
+### `PUT /api/disc/<id>/episodes`
+
+Editors. Numbers a series disc's titles by hand: `{"titles": {"3": 5, "4": 0}}` makes title 3 episode 5 and title 4
+not an episode; `{"titles": {}}` goes back to the automatic numbers. Answers as `GET /api/disc/<id>`. The editor's
+`PUT /api/disc/<id>/meta` keeps them.
 
 ### `GET /api/disc/<id>/art/<name>`
 

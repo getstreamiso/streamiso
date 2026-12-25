@@ -251,8 +251,9 @@ func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
 // UseDVD gives the disc page the titles and chapters of a DVD, read from its IFO files.
 func (l *Library) UseDVD(dvd ports.DVDMenus) { l.dvd = dvd }
 
-// Detail is what the disc page shows: the View, a CD's tracks, and a DVD's titles (with their chapters and their
-// title set's picture, sound and subtitles) and which of them is the main one.
+// Detail is what the disc page shows: the View, a CD's tracks, and a DVD's titles (with their chapters, their
+// title set's picture, sound and subtitles, and why one looks like an easter egg), which of them is the main one
+// and, for a series, its episodes.
 func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	out := l.View(d, uid)
 	if d.Kind == "cd" {
@@ -260,12 +261,13 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	}
 	if layout := l.dvdLayout(d); layout != nil {
 		titles := make([]any, 0, len(layout.Titles))
-		for _, t := range layout.Titles {
+		for i, t := range layout.Titles {
 			set := layout.Sets[t.Set]
 			titles = append(titles, map[string]any{"n": t.N, "duration": compat.Round2(t.Duration), "chapters": roundAll(t.Chapters),
-				"angles": t.Angles, "video": set.Video, "audio": nonNil(set.Audio), "subtitles": nonNil(set.Subtitles)})
+				"angles": t.Angles, "video": set.Video, "audio": nonNil(set.Audio), "subtitles": nonNil(set.Subtitles),
+				"egg": layout.Egg(&layout.Titles[i])})
 		}
-		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle()}
+		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "episodes": l.episodes(d, layout, l.lib.Load())}
 	}
 	return out
 }
@@ -387,6 +389,9 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any, uid int64) (
 	}
 	l.lib.Lock()
 	lib := l.lib.Load()
+	if e, ok := libRec(lib, d.FP)["episodes"]; ok { // numbered on the disc page, not in the editor
+		clean["episodes"] = e
+	}
 	if len(clean) > 0 {
 		lib[d.FP] = clean
 	} else {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -317,6 +318,7 @@ func (m *Metadata) lookupDVD(d *domain.Disc, query string) (bool, error) {
 func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.SearchTerms, whole, cover bool) (bool, error) {
 	poster := compat.Str(hit["poster_path"])
 	season := terms.Season
+	var episodes any // the season's, for the disc page (see Library.episodes)
 	if season != nil && hit["tmdb_kind"] == "tv" {
 		data, err := m.movies.Get("/tv/"+compat.Str(hit["tmdb_id"])+"/season/"+compat.Str(season), lang(m.cfg().TMDBLanguage))
 		if err != nil {
@@ -326,9 +328,12 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 			}
 			// no such season on TMDB: keep the series poster
 			log.Printf("WARNING: No season %s on TMDB for '%s': HTTP %d", compat.Str(season), terms.Title, h.Code)
-		} else if compat.Truthy(data["poster_path"]) {
-			poster = compat.Str(data["poster_path"])
-			hit["season_poster"] = true
+		} else {
+			episodes = tmdbEpisodes(data)
+			if compat.Truthy(data["poster_path"]) {
+				poster = compat.Str(data["poster_path"])
+				hit["season_poster"] = true
+			}
 		}
 	}
 	got := false
@@ -352,6 +357,7 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 		}
 	}
 	meta["poster_path"] = poster
+	meta["episodes"] = episodes
 	ov, err := m.tmdbOverview(compat.Str(hit["tmdb_kind"]), hit["tmdb_id"], hit["overview"])
 	if err != nil {
 		return false, err
@@ -493,7 +499,7 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 
 // detailsVersion marks the details that hold the disc page's extras (backdrop, logo, trailer, age rating, runtime,
 // tagline): older ones are fetched again in the background.
-const detailsVersion = 2
+const detailsVersion = 3
 
 // extraKeys are the details tmdbDetails adds to what a search finds.
 var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "details_v"}
@@ -542,6 +548,20 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		"tagline":       compat.FirstTruthy("", r["tagline"]),
 		"details_v":     detailsVersion,
 	}, nil
+}
+
+// tmdbEpisodes are a season's episodes as the disc page shows them: their number, name, synopsis and runtime
+// (in minutes, null when TMDB does not say).
+func tmdbEpisodes(season map[string]any) []any {
+	out := []any{}
+	for _, e := range objects(season["episodes"]) {
+		if n, ok := compat.ToFloat(e["episode_number"]); !ok || n < 1 || n != math.Trunc(n) {
+			continue
+		}
+		out = append(out, map[string]any{"n": e["episode_number"], "name": compat.FirstTruthy("", e["name"]),
+			"overview": compat.FirstTruthy("", e["overview"]), "runtime": e["runtime"]})
+	}
+	return out
 }
 
 // langRank orders TMDB's images and videos: the TMDB language's first, then English, then those without one.
@@ -997,6 +1017,15 @@ func (m *Metadata) refreshDetails(d *domain.Disc, meta map[string]any) error {
 	out := compat.CopyMap(meta)
 	for k, v := range details {
 		out[k] = v
+	}
+	if meta["tmdb_kind"] == "tv" && meta["season"] != nil {
+		data, err := m.movies.Get("/tv/"+compat.Str(meta["tmdb_id"])+"/season/"+compat.Str(meta["season"]), lang(m.cfg().TMDBLanguage))
+		if _, ok := isHTTPError(err); err != nil && !ok {
+			return err
+		}
+		if err == nil {
+			out["episodes"] = tmdbEpisodes(data)
+		}
 	}
 	m.saveArt(d, out)
 	return m.meta.Store(d.ID, out)
