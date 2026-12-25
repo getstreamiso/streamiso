@@ -198,6 +198,10 @@ func (s *Server) Handler() http.Handler {
 		return func(w http.ResponseWriter, r *http.Request) { serveFile(w, r, s.staticFile(name), maxAge, ctype) }
 	}
 	mux.HandleFunc("GET /{$}", s.page("index.html"))
+	// the library's pages, each at its own address (web/src/library/Library.tsx reads it)
+	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}"} {
+		mux.HandleFunc("GET "+p, s.page("index.html"))
+	}
 	mux.HandleFunc("GET /account", s.page("account.html"))
 	mux.HandleFunc("GET /login", s.accountPage(false))
 	mux.HandleFunc("GET /setup", s.accountPage(true))

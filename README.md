@@ -111,6 +111,7 @@ Browser / TV ──> catalog (port 8080) ── writes ──> state/current ─
 
 - **catalog**: a small Go service (standard library only), built in hexagonal layers (see [`catalog/README.md`](catalog/README.md)). Scans the images, serves the library UI and API, stores your edits and resume positions, looks up covers, and tells the player which disc to open.
 - **player**: a .NET program around libVLC (see [`player/README.md`](player/README.md)). libVLC opens the ISO with `dvdnav://`, so the disc menu is interpreted on the server exactly like a hardware player, and decodes it straight into memory: there is no window and no X server. The player encodes the picture (x264) and the sound (Opus) and streams them over WebRTC; the arrows and OK of your browser or remote go back to libVLC on a data channel. It watches the state file written by the catalog and opens the chosen disc.
+- **library pages**: each has its own address, to keep as a bookmark or share: `/favorites`, `/library/<name>`, `/disc/<id>`, `/genre/<tag>`, `/person/<id>`, with `?q=` for a search. `/` shows the tab chosen last. Leaving the player goes back to the page the disc was opened from.
 - **player page** (`/player`): embeds the player's stream page and draws the control bar on top. The bar talks to the catalog, which relays commands to the player's remote-control port (the same text commands as VLC's rc interface), so seeking, volume, tracks and chapters are real libVLC operations.
 - One viewing session at a time: opening another disc replaces the current one.
 

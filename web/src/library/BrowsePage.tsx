@@ -4,6 +4,7 @@ import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Disc, PersonAnswer } from "../shared/types";
 import { api } from "../shared/api";
+import { pageTitle } from "../shared/pageTitle";
 import { currentLang, has, t, tn } from "../shared/i18n";
 import { DiscItem } from "./Cards";
 import type { DiscActions } from "./Cards";
@@ -110,6 +111,7 @@ export function BrowsePage({ genre, person, discs, aliases, actions, onClose }: 
   const bio = (who?.biography || "").split(/\n+/).filter(Boolean);
   const long = bio.join(" ").length > 700;
   const title = genre !== undefined ? genre : who ? who.name : "";
+  useEffect(() => { if (who) pageTitle(who.name); }, [who]);
   const back = (
     <button type="button" ref={backRef} class="dp-back icon" title={t("dp.back")} aria-label={t("dp.back")} onClick={onClose}>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" /></svg>

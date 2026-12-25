@@ -27,6 +27,8 @@ import { Menu } from "./Menu";
 import { focusCard, focusGroup, move } from "./navigation";
 import { loadPrefs, markPlaying, savePrefs, stopIfWeStartedIt } from "./prefs";
 import { SeasonDialog } from "./SeasonDialog";
+import { returnHere } from "../shared/returnTo";
+import { pageTitle } from "../shared/pageTitle";
 import type { Me } from "../shared/session";
 
 interface Data {
@@ -44,17 +46,55 @@ const LIBRARY = "library=";
 
 const LAST_TAB = "streamisoTab";
 
-/** The tab in the address (#favorites, #library=Movies), so a reload or the Back button keeps it; else the one
- * chosen last (the player goes back to the library's plain address). */
-function tabInAddress(): string {
-  const tab = decodeURIComponent(window.location.hash.replace(/^#/, ""));
-  if (tab) return tab;
+/** What an address shows, each page having its own so it can be kept as a bookmark: /favorites, /library/<name>,
+ * /disc/<id>, /genre/<tag>, /person/<id>, and ?q= for a search. */
+interface Route {
+  tab: string | null; // a tab's key, or null for the plain address (the tab chosen last)
+  layer: Layer | null;
+  q: string;
+}
+
+function parseRoute(): Route {
+  const parts = window.location.pathname.split("/").filter(Boolean).map((p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p;
+    }
+  });
+  const q = new URLSearchParams(window.location.search).get("q") || "";
+  const [kind, value] = parts;
+  if (kind === "favorites") return { tab: FAVORITES, layer: null, q };
+  if (kind === "library" && value) return { tab: LIBRARY + value, layer: null, q };
+  if (kind === "disc" && value) return { tab: null, layer: { disc: value }, q };
+  if (kind === "genre" && value) return { tab: null, layer: { genre: value }, q };
+  if (kind === "person" && Number(value) > 0) return { tab: null, layer: { person: Number(value) }, q };
+  return { tab: null, layer: null, q };
+}
+
+function tabPath(key: string): string {
+  return key === FAVORITES ? "/favorites" : "/library/" + encodeURIComponent(key.slice(LIBRARY.length));
+}
+
+function layerPath(l: Layer): string {
+  if ("disc" in l) return "/disc/" + encodeURIComponent(l.disc);
+  if ("genre" in l) return "/genre/" + encodeURIComponent(l.genre);
+  return "/person/" + l.person;
+}
+
+function withQuery(path: string, q: string): string {
+  return q.trim() ? path + "?q=" + encodeURIComponent(q) : path;
+}
+
+/** The tab chosen last, for the plain address (where the player goes back to). */
+function lastTab(): string {
   try {
     return localStorage.getItem(LAST_TAB) || "";
   } catch {
     return "";
   }
 }
+
 
 /** What the splash of a disc that opens shows. */
 function splashOf(d: Disc): SplashDisc {
@@ -84,15 +124,16 @@ export function Library({ me }: { me: Me }) {
   const [data, setData] = useState<Data | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
-  const [filter, setFilter] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [tabKey, setTabKey] = useState(tabInAddress);
+  const start = useMemo(parseRoute, []);
+  const [filter, setFilter] = useState(start.q);
+  const [searchOpen, setSearchOpen] = useState(!!start.q);
+  const [tabKey, setTabKey] = useState(() => start.tab || lastTab());
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [seasonKey, setSeasonKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [opening, setOpening] = useState<Disc | null>(null); // its splash screen shows
-  const [layer, setLayer] = useState<Layer | null>(null); // the page open over the library
+  const [layer, setLayer] = useState<Layer | null>(start.layer); // the page open over the library
   const [rescanning, setRescanning] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -132,21 +173,21 @@ export function Library({ me }: { me: Me }) {
       setOpening(null);
       stopIfWeStartedIt();
     };
-    const onHash = () => setTabKey(tabInAddress());
     // A page over the library is a step in the history: Back (the browser's, a TV remote's) closes it.
-    const onPop = (e: PopStateEvent) => {
-      const next: Layer | null = (e.state && e.state.layer) || null;
+    const onPop = () => {
+      const route = parseRoute();
+      if (route.tab) setTabKey(route.tab);
+      setFilter(route.q);
+      if (route.q) setSearchOpen(true);
       setLayer((open) => {
-        if (open && "disc" in open && !next) focusNext.current = { id: open.disc };
-        return next;
+        if (open && "disc" in open && !route.layer) focusNext.current = { id: open.disc };
+        return route.layer;
       });
     };
     window.addEventListener("pageshow", onShow);
-    window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("pageshow", onShow);
-      window.removeEventListener("hashchange", onHash);
       window.removeEventListener("popstate", onPop);
     };
   }, []);
@@ -160,10 +201,25 @@ export function Library({ me }: { me: Me }) {
   const tab = tabOf(activeKey);
   const tabLabel = (tabs.find((x) => x.key === activeKey) || tabs[0]).label;
 
+  // The plain address, or a tab that is gone, takes the address of the tab shown, once the tabs are known.
+  useEffect(() => {
+    if (data && !layer && window.location.pathname !== tabPath(activeKey)) {
+      history.replaceState(null, "", withQuery(tabPath(activeKey), filter));
+    }
+  }, [data]);
+
+  // The browser tab's title: the page open, else the tab (a person's page names its person once it has loaded it).
+  useEffect(() => {
+    if (layer && "person" in layer) return;
+    if (layer && "genre" in layer) pageTitle(aliases[layer.genre] || layer.genre);
+    else if (layer && "disc" in layer) pageTitle(page ? page.title : "");
+    else if (data) pageTitle(filter.trim() ? t("search.results", { text: filter.trim() }) : tabLabel);
+  }, [layer, page, data, activeKey, filter]);
+
   function chooseTab(key: string) {
     setTabKey(key);
     setLayer(null); // a page open under the bar gives way to the tab
-    history.replaceState(null, "", "#" + encodeURIComponent(key).replace(/%3D/g, "="));
+    history.replaceState(null, "", withQuery(tabPath(key), filter));
     try {
       localStorage.setItem(LAST_TAB, key);
     } catch {
@@ -174,10 +230,8 @@ export function Library({ me }: { me: Me }) {
 
   // A search typed while a page is open shows the library's results: the page gives way.
   function search(text: string) {
-    if (text && layer) {
-      history.replaceState(null, "");
-      setLayer(null);
-    }
+    if (text && layer) setLayer(null);
+    if (text || !layer) history.replaceState(null, "", withQuery(tabPath(activeKey), text));
     setFilter(text);
   }
 
@@ -253,6 +307,7 @@ export function Library({ me }: { me: Me }) {
     },
     play(d, resume, start) {
       setOpening(d);
+      returnHere();
       api<{ player_url: string }>(SESSION + "/play/" + d.id, json("POST", { resume: !!resume && !start, ...start })).then((res) => {
         markPlaying();
         handSplash(splashOf(d));
@@ -291,13 +346,18 @@ export function Library({ me }: { me: Me }) {
   };
 
   function push(next: Layer) {
-    history.pushState({ layer: next }, "");
+    history.pushState({ pushed: true }, "", layerPath(next));
     setLayer(next);
   }
 
+  // Back to what was under the page; a page opened from its address has nothing under it: its tab shows.
   function closePage() {
-    if (history.state && history.state.layer) history.back(); // popstate closes it
-    else setLayer(null);
+    if (history.state && history.state.pushed) {
+      history.back(); // popstate closes it
+    } else {
+      history.replaceState(null, "", withQuery(tabPath(activeKey), filter));
+      setLayer(null);
+    }
   }
 
   function openSeason(key: string) {
