@@ -15,7 +15,7 @@ func TestQuickConnectExpires(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	a := NewAccounts(db)
-	u, _, err := a.Setup("Ana", "secret", "", Client{})
+	u, _, err := a.Setup("ana", "Ana", "secret", "", Client{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestQuickConnectLimit(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	a := NewAccounts(db)
-	if _, _, err := a.Setup("Ana", "secret", "", Client{}); err != nil {
+	if _, _, err := a.Setup("ana", "Ana", "secret", "", Client{}); err != nil {
 		t.Fatal(err)
 	}
 	codes := map[string]bool{}

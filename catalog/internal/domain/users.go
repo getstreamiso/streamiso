@@ -9,74 +9,93 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
-// The kinds of disc a user may be given access to.
-const (
-	KindDVD    = "dvd"
-	KindBluray = "bluray"
-	KindCD     = "cd"
-)
-
-// AllKinds is every kind of disc, the access a new user gets.
-var AllKinds = []string{KindDVD, KindBluray, KindCD}
-
 // User is an account. An administrator may do everything; anyone else may edit the discs' details only with
-// CanEdit, and sees only the kinds of disc in Kinds.
+// CanEdit, and sees the discs of every library (AllLibraries) or of those in Libraries. A Kids account sees,
+// of those, only what is rated for children (KidsMayWatch).
 type User struct {
-	ID      int64
-	Name    string
-	Admin   bool
-	CanEdit bool
-	Kinds   []string
-	Lang    string // the interface's language ("en", "pt-BR"), or "" for the browser's
-	Created int64
+	ID           int64
+	Username     string // what it logs in with: a code of lowercase letters and digits (CleanUsername)
+	Name         string // the name shown
+	Admin        bool
+	CanEdit      bool
+	AllLibraries bool     // every library, the ones made later too
+	Libraries    []string // else the ids of the libraries it sees (Library.ID)
+	Kids         bool
+	Lang         string // the interface's language ("en", "pt-BR"), or "" for the browser's
+	Created      int64
 	// JellyfinID links the account to a Jellyfin user, whose password it logs in with ("" for an account of
 	// StreamISO's own, with its own password).
 	JellyfinID string
 	Avatar     string // the id of the avatar the user chose (domain.Avatar), or "" for none
 }
 
-// AccessKind is the kind a disc counts as for access: a Blu-ray apart from DVDs.
-func AccessKind(d *Disc) string {
-	switch {
-	case d.Kind == "cd":
-		return KindCD
-	case d.Format == "bluray":
-		return KindBluray
-	}
-	return KindDVD
-}
-
-// CanSee tells whether the user may see and play the disc.
-func (u *User) CanSee(d *Disc) bool {
+// CanSee tells whether the user may see and play the disc, given the libraries and the disc's age rating.
+func (u *User) CanSee(d *Disc, libraries []Library, ageRating string) bool {
 	if u.Admin {
 		return true
 	}
-	k := AccessKind(d)
-	for _, x := range u.Kinds {
-		if x == k {
+	if u.Kids && !KidsMayWatch(d, ageRating) {
+		return false
+	}
+	if u.AllLibraries {
+		return true
+	}
+	for _, l := range libraries {
+		if slices.Contains(u.Libraries, l.ID) && slices.Contains(d.Libraries, l.Name) {
 			return true
 		}
 	}
 	return false
 }
 
+// KidsMaxAge is the oldest age rating a Kids account sees.
+const KidsMaxAge = 12
+
+// KidsMayWatch tells whether a Kids account sees the disc: a CD, or a film or series rated for KidsMaxAge or
+// younger. One with no rating, or one not known, is not seen.
+func KidsMayWatch(d *Disc, ageRating string) bool {
+	if d.Kind == "cd" {
+		return true
+	}
+	age, ok := MinAge(ageRating)
+	return ok && age <= KidsMaxAge
+}
+
+// The ratings with no age in them: Brazil's, the United States' (films and TV) and others TMDB gives.
+var ratingAges = map[string]int{"L": 0, "AL": 0, "LIVRE": 0, "ER": 0, "G": 0, "U": 0, "TP": 0, "ALL": 0,
+	"TV-Y": 0, "TV-G": 0, "PG": 10, "TV-PG": 10, "R": 17, "TV-MA": 17, "X": 18}
+
+var ratingNumber = regexp.MustCompile(`\d+`)
+
+// MinAge is the age a rating is for ("12", "A14", "PG-13", "TV-Y7", "PG"); false for none, or one not known.
+func MinAge(rating string) (int, bool) {
+	r := strings.ToUpper(strings.TrimSpace(rating))
+	if age, ok := ratingAges[r]; ok {
+		return age, true
+	}
+	if n := ratingNumber.FindString(r); n != "" {
+		age, err := strconv.Atoi(n)
+		return age, err == nil && age <= 21
+	}
+	return 0, false
+}
+
 // MayEdit tells whether the user may change the discs' details and covers.
 func (u *User) MayEdit() bool { return u.Admin || u.CanEdit }
 
-// CleanKinds keeps the known kinds, once each, in their usual order.
-func CleanKinds(kinds []string) []string {
+// CleanLibraryIDs keeps the ids of libraries there are, once each, in the libraries' order.
+func CleanLibraryIDs(ids []string, libraries []Library) []string {
 	out := []string{}
-	for _, k := range AllKinds {
-		for _, x := range kinds {
-			if x == k {
-				out = append(out, k)
-				break
-			}
+	for _, l := range libraries {
+		if slices.Contains(ids, l.ID) {
+			out = append(out, l.ID)
 		}
 	}
 	return out
@@ -95,13 +114,53 @@ func CleanLang(l string) string {
 	return ""
 }
 
-// CheckUserName is the name, trimmed, or a ValueError.
-func CheckUserName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsAny(name, "\x00\r\n\t") {
-		return "", &ValueError{Code: "bad_user_name", Msg: "Use a name of 1 to 64 characters"}
+var usernameChars = regexp.MustCompile(`^[a-z0-9]{3,32}$`)
+
+// CleanUsername is the username in lower case, or a ValueError: 3 to 32 letters (a to z) and digits, with no
+// spaces, accents or symbols.
+func CleanUsername(name string) (string, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if !usernameChars.MatchString(name) {
+		return "", &ValueError{Code: "bad_username", Msg: "Use 3 to 32 letters (a to z) and digits, with no spaces, accents or symbols"}
 	}
 	return name, nil
+}
+
+// CheckDisplayName is the name shown, trimmed, or a ValueError.
+func CheckDisplayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsAny(name, "\x00\r\n\t") {
+		return "", &ValueError{Code: "bad_display_name", Msg: "Use a name of 1 to 64 characters"}
+	}
+	return name, nil
+}
+
+// The letters with accents a username is made from, without them.
+var plainLetters = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "é", "e", "è", "e",
+	"ê", "e", "ë", "e", "í", "i", "ì", "i", "î", "i", "ï", "i", "ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ç", "c", "ñ", "n", "ý", "y", "ÿ", "y")
+
+// UsernameFrom makes a username from a name (a Jellyfin user's): its letters and digits, without accents, in
+// lower case, and a number after it when taken says the name is someone's.
+func UsernameFrom(name string, taken func(string) bool) string {
+	var b strings.Builder
+	for _, r := range plainLetters.Replace(strings.ToLower(name)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	base := b.String()
+	if len(base) > 28 {
+		base = base[:28]
+	}
+	if len(base) < 3 {
+		base = "user" + base
+	}
+	u := base
+	for i := 2; taken(u); i++ {
+		u = base + strconv.Itoa(i)
+	}
+	return u
 }
 
 // CheckPassword returns a ValueError for a password that cannot be used.

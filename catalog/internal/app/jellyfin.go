@@ -63,17 +63,22 @@ func (a *Accounts) jellyfinLogin(name, password string) (*domain.User, error) {
 }
 
 func (a *Accounts) createJellyfinUser(jf *ports.JellyfinUser, admins bool) (*domain.User, error) {
-	name, err := domain.CheckUserName(jf.Name)
+	name, err := domain.CheckDisplayName(jf.Name)
 	if err != nil {
 		return nil, asFailure(err)
 	}
-	if other, _, err := a.users.UserByName(name); err != nil {
-		return nil, err
-	} else if other != nil {
-		return nil, failParams(409, "jellyfin_name_taken", "A StreamISO account is already called "+name+
-			": an administrator can rename it", map[string]any{"name": name})
+	var lookupErr error
+	username := domain.UsernameFrom(name, func(n string) bool {
+		other, _, err := a.users.UserByUsername(n)
+		if err != nil {
+			lookupErr = err
+		}
+		return other != nil
+	})
+	if lookupErr != nil {
+		return nil, lookupErr
 	}
-	u := &domain.User{Name: name, Kinds: domain.AllKinds, Admin: admins && jf.Admin, JellyfinID: jf.ID, Created: now()}
+	u := &domain.User{Username: username, Name: name, AllLibraries: true, Admin: admins && jf.Admin, JellyfinID: jf.ID, Created: now()}
 	if err := a.users.CreateUser(u, ""); err != nil {
 		return nil, err
 	}

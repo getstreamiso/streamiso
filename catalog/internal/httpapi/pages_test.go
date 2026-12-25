@@ -24,7 +24,7 @@ func TestLibraryAddresses(t *testing.T) {
 			t.Errorf("%s before the setup: %d", p, code)
 		}
 	}
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	for _, p := range paths {
 		if code, body, _ := call(h, "GET", p, "", admin); code != 200 || body != "the library" {
 			t.Errorf("%s: %d %q", p, code, body)

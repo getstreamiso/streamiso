@@ -67,9 +67,9 @@ func TestSessionsAPI(t *testing.T) {
 	s.playback = app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
 	s.sessions = app.NewPlayerSessions(s.playback)
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
-	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
+	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
 	tv := field(t, body, "token").(string)
 
 	body = mustGet(t, h, "/api/sessions", admin)

@@ -17,24 +17,34 @@ key**, for scripts, is sent the same way and never lapses. Every route below nee
 `/api/auth/*`, `/api/info`, the two Quick Connect routes an app calls, the invitation's two routes a guest calls and `/healthz`. Without a user, the API answers `401` with the code
 `login_required`, or `setup_required` while there is no account; a page leads to `/login?next=...` or `/setup`.
 
-What each account may do: an **administrator** does everything. Anyone else sees only the kinds of disc they
-were given (`dvd`, `bluray`, `cd`; a disc they may not see answers `404`), and edits the discs' details, covers
-and posters only with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks, their own
+**Usernames and names.** An account logs in with its **username**: a code of 3 to 32 letters (`a` to `z`) and
+digits, with no spaces, accents or symbols, kept in lower case and typed in any case (`400 bad_username`
+otherwise). The **name** (`name`) is the one shown, up to 64 characters of any kind; without one, the username
+shows.
+
+What each account may do: an **administrator** does everything. Anyone else sees the discs of every library
+(`all_libraries`, the ones made later too) or of the libraries in `libraries` (their ids, see the settings'
+`libraries`); a disc they may not see answers `404`. A **Kids** account (`kids`) sees, of those, only the films
+and series whose age rating (TMDB's, in the country of the TMDB language, else the United States') is for 12 years
+or younger (`L`, `10`, `12`, `G`, `PG`, `TV-Y7`, `TV-PG`...), and the CDs; a film or series with no rating is not
+seen. An administrator is never a Kids account. Anyone else edits the discs' details, covers and posters only
+with `can_edit` (else `403`, `not_allowed`). Each user has their own **watched** marks, their own
 **favorites** and their own **positions** (`resume`); the edits are everyone's. The positions saved while a disc plays are those of the
 user who opened it. A new account starts with none.
 
-**Jellyfin accounts.** When the settings allow it (`jellyfin_url`, `jellyfin_login`), a name that is not a
-StreamISO account's logs in with a Jellyfin server's user: the catalog checks the name and password with
+**Jellyfin accounts.** When the settings allow it (`jellyfin_url`, `jellyfin_login`), a username that is not
+a StreamISO account's logs in with a Jellyfin server's user: the catalog checks the name and password with
 `POST /Users/AuthenticateByName` (and closes the session Jellyfin opens for it). The first login makes the account
-here, linked to the Jellyfin user by its id; `jellyfin` is true in it. Its password is never stored: it cannot be
+here, linked to the Jellyfin user by its id; `jellyfin` is true in it. Its name is the Jellyfin user's, and its
+username is made from it (letters and digits, without accents; `joaosilva` for João Silva, with a number after it
+when taken). It logs in with the Jellyfin name, as Jellyfin does. Its password is never stored: it cannot be
 changed here (`409 jellyfin_account`). With `jellyfin_admins`, each login takes the administrator rights from
-Jellyfin. A Jellyfin user whose name a StreamISO account has cannot log in (`409 jellyfin_name_taken`, for an
-administrator to rename one of them); a StreamISO account's name always goes to its own password.
+Jellyfin. A StreamISO account's username always goes to its own password.
 
 A user, as these routes give it:
 
 ```json
-{"id": 1, "name": "Ana", "admin": true, "can_edit": true, "kinds": ["dvd", "bluray", "cd"], "lang": "pt-BR", "created": 1798026620, "jellyfin": false, "avatar": "/api/avatars/tvdb-7240/image"}
+{"id": 1, "username": "ana", "name": "Ana Lima", "admin": false, "can_edit": false, "all_libraries": false, "libraries": ["3f9a1c07"], "kids": true, "lang": "pt-BR", "created": 1798026620, "jellyfin": false, "avatar": "/api/avatars/tvdb-7240/image"}
 ```
 
 `lang` is the interface's language (`en`, `pt-BR`), or `""` for the browser's. `avatar` is the address of the picture
@@ -43,16 +53,16 @@ of the avatar the user chose (below), or `null` for none.
 | Route | Who | What |
 |---|---|---|
 | `GET /api/setup` | anyone | `{"needed": true}` while there is no account, else `{"needed": false}` |
-| `POST /api/setup` | anyone, once | `{"name", "password", "lang"}`: makes the administrator and logs in (`409 setup_done` afterwards) |
-| `POST /api/auth/login` | anyone | `{"name", "password"}` (the name in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
-| `POST /api/auth/token` | anyone, any origin | `{"name", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
+| `POST /api/setup` | anyone, once | `{"username", "name"?, "password", "lang"}`: makes the administrator and logs in (`409 setup_done` afterwards) |
+| `POST /api/auth/login` | anyone | `{"username", "password"}` (the username in any case): the user, and the cookie. `401 wrong_login`; after 5 wrong passwords in 10 minutes from one address, `429 too_many_attempts` |
+| `POST /api/auth/token` | anyone, any origin | `{"username", "password", "device"?}`: logs an app in. `{"token", "user", "media_token"}`; `device` names it in the list of devices ("Living room TV"). Throttled like the login |
 | `POST /api/auth/logout` | anyone | Ends the session: the cookie's, or the bearer token's |
 | `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "id", "name", "setup_needed", "jellyfin_login"}`, for an app to recognise the server (and to say that Jellyfin accounts work too). `id` is the same at every address the server is reached by, and across restarts; `name` is the settings' `server_name` |
 | `POST /api/quickconnect` | anyone, any origin | `{"device"?}`: a Quick Connect code for an app to show, `{"code", "secret", "expires"}` (below) |
 | `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
 | `GET /api/me` | a user | The user, and a `media_token` |
-| `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name or language |
+| `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name shown or language (the username is the administrator's to change) |
 | `PUT /api/me/avatar` | a user | `{"avatar": "<id>"}`: takes an avatar of the gallery as one's own (`404 unknown_avatar` for one it does not have); `""` for none. Answers the user |
 | `GET /api/avatars` | a user | The avatars' gallery (below) |
 | `GET /api/avatars/<id>/image` | a user (or `?t=<media_token>`) | An avatar's picture |
@@ -65,14 +75,14 @@ of the avatar the user chose (below), or `null` for none.
 | `POST /api/keys` | administrator | `{"name"}`: a new key, `{"key", "token"}`. The token is shown only this once; the key acts as the administrator who made it (`400 bad_key_name` without a name) |
 | `DELETE /api/keys/<id>` | administrator | Deletes a key |
 | `GET /api/users` | administrator | `{"users": [...]}`, by name |
-| `POST /api/users` | administrator | `{"name", "password", "admin"?, "can_edit"?, "kinds"?}`: a new user (by default not an administrator, not an editor, seeing every kind) |
+| `POST /api/users` | administrator | `{"username", "name"?, "password", "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new user (by default not an administrator, not an editor, not Kids, seeing every library). `libraries` keeps the ids of libraries there are |
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
-| `GET /api/invites` | administrator | `{"invites": [...]}`, the invitations that can still be used, newest first: `id`, `name` (`""`: the guest picks it), `admin`, `can_edit`, `kinds`, `by` (who made it), `created`, `expires` |
-| `POST /api/invites` | administrator | `{"name"?, "admin"?, "can_edit"?, "kinds"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now. A name taken answers `409 user_exists` |
+| `GET /api/invites` | administrator | `{"invites": [...]}`, the invitations that can still be used, newest first: `id`, `username` (`""`: the guest picks it), `name`, `admin`, `can_edit`, `all_libraries`, `libraries`, `kids`, `by` (who made it), `created`, `expires` |
+| `POST /api/invites` | administrator | `{"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now. A username taken answers `409 user_exists` |
 | `DELETE /api/invites/<id>` | administrator | Removes an invitation: its link no longer works (`404 no_such_invite` for none) |
 | `GET /api/invite/<token>` | anyone | The invitation of a link, without its `id`, for the sign-up page (`404 invalid_invite` when it was used, removed or lapsed) |
-| `POST /api/invite/<token>` | anyone | `{"name", "password", "lang"?}`: makes the invitation's account, with its rights and its name (the `name` sent counts only when it has none), logs the browser in as it, and answers the user. The invitation is spent |
+| `POST /api/invite/<token>` | anyone | `{"username", "name"?, "password", "lang"?}`: makes the invitation's account, with its rights and its username (the `username` sent counts only when it has none) and the `name` sent, or else the invitation's, logs the browser in as it, and answers the user. The invitation is spent |
 | `GET /api/settings` | administrator | `{"settings": {...}, "choices": {"h264_profile": [...], "deinterlace": [...], "library_kind": ["video", "music"], "library_icon": ["movie", ...]}}`: the server's settings (below) |
 | `PUT /api/settings` | administrator | Any of the settings' fields: changes them and answers like `GET`. Values are checked first; nothing changes on an error |
 | `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
@@ -187,7 +197,7 @@ The settings live in the database, and change only from the settings screen or t
 | `player_url` | The player's address behind a reverse proxy (`http://` or `https://`), for the stream page's `url`; empty for the server's own address, port 8081 |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
-| `libraries` | The libraries, a list (at most 50) of `{"name", "kind", "folders", "icon"}`: a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`); `icon`, the icon of its tab, one of `library_icon`, or `""` for the one its name suggests. None at first |
+| `libraries` | The libraries, a list (at most 50) of `{"id", "name", "kind", "folders", "icon"}`: `id` is the server's (8 hexadecimal digits, made for a new library and kept when it is renamed: send it back), a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`); `icon`, the icon of its tab, one of `library_icon`, or `""` for the one its name suggests. None at first |
 
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
 library again. Other library folders are scanned at once.
@@ -318,11 +328,12 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `too_many_attempts` | 429 | | Too many wrong passwords from this address, or wrong Quick Connect codes from this user |
 | `wrong_password` | 403 | | The current password given to change it is wrong |
 | `not_allowed` | 403 | | The account may not do this |
-| `user_exists` | 409 | | Another user has that name (in any case) |
+| `user_exists` | 409 | | Another user has that username (in any case) |
 | `no_such_user` | 404 | | No user with that id |
 | `own_admin` | 409 | | Taking away one's own administrator rights |
 | `own_account` | 409 | | Deleting one's own account |
-| `bad_user_name` | 400 | | A name that is empty or over 64 characters |
+| `bad_username` | 400 | | A username that is not 3 to 32 letters (`a` to `z`) and digits |
+| `bad_display_name` | 400 | | A name that is empty or over 64 characters |
 | `bad_password` | 400 | | A password under 4 or over 256 characters |
 | `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
@@ -335,7 +346,6 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `folder_not_found` | 404 | `folder` | `GET /api/folders` for a folder that does not exist |
 | `jellyfin_unreachable` | 502 | | The Jellyfin server did not answer (a login with a Jellyfin account, or its test) |
 | `jellyfin_account` | 409 | | A Jellyfin account's password, which is changed in Jellyfin |
-| `jellyfin_name_taken` | 409 | `name` | A Jellyfin user logs in for the first time with a StreamISO account's name |
 | `no_such_device` | 404 | | No device or key with that id (or another user's) |
 | `bad_key_name` | 400 | | An API key without a name |
 | `bad_code` | 404 | | No device is showing that Quick Connect code (or it expired) |

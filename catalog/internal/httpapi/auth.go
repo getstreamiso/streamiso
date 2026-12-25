@@ -158,12 +158,17 @@ func (s *Server) accountPage(setup bool) http.HandlerFunc {
 // ---------------------------------------------------------------------------------- sessions
 
 func userView(u *domain.User) map[string]any {
-	kinds := make([]any, len(u.Kinds))
-	for i, k := range u.Kinds {
-		kinds[i] = k
+	return map[string]any{"id": u.ID, "username": u.Username, "name": u.Name, "admin": u.Admin, "can_edit": u.MayEdit(),
+		"all_libraries": u.Admin || u.AllLibraries, "libraries": anyList(u.Libraries), "kids": u.Kids, "lang": u.Lang,
+		"created": u.Created, "jellyfin": u.JellyfinID != "", "avatar": avatarURL(u.Avatar)}
+}
+
+func anyList(list []string) []any {
+	out := make([]any, len(list))
+	for i, x := range list {
+		out[i] = x
 	}
-	return map[string]any{"id": u.ID, "name": u.Name, "admin": u.Admin, "can_edit": u.MayEdit(), "kinds": kinds,
-		"lang": u.Lang, "created": u.Created, "jellyfin": u.JellyfinID != "", "avatar": avatarURL(u.Avatar)}
+	return out
 }
 
 // secure: the browser reached the server over HTTPS (itself, or a reverse proxy that says so).
@@ -220,7 +225,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.Setup(str(payload, "name"), str(payload, "password"), str(payload, "lang"), client(r, ""))
+	u, token, err := s.accounts.Setup(str(payload, "username"), str(payload, "name"), str(payload, "password"), str(payload, "lang"), client(r, ""))
 	if err != nil {
 		answerError(w, err)
 		return
@@ -234,7 +239,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.Login(str(payload, "name"), str(payload, "password"), domain.SessionWeb, client(r, ""))
+	u, token, err := s.accounts.Login(str(payload, "username"), str(payload, "password"), domain.SessionWeb, client(r, ""))
 	if err != nil {
 		answerError(w, err)
 		return
@@ -250,7 +255,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.Login(str(payload, "name"), str(payload, "password"), domain.SessionApp,
+	u, token, err := s.accounts.Login(str(payload, "username"), str(payload, "password"), domain.SessionApp,
 		client(r, str(payload, "device")))
 	if err != nil {
 		answerError(w, err)
@@ -362,6 +367,7 @@ func (s *Server) handleMePassword(w http.ResponseWriter, r *http.Request) {
 
 func userChange(payload map[string]any) app.UserChange {
 	var c app.UserChange
+	c.Username = strPtr(payload, "username")
 	c.Name = strPtr(payload, "name")
 	c.Password = strPtr(payload, "password")
 	if b, ok := payload["admin"].(bool); ok {
@@ -370,12 +376,18 @@ func userChange(payload map[string]any) app.UserChange {
 	if b, ok := payload["can_edit"].(bool); ok {
 		c.CanEdit = &b
 	}
-	if list, ok := payload["kinds"].([]any); ok {
-		kinds := []string{}
-		for _, k := range list {
-			kinds = append(kinds, compat.Str(k))
+	if b, ok := payload["all_libraries"].(bool); ok {
+		c.AllLibraries = &b
+	}
+	if b, ok := payload["kids"].(bool); ok {
+		c.Kids = &b
+	}
+	if list, ok := payload["libraries"].([]any); ok {
+		ids := []string{}
+		for _, x := range list {
+			ids = append(ids, compat.StrOr(x, ""))
 		}
-		c.Kinds = &kinds
+		c.Libraries = &ids
 	}
 	return c
 }

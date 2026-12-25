@@ -38,7 +38,7 @@ func TestAvatarRoutes(t *testing.T) {
 	s.UseAvatars(app.NewAvatars(db, nil, func() bool { return true }, nil, nil, covers, nil))
 	h := s.Handler()
 
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	if code, _, _ := call(h, "GET", "/api/avatars", "", ""); code != 401 {
 		t.Errorf("the gallery without a login: %d", code)
 	}

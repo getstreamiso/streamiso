@@ -10,26 +10,26 @@ import (
 
 // ---------------------------------------------------------------------------------- invitations
 
-const inviteCols = "i.id, i.name, i.admin, i.can_edit, i.kinds, i.by_user, u.name, i.created, i.expires"
+const inviteCols = "i.id, i.username, i.display_name, i.admin, i.can_edit, i.all_libraries, i.libraries, i.kids, i.by_user, u.display_name, i.created, i.expires"
 
 func scanInvite(row scanner) (*domain.Invite, error) {
 	var inv domain.Invite
-	var kinds string
-	if err := row.Scan(&inv.ID, &inv.Name, &inv.Admin, &inv.CanEdit, &kinds, &inv.By, &inv.ByName, &inv.Created,
-		&inv.Expires); err != nil {
+	var libs string
+	if err := row.Scan(&inv.ID, &inv.Username, &inv.Name, &inv.Admin, &inv.CanEdit, &inv.AllLibraries, &libs, &inv.Kids,
+		&inv.By, &inv.ByName, &inv.Created, &inv.Expires); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	inv.Kinds = domain.CleanKinds(strings.Split(kinds, ","))
+	inv.Libraries = splitIDs(libs)
 	return &inv, nil
 }
 
 // CreateInvite stores an invitation under its token's hash and sets its ID.
 func (s *Store) CreateInvite(hash string, inv *domain.Invite) error {
-	res, err := s.db.Exec("INSERT INTO invites (token, name, admin, can_edit, kinds, by_user, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		hash, inv.Name, inv.Admin, inv.CanEdit, strings.Join(domain.CleanKinds(inv.Kinds), ","), inv.By, inv.Created, inv.Expires)
+	res, err := s.db.Exec("INSERT INTO invites (token, username, display_name, admin, can_edit, all_libraries, libraries, kids, by_user, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		hash, inv.Username, inv.Name, inv.Admin, inv.CanEdit, inv.AllLibraries, strings.Join(inv.Libraries, ","), inv.Kids, inv.By, inv.Created, inv.Expires)
 	if err != nil {
 		return err
 	}
@@ -89,12 +89,7 @@ func (s *Store) AcceptInvite(hash string, now int64, u *domain.User, passwordHas
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	res, err = tx.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created)
-	if err != nil {
-		return false, err
-	}
-	if u.ID, err = res.LastInsertId(); err != nil {
+	if err := insertUser(tx, u, passwordHash); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

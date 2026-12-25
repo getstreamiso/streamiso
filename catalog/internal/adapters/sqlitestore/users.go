@@ -13,22 +13,31 @@ import (
 
 // ---------------------------------------------------------------------------------- accounts
 
-const userCols = "id, name, admin, can_edit, kinds, lang, created, jellyfin_id, avatar"
+const userCols = "id, username, display_name, admin, can_edit, all_libraries, libraries, kids, lang, created, jellyfin_id, avatar"
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanUser(row scanner, extra ...any) (*domain.User, error) {
 	var u domain.User
-	var kinds string
-	dest := append([]any{&u.ID, &u.Name, &u.Admin, &u.CanEdit, &kinds, &u.Lang, &u.Created, &u.JellyfinID, &u.Avatar}, extra...)
+	var libs string
+	dest := append([]any{&u.ID, &u.Username, &u.Name, &u.Admin, &u.CanEdit, &u.AllLibraries, &libs, &u.Kids, &u.Lang,
+		&u.Created, &u.JellyfinID, &u.Avatar}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	u.Kinds = domain.CleanKinds(strings.Split(kinds, ","))
+	u.Libraries = splitIDs(libs)
 	return &u, nil
+}
+
+// splitIDs is a list of ids as stored, comma-separated.
+func splitIDs(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	return strings.Split(s, ",")
 }
 
 func (s *Store) CountUsers() (int, error) {
@@ -39,8 +48,14 @@ func (s *Store) CountUsers() (int, error) {
 
 // CreateUser adds an account and sets its ID.
 func (s *Store) CreateUser(u *domain.User, passwordHash string) error {
-	res, err := s.db.Exec("INSERT INTO users (name, password, admin, can_edit, kinds, lang, created, jellyfin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		u.Name, passwordHash, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.Created, u.JellyfinID)
+	return insertUser(s.db, u, passwordHash)
+}
+
+func insertUser(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, u *domain.User, passwordHash string) error {
+	res, err := db.Exec("INSERT INTO users (username, display_name, password, admin, can_edit, all_libraries, libraries, kids, lang, created, jellyfin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		u.Username, u.Name, passwordHash, u.Admin, u.CanEdit, u.AllLibraries, strings.Join(u.Libraries, ","), u.Kids, u.Lang, u.Created, u.JellyfinID)
 	if err != nil {
 		return err
 	}
@@ -52,9 +67,10 @@ func (s *Store) UserByID(id int64) (*domain.User, error) {
 	return scanUser(s.db.QueryRow("SELECT "+userCols+" FROM users WHERE id = ?", id))
 }
 
-func (s *Store) UserByName(name string) (*domain.User, string, error) {
+// UserByUsername is the account that logs in with that username (in any case), with its password hash.
+func (s *Store) UserByUsername(name string) (*domain.User, string, error) {
 	var hash string
-	u, err := scanUser(s.db.QueryRow("SELECT "+userCols+", password FROM users WHERE name = ?", name), &hash)
+	u, err := scanUser(s.db.QueryRow("SELECT "+userCols+", password FROM users WHERE username = ?", name), &hash)
 	return u, hash, err
 }
 
@@ -67,7 +83,7 @@ func (s *Store) UserByJellyfinID(id string) (*domain.User, error) {
 }
 
 func (s *Store) ListUsers() ([]domain.User, error) {
-	rows, err := s.db.Query("SELECT " + userCols + " FROM users ORDER BY name")
+	rows, err := s.db.Query("SELECT " + userCols + " FROM users ORDER BY display_name COLLATE NOCASE, username")
 	if err != nil {
 		return nil, err
 	}
@@ -84,8 +100,8 @@ func (s *Store) ListUsers() ([]domain.User, error) {
 }
 
 func (s *Store) UpdateUser(u *domain.User) error {
-	_, err := s.db.Exec("UPDATE users SET name = ?, admin = ?, can_edit = ?, kinds = ?, lang = ? WHERE id = ?",
-		u.Name, u.Admin, u.CanEdit, strings.Join(domain.CleanKinds(u.Kinds), ","), u.Lang, u.ID)
+	_, err := s.db.Exec("UPDATE users SET username = ?, display_name = ?, admin = ?, can_edit = ?, all_libraries = ?, libraries = ?, kids = ?, lang = ? WHERE id = ?",
+		u.Username, u.Name, u.Admin, u.CanEdit, u.AllLibraries, strings.Join(u.Libraries, ","), u.Kids, u.Lang, u.ID)
 	return err
 }
 
@@ -122,7 +138,7 @@ func (s *Store) CreateSession(hash string, ss *domain.Session) error {
 
 func (s *Store) SessionByToken(hash string) (*domain.Session, *domain.User, error) {
 	var ss domain.Session
-	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.name, u.admin, u.can_edit, u.kinds, u.lang, u.created, u.jellyfin_id, u.avatar, "+sessionCols+
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.username, u.display_name, u.admin, u.can_edit, u.all_libraries, u.libraries, u.kids, u.lang, u.created, u.jellyfin_id, u.avatar, "+sessionCols+
 		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), sessionDest(&ss)...)
 	if err != nil || u == nil {
 		return nil, nil, err

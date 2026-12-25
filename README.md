@@ -327,6 +327,11 @@ The rest is set in the browser, by an administrator: the account page (the butto
 | TVDB API key and PIN | empty | The characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
 | fanart.tv API key | empty | The character art of cartoon series, for the avatars |
 
+**Accounts.** Each account logs in with a username, a code of 3 to 32 letters and digits with no spaces, accents
+or symbols, and shows a name of any kind. It sees every library (the ones made later too) or the ones chosen for it.
+A **Kids** account sees, of those, only the films and series rated for 12 years or younger (TMDB's age rating; one
+with no rating is hidden) and the CDs.
+
 **Avatars.** On the account page, each user picks an avatar, shown instead of their initial. The gallery is made by a
 scheduled task from the films and series of the library (at most 8 each): the first actors of a film or series with
 actors (TMDB), and the main characters of a cartoon, never its voice actors: AniList's for an anime (no key needed),
@@ -348,7 +353,7 @@ password, so nobody keeps a second password:
 | Setting | Default | What it does |
 |---|---|---|
 | Jellyfin server | empty | The Jellyfin server's address as the catalog reaches it, such as `http://192.168.0.10:8096` (**Test** checks it) |
-| Jellyfin users may log in | off | A name that is not a StreamISO account's is checked with Jellyfin. The first time a user logs in, an account is made for them here, which sees every kind of disc; an administrator can change that like any account's. Their password is never stored here: each login asks Jellyfin, and it is changed in Jellyfin |
+| Jellyfin users may log in | off | A username that is not a StreamISO account's is checked with Jellyfin. The first time a user logs in, an account is made for them here, with their Jellyfin name and a username made from it, which sees every library; an administrator can change that like any account's. Their password is never stored here: each login asks Jellyfin, and it is changed in Jellyfin |
 | Jellyfin administrators are StreamISO administrators | off | Each login takes the user's administrator rights from Jellyfin (the last administrator here keeps them) |
 
 A StreamISO account always logs in with its own password, even when a Jellyfin user has the same name.
@@ -687,7 +692,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Limitations and security
 
-- Everyone logs in, and each account sees only the kinds of disc it was given and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
+- Everyone logs in, and each account sees only the libraries it was given (a Kids account, only what is rated for 12 years or younger) and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
 - The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Other websites cannot use the API with a user's session (the cookie is `SameSite=Strict`), and the API
   refuses requests from pages on other origins unless they carry an app's login token, and requests that name the server by a

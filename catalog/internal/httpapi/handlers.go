@@ -115,7 +115,7 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 // handlePerson is a person's page: their details from TMDB, and the discs they are in that the user may see.
 func (s *Server) handlePerson(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
-	p, err := s.library.Person(r.PathValue("id"), u.CanSee)
+	p, err := s.library.Person(r.PathValue("id"), func(d *domain.Disc) bool { return s.library.Visible(u, d) })
 	if err != nil {
 		answerError(w, err)
 		return
