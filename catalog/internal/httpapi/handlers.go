@@ -29,7 +29,7 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 	}
 	libraries := []map[string]string{}
 	for _, l := range set.Libraries {
-		libraries = append(libraries, map[string]string{"name": l.Name, "kind": l.Kind})
+		libraries = append(libraries, map[string]string{"name": l.Name, "kind": l.Kind, "icon": l.Icon})
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"libraries": libraries,

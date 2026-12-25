@@ -2,9 +2,13 @@
 // through its entries (a TV remote), Enter picks one, Escape or a click elsewhere closes it and gives the focus
 // back to the button.
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import type { IconName } from "../shared/icons";
+import { Icon } from "../shared/icons";
 
 export interface MenuEntry {
   label: string;
+  /** Drawn before the label. */
+  icon?: IconName;
   /** A checked entry (the order chosen, a favorite) shows a mark. */
   checked?: boolean;
   /** Draws a line above the entry. */
@@ -92,9 +96,9 @@ export function Menu({ anchor, back, heading, entries, onClose }: Props) {
           key={m.label}
           type="button"
           role="menuitem"
-          class={"menu-item" + (m.divided ? " divided" : "") + (m.checked ? " checked" : "")}
+          class={"menu-item" + (m.divided ? " divided" : "") + (m.checked ? " checked" : "") + (m.icon ? " with-icon" : "")}
           onClick={() => pick(m)}
-        >{m.label}</button>
+        >{m.icon && <Icon name={m.icon} />}{m.label}</button>
       ))}
     </div>
   );

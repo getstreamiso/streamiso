@@ -28,10 +28,33 @@ export function splashDetails(d: SplashDisc): string {
 /** The steps of opening a disc, in order. */
 export const SPLASH_STEPS = ["splash.opening", "splash.connecting"] as const;
 
-export function DiscSplash({ disc, step, note }: { disc: SplashDisc | null; step: number; note?: string }) {
+// The library hands the splash over to the player page, which shows it from its first frame, as it was and
+// without its entrance again: otherwise the screen would empty and fill once more between the two pages.
+const HANDED = "streamisoSplash";
+
+export function handSplash(d: SplashDisc): void {
+  try {
+    sessionStorage.setItem(HANDED, JSON.stringify(d));
+  } catch {
+    /* no sessionStorage: the player fills it in once the server says */
+  }
+}
+
+export function takeSplash(): SplashDisc | null {
+  try {
+    const d = sessionStorage.getItem(HANDED);
+    sessionStorage.removeItem(HANDED);
+    return d ? (JSON.parse(d) as SplashDisc) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** still: the splash was already on screen (handed over), so it does not come in again. */
+export function DiscSplash({ disc, step, note, still }: { disc: SplashDisc | null; step: number; note?: string; still?: boolean }) {
   const details = disc ? splashDetails(disc) : "";
   return (
-    <div class={"disc-splash" + (disc ? "" : " bare")} role="status" aria-live="polite">
+    <div class={"disc-splash" + (disc ? "" : " bare") + (still ? " still" : "")} role="status" aria-live="polite">
       {disc && <div class="splash-bg" style={{ backgroundImage: "url(\"" + disc.cover + "\")" }} />}
       <div class="splash-body">
         {disc && <img class={"splash-art " + disc.kind + (disc.coverFill === false ? " whole" : "")} src={disc.cover} alt="" />}

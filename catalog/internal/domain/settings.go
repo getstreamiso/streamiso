@@ -54,6 +54,7 @@ type Library struct {
 	Name    string   `json:"name"`
 	Kind    string   `json:"kind"`    // LibraryVideo or LibraryMusic
 	Folders []string `json:"folders"` // as the catalog sees them: absolute, under the media root
+	Icon    string   `json:"icon"`    // one of LibraryIcons, shown in the library's tab; "" for the one its name suggests
 }
 
 // The kinds of library: DVD and Blu-ray images (.iso, each told apart by its content), and audio CD images
@@ -65,6 +66,10 @@ const (
 
 // LibraryKinds are the kinds the settings screen offers.
 var LibraryKinds = []string{LibraryVideo, LibraryMusic}
+
+// LibraryIcons are the icons a library may have (the web pages draw them).
+var LibraryIcons = []string{"movie", "tv", "music", "headphones", "mic", "kids", "family", "globe", "school", "camera",
+	"disc", "star", "heart", "folder"}
 
 // The most libraries, folders in one, and characters in a library's name.
 const (
@@ -343,6 +348,7 @@ func (s *Settings) cleanLibraries() error {
 		l := &s.Libraries[i]
 		l.Name = strings.Join(strings.Fields(l.Name), " ")
 		l.Kind = strings.ToLower(strings.TrimSpace(l.Kind))
+		l.Icon = strings.ToLower(strings.TrimSpace(l.Icon))
 		folders := []string{}
 		for _, f := range l.Folders {
 			if f = strings.TrimSpace(strings.ReplaceAll(f, "\\", "/")); f == "" {
@@ -369,6 +375,8 @@ func (s *Settings) cleanLibraries() error {
 			return badLibrary("library_no_folder", l.Name+" has no folder", l.Name)
 		case len(l.Folders) > MaxLibraryFolders:
 			return badLibrary("bad_library", "too many folders", l.Name)
+		case l.Icon != "" && !slices.Contains(LibraryIcons, l.Icon):
+			return badLibrary("bad_library", "no such icon: "+l.Icon, l.Name)
 		default:
 			names[key] = true
 		}

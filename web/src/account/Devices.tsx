@@ -1,6 +1,6 @@
 // The devices logged in to the account (browsers and apps), which can be logged out from here; for an
 // administrator, everyone's, and the API keys for scripts.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, errorText, json } from "../shared/api";
 import { currentLang, t } from "../shared/i18n";
 
@@ -74,7 +74,11 @@ export function cleanCode(text: string): string {
  * Quick Connect: a TV shows a code, and typing it here logs the TV in to this account. A link may bring the code
  * along (/account?code=123456).
  */
-export function QuickConnect({ onDone }: { onDone(): void }) {
+export function QuickConnect({ onDone, focus }: { onDone(): void; focus?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) input.current?.focus();
+  }, []);
   const [code, setCode] = useState(() => cleanCode(new URLSearchParams(window.location.search).get("code") ?? ""));
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
@@ -103,7 +107,7 @@ export function QuickConnect({ onDone }: { onDone(): void }) {
       <p class="muted small">{t("qc.text")}</p>
       <form class="qc-form" onSubmit={authorize}>
         <label>{t("qc.code")}
-          <input type="text" inputMode="numeric" autoComplete="one-time-code" required pattern="\d{6}" maxLength={7}
+          <input ref={input} type="text" inputMode="numeric" autoComplete="one-time-code" required pattern="\d{6}" maxLength={7}
             value={code} onInput={(e) => setCode(cleanCode((e.target as HTMLInputElement).value))} />
         </label>
         <button type="submit" class="primary" disabled={busy || code.length !== 6}>{t("qc.authorize")}</button>

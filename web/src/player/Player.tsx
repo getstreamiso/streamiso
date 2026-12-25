@@ -155,7 +155,7 @@ export function Player({ ctl }: { ctl: PlayerController }) {
       <div id="loading" class={s.loadingDone && !s.bdOpening ? "done" : ""}>
         {/* the disc opens (VLC starts), then the picture connects */}
         <DiscSplash disc={s.splash} step={!s.status || s.status.state === "offline" || s.status.state === "idle" ? 0 : 1}
-          note={s.bdOpening ? t("pl.bdOpening") + " " + t("pl.bdHint") : undefined} />
+          note={s.bdOpening ? t("pl.bdOpening") + " " + t("pl.bdHint") : undefined} still={s.splashStill} />
       </div>
 
       <button id="start" ref={startRef} type="button" aria-label={t("pl.play")} class={s.needStart ? "show" : ""} onClick={() => ctl.startDisc()}>
