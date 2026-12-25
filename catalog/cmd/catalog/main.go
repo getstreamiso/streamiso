@@ -24,6 +24,7 @@ import (
 	"time"
 	_ "time/tzdata" // the time zones, for TZ (the scheduled tasks' times of day): the image has none
 
+	"streamiso/internal/adapters/characters"
 	"streamiso/internal/adapters/discovery"
 	"streamiso/internal/adapters/fsstore"
 	"streamiso/internal/adapters/jellyfin"
@@ -95,10 +96,16 @@ func main() {
 	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
 	thumbs.Name = func(d *domain.Disc) string { return compat.Str(library.ShownTitle(d)) }
 	library.UseThumbs(thumbs)
+	// The avatars' gallery: actors from TMDB, cartoon characters from AniList, TVDB and fanart.tv.
+	avatars := app.NewAvatars(db, movies, metadata.TMDB, store.Metadata(), catalog, store.Covers(), &characters.Images{},
+		&characters.AniList{API: cfg.AniListAPI},
+		&characters.TVDB{API: cfg.TVDBAPI, Artwork: cfg.TVDBArt, Key: func() string { return settings.Get().TVDBKey },
+			PIN: func() string { return settings.Get().TVDBPIN }},
+		&characters.Fanart{API: cfg.FanartAPI, Key: func() string { return settings.Get().FanartKey }})
 	// The scheduled tasks (the settings' Scheduled tasks), with what they work with.
 	tasks := app.NewScheduler(db)
 	for _, t := range app.Tasks(app.TaskDeps{Catalog: catalog, DVD: dvd, Metadata: metadata, Meta: store.Metadata(),
-		Thumbs: thumbs, Art: store.Covers(), Store: db, Version: config.Version,
+		Thumbs: thumbs, Avatars: avatars, Gallery: db, Art: store.Covers(), Store: db, Version: config.Version,
 		Releases:  &releases.Client{API: cfg.GitHubAPI, Repo: "getstreamiso/streamiso"},
 		BackupDir: filepath.Join(cfg.DataDir, "backups"),
 		LibrariesReady: func() bool {
@@ -156,6 +163,7 @@ func main() {
 
 	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
 	api.UseTasks(tasks)
+	api.UseAvatars(avatars)
 	addr := "0.0.0.0:" + cfg.Port
 	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}

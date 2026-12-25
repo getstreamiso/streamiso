@@ -16,6 +16,7 @@ const (
 	TaskScan     = "scan"     // scan the libraries and read each DVD's IFO files
 	TaskMetadata = "metadata" // refresh what TMDB says of every disc, people's photos included
 	TaskThumbs   = "thumbs"   // make the chapters' stills still missing
+	TaskAvatars  = "avatars"  // make the avatars' gallery from the films and series of the library
 	TaskCleanup  = "cleanup"  // delete the downloaded images no disc uses any more
 	TaskBackup   = "backup"   // copy the database
 	TaskOptimize = "optimize" // compact the database
@@ -32,6 +33,8 @@ type TaskDeps struct {
 	Metadata *Metadata
 	Meta     ports.Metadata
 	Thumbs   *Thumbs
+	Avatars  *Avatars
+	Gallery  ports.Avatars
 	Art      ports.ArtFiles
 	Store    ports.TaskStore
 	Releases ports.Releases
@@ -53,6 +56,7 @@ func Tasks(d TaskDeps) []TaskDef {
 		{ID: TaskMetadata, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.Metadata.RefreshAll},
 		// The first scan always counts as a change.
 		{ID: TaskThumbs, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerAfterScan}}, Run: d.Thumbs.Task},
+		{ID: TaskAvatars, Triggers: []domain.TaskTrigger{every(24)}, Run: d.Avatars.Task},
 		{ID: TaskCleanup, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.cleanup},
 		{ID: TaskBackup, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerDaily, At: "03:00"}}, Run: d.backup},
 		{ID: TaskOptimize, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.optimize},
@@ -94,7 +98,7 @@ func (d TaskDeps) scan(ctx context.Context, progress func(float64)) (map[string]
 }
 
 // cleanup deletes the downloaded images that nothing uses: those of discs no longer in the libraries, the photos
-// of people on no disc's page, and the stills a DVD no longer gets. It does nothing while a library's folder is
+// of people on no disc's page, the stills a DVD no longer gets, and the pictures of avatars no longer in the gallery. It does nothing while a library's folder is
 // away, or with no disc at all: a share not mounted would look like an empty library.
 func (d TaskDeps) cleanup(ctx context.Context, progress func(float64)) (map[string]any, error) {
 	if d.LibrariesReady != nil && !d.LibrariesReady() {
@@ -110,6 +114,16 @@ func (d TaskDeps) cleanup(ctx context.Context, progress func(float64)) (map[stri
 		present[disc.ID] = disc
 		for _, p := range objects(d.Meta.Read(disc.ID)["people"]) {
 			people["person-"+compat.Str(p["id"])] = true
+		}
+	}
+	avatars := map[string]bool{}
+	if d.Gallery != nil {
+		list, err := d.Gallery.ListAvatars()
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range list {
+			avatars["avatar-"+a.ID] = true
 		}
 	}
 	files, err := d.Art.ArtFiles()
@@ -142,6 +156,8 @@ func (d TaskDeps) cleanup(ctx context.Context, progress func(float64)) (map[stri
 			unused = IsThumbName(f.Name) && !wanted(disc, f.Name)
 		} else if len(f.ID) > 7 && f.ID[:7] == "person-" {
 			unused = !people[f.ID]
+		} else if len(f.ID) > 7 && f.ID[:7] == "avatar-" {
+			unused = !avatars[f.ID]
 		} else {
 			unused = f.ID != ""
 		}

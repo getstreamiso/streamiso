@@ -199,26 +199,28 @@ func TestCleanupTask(t *testing.T) {
 		{"g", ""}, {"g", "backdrop"}, {"g", "t1c1"}, {"g", "t3"}, {"g", "t3c1"}, // t3c1: a still t3 no longer gets
 		{"gone", ""}, {"gone", "logo"}, // a disc no longer in the libraries
 		{"person-7", "photo"}, {"person-8", "photo"}, // 8 is on no disc's page
+		{"avatar-tvdb-1", "image"}, {"avatar-tvdb-9", "image"}, // 9 is no longer in the gallery
 	} {
 		art.files = append(art.files, ports.NewArtFile(f[0], f[1], f[0]+"."+f[1], 10))
 	}
 	meta := &memMeta{m: map[string]map[string]any{"g": {"people": []any{map[string]any{"id": 7}}}}}
-	deps := TaskDeps{Catalog: cat, DVD: thumbLayouts{}, Meta: meta, Art: art}
+	deps := TaskDeps{Catalog: cat, DVD: thumbLayouts{}, Meta: meta, Art: art,
+		Gallery: &memAvatars{list: []domain.Avatar{{ID: "tvdb-1", Origin: "tv:1"}}}}
 	ready := false
 	deps.LibrariesReady = func() bool { return ready }
-	if out, _ := deps.cleanup(context.Background(), func(float64) {}); out["skipped"] != "libraries_unavailable" || len(art.files) != 9 {
+	if out, _ := deps.cleanup(context.Background(), func(float64) {}); out["skipped"] != "libraries_unavailable" || len(art.files) != 11 {
 		t.Fatalf("a library away: %v, %d files", out, len(art.files))
 	}
 	ready = true
 	out, err := deps.cleanup(context.Background(), func(float64) {})
-	if err != nil || out["files"] != 4 || out["bytes"] != int64(40) {
+	if err != nil || out["files"] != 5 || out["bytes"] != int64(50) {
 		t.Fatalf("cleanup: %v %v", out, err)
 	}
 	left := map[string]bool{}
 	for _, f := range art.files {
 		left[f.ID+"."+f.Name] = true
 	}
-	for _, k := range []string{"g.", "g.backdrop", "g.t1c1", "g.t3", "person-7.photo"} {
+	for _, k := range []string{"g.", "g.backdrop", "g.t1c1", "g.t3", "person-7.photo", "avatar-tvdb-1.image"} {
 		if !left[k] {
 			t.Errorf("%s was deleted", k)
 		}

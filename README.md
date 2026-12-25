@@ -215,7 +215,7 @@ are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL
 `MUSICBRAINZ_URL`, `COVERART_URL`, `GITHUB_API_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
 
 **Scheduled tasks.** Settings > Scheduled tasks lists the work the server does on its own (scan the libraries,
-refresh the metadata, make the chapter thumbnails, clean up images, back up and optimize the database, check for
+refresh the metadata, make the chapter thumbnails, make the avatars' gallery, clean up images, back up and optimize the database, check for
 updates), with each one's last run and next time; each can run now, and its times can be changed
 ([API](docs/API.md#scheduled-tasks)). The database's backups go to `DATA_DIR/backups` (the newest 7).
 
@@ -323,6 +323,13 @@ The rest is set in the browser, by an administrator: the account page (the butto
 | TMDB API key | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
 | Language of titles and synopses | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
 | Contact for MusicBrainz | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
+| TVDB API key and PIN | empty | The characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
+| fanart.tv API key | empty | The character art of cartoon series, for the avatars |
+
+**Avatars.** On the account page, each user picks an avatar, shown instead of their initial. The gallery is made by a
+scheduled task from the films and series of the library (at most 8 each): the first actors of a film or series with
+actors (TMDB), and the main characters of a cartoon, never its voice actors: AniList's for an anime (no key needed),
+TVDB's and fanart.tv's for a series (with their keys).
 
 **Server names**
 
@@ -591,9 +598,9 @@ Any browser works, but these apps add what a browser tab cannot (the remote's ke
 
 | App | Repository |
 |---|---|
-| Android phones | [streamiso-android](https://github.com/rubinhos/streamiso-android) |
-| Samsung TVs (Tizen) | [streamiso-tizen](https://github.com/rubinhos/streamiso-tizen) |
-| LG TVs (webOS) | [streamiso-webos](https://github.com/rubinhos/streamiso-webos) |
+| Android phones | [streamiso-android](https://github.com/getstreamiso/streamiso-android) |
+| Samsung TVs (Tizen) | [streamiso-tizen](https://github.com/getstreamiso/streamiso-tizen) |
+| LG TVs (webOS) | [streamiso-webos](https://github.com/getstreamiso/streamiso-webos) |
 
 Each app logs in with a StreamISO account and keeps its login, so nobody types a key. On a TV, **Quick Connect**
 saves typing the password with the remote: the TV shows a 6-digit code, and someone already logged in types it on
@@ -695,15 +702,12 @@ What is left, by phase, to come close to Jellyfin. Each phase builds on the ones
 database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
-app, each viewer's DVD languages, the scheduled tasks and the backups.
+app, each viewer's DVD languages, the scheduled tasks, the backups and the users' avatars.
 
 **Accounts and apps**
 
 - Invite a user: a link that opens the sign-up with the account already filled in (name, libraries, rights) or
   empty, where the guest picks a name and makes a password
-- A user's avatar, chosen from a gallery. A scheduled task makes the gallery from the people and characters of the
-  discs: the actors' photos for films and live series, and the characters themselves for cartoons (not the voice
-  actors)
 - The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
   of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
   as on the web

@@ -19,6 +19,12 @@ type Settings struct {
 	TMDBLanguage string `json:"tmdb_language"` // the language of titles, synopses and genres, such as pt-BR
 	MBContact    string `json:"musicbrainz_contact"`
 
+	// The avatars of cartoons: TVDB's characters (a key, and a subscriber's PIN for a key of that kind), fanart.tv's
+	// character art (a key)
+	TVDBKey   string `json:"tvdb_key"`
+	TVDBPIN   string `json:"tvdb_pin"`
+	FanartKey string `json:"fanart_key"`
+
 	// Video quality
 	StreamResolution string `json:"stream_resolution"` // the largest picture for DVDs and CDs
 	BlurayResolution string `json:"bluray_resolution"` // the largest for Blu-rays; "" is StreamResolution
@@ -216,6 +222,11 @@ func badSetting(field, msg string) *ValueError {
 	return &ValueError{Code: "bad_setting", Msg: field + ": " + msg, Params: map[string]any{"field": field}}
 }
 
+// apiKey tells whether k can be a service's key (or PIN): letters, digits, dashes and underscores; "" for none.
+func apiKey(k string) bool { return len(k) <= 200 && apiKeyRE.MatchString(k) }
+
+var apiKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]*$`)
+
 // Clean tidies the values (spaces, letter case, host names) and checks them. The error names the first field
 // that is wrong.
 func (s *Settings) Clean() error {
@@ -227,6 +238,9 @@ func (s *Settings) Clean() error {
 		s.TMDBLanguage = strings.ToLower(s.TMDBLanguage)
 	}
 	s.MBContact = strings.TrimSpace(s.MBContact)
+	s.TVDBKey = strings.TrimSpace(s.TVDBKey)
+	s.TVDBPIN = strings.TrimSpace(s.TVDBPIN)
+	s.FanartKey = strings.TrimSpace(s.FanartKey)
 	s.StreamResolution = strings.ToLower(strings.ReplaceAll(s.StreamResolution, " ", ""))
 	s.BlurayResolution = strings.ToLower(strings.ReplaceAll(s.BlurayResolution, " ", ""))
 	s.H264Profile = strings.ToLower(strings.TrimSpace(s.H264Profile))
@@ -266,6 +280,12 @@ func (s *Settings) Clean() error {
 		return badSetting("tmdb_language", "use a language such as en-US or pt-BR")
 	case len(s.MBContact) > 200:
 		return badSetting("musicbrainz_contact", "too long")
+	case !apiKey(s.TVDBKey):
+		return badSetting("tvdb_key", "not a TVDB key")
+	case !apiKey(s.TVDBPIN):
+		return badSetting("tvdb_pin", "not a TVDB PIN")
+	case !apiKey(s.FanartKey):
+		return badSetting("fanart_key", "not a fanart.tv key")
 	case utf8.RuneCountInString(s.ServerName) > MaxServerName:
 		return badSetting("server_name", "too long")
 	}

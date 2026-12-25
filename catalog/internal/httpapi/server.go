@@ -32,6 +32,7 @@ type Server struct {
 	accounts *app.Accounts
 	settings *app.Settings
 	tasks    *app.Scheduler
+	avatars  *app.Avatars
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback,
@@ -233,6 +234,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.need(anyone, s.handleMe))
 	mux.HandleFunc("PUT /api/me", s.need(anyone, s.handleMePut))
 	mux.HandleFunc("POST /api/me/password", s.need(anyone, s.handleMePassword))
+	mux.HandleFunc("PUT /api/me/avatar", s.need(anyone, s.handleMyAvatar))
+	mux.HandleFunc("GET /api/avatars", s.need(anyone, s.handleAvatars))
+	mux.HandleFunc("GET /api/avatars/{id}/image", s.needMedia(s.handleAvatarImage))
 	mux.HandleFunc("GET /api/me/devices", s.need(anyone, s.handleMyDevices))
 	mux.HandleFunc("DELETE /api/me/devices/{did}", s.need(anyone, s.handleDeviceDelete))
 	mux.HandleFunc("GET /api/devices", s.need(administrator, s.handleDevices))

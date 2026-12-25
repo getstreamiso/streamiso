@@ -120,6 +120,17 @@ var migrations = []string{
 		last_details TEXT NOT NULL DEFAULT '',
 		last_error   TEXT NOT NULL DEFAULT ''
 	) STRICT;`,
+	// 7: the avatars' gallery (domain.Avatar), and the one each user chose ('' for none)
+	`CREATE TABLE avatars (
+		id     TEXT PRIMARY KEY,
+		name   TEXT NOT NULL,
+		role   TEXT NOT NULL,
+		title  TEXT NOT NULL,
+		origin TEXT NOT NULL,
+		ord    INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX avatars_origin ON avatars (origin);
+	ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {

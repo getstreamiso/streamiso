@@ -120,6 +120,45 @@ type ArtFiles interface {
 	RemoveArtFile(f ArtFile) error
 }
 
+// Avatars keeps the avatars' gallery (domain.Avatar) and the one each user chose.
+type Avatars interface {
+	ListAvatars() ([]domain.Avatar, error)                    // by title, then in each title's order
+	Avatar(id string) (*domain.Avatar, error)                 // nil when there is none
+	ReplaceAvatars(origin string, list []domain.Avatar) error // a title's, keeping those a user chose
+	AvatarOrigins() ([]string, error)                         // the titles it has avatars for
+	SetUserAvatar(uid int64, id string) error                 // "" for none
+}
+
+// TitleRef is a film or series of the library, as a CharacterSource looks it up.
+type TitleRef struct {
+	Kind          string // "movie" or "tv" (TMDB's)
+	TMDBID        string
+	TVDBID        string // a series' TVDB id, from TMDB; "" when unknown
+	Title         string // in English
+	OriginalTitle string
+	Year          string
+}
+
+// Character is a main character a source has a picture of.
+type Character struct {
+	Key   string // the source's id for it (digits and lower-case letters)
+	Name  string // "" when the source names none
+	Image string // the picture's absolute address
+}
+
+// CharacterSource finds the main characters of a title, with their pictures (TVDB, fanart.tv, AniList), at most
+// domain.MaxAvatarsPerTitle. Ready is false while it cannot be asked (no key).
+type CharacterSource interface {
+	Name() string // the avatars' id prefix: "tvdb", "fanart", "anilist"
+	Ready() bool
+	Characters(t TitleRef) ([]Character, error)
+}
+
+// Images downloads a picture from an address a CharacterSource gave.
+type Images interface {
+	Fetch(url string) ([]byte, error)
+}
+
 // Releases finds StreamISO's newest release: its version ("0.8.0") and page; empty when there is none.
 type Releases interface {
 	Latest() (version, url string, err error)
