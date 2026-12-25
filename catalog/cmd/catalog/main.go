@@ -14,12 +14,15 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
+	_ "time/tzdata" // the time zones, for TZ (the scheduled tasks' times of day): the image has none
 
 	"streamiso/internal/adapters/discovery"
 	"streamiso/internal/adapters/fsstore"
@@ -27,6 +30,7 @@ import (
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
 	"streamiso/internal/adapters/playerapi"
+	"streamiso/internal/adapters/releases"
 	"streamiso/internal/adapters/sqlitestore"
 	"streamiso/internal/adapters/tmdb"
 	"streamiso/internal/adapters/vlc"
@@ -91,13 +95,34 @@ func main() {
 	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
 	thumbs.Name = func(d *domain.Disc) string { return compat.Str(library.ShownTitle(d)) }
 	library.UseThumbs(thumbs)
-	// After each scan: DVDs are looked up on TMDB (needs a key), CDs on MusicBrainz (no key), and the chapters'
-	// thumbnails still to make are queued.
-	catalog.OnScan = func() {
+	// The scheduled tasks (the settings' Scheduled tasks), with what they work with.
+	tasks := app.NewScheduler(db)
+	for _, t := range app.Tasks(app.TaskDeps{Catalog: catalog, DVD: dvd, Metadata: metadata, Meta: store.Metadata(),
+		Thumbs: thumbs, Art: store.Covers(), Store: db, Version: config.Version,
+		Releases:  &releases.Client{API: cfg.GitHubAPI, Repo: "getstreamiso/streamiso"},
+		BackupDir: filepath.Join(cfg.DataDir, "backups"),
+		LibrariesReady: func() bool {
+			for _, l := range settings.Get().Libraries {
+				for _, f := range l.Folders {
+					if _, err := os.Stat(f); err != nil {
+						return false
+					}
+				}
+			}
+			return true
+		}}) {
+		tasks.Add(t)
+	}
+	// After each scan: DVDs not looked up yet are looked up on TMDB (needs a key), CDs on MusicBrainz (no key);
+	// after one that found a change, the tasks run after a scan (the chapters' thumbnails still to make).
+	catalog.OnScan = func(changed bool) {
 		go metadata.EnrichAll()
-		thumbs.Refill()
+		if changed {
+			tasks.AfterScan()
+		}
 	}
 	go thumbs.Run()
+	tasks.Start(context.Background())
 	go catalog.Get(false) // the first scan now, so the thumbnails start without waiting for a visit
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).
@@ -130,6 +155,7 @@ func main() {
 	}
 
 	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
+	api.UseTasks(tasks)
 	addr := "0.0.0.0:" + cfg.Port
 	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}

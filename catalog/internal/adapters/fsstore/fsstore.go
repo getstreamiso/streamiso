@@ -5,6 +5,7 @@ package fsstore
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"streamiso/internal/compat"
 	"streamiso/internal/config"
 	"streamiso/internal/domain"
+	"streamiso/internal/ports"
 )
 
 type Store struct {
@@ -222,6 +224,41 @@ func (c *Covers) SaveArt(id, name string, data []byte) error {
 		return err
 	}
 	return os.Rename(p+".tmp", p)
+}
+
+// ArtFiles are the downloaded covers and images (ports.ArtFiles); a file being written (*.tmp) is not one.
+func (c *Covers) ArtFiles() ([]ports.ArtFile, error) {
+	entries, err := os.ReadDir(c.cfg.CoverDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []ports.ArtFile
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		n := e.Name()
+		p := filepath.Join(c.cfg.CoverDir, n)
+		if strings.HasSuffix(n, ".tmp") {
+			continue
+		}
+		base := strings.TrimSuffix(n, filepath.Ext(n))
+		id, name, _ := strings.Cut(base, ".")
+		out = append(out, ports.NewArtFile(id, name, p, info.Size()))
+	}
+	return out, nil
+}
+
+// RemoveArtFile deletes one of the ArtFiles.
+func (c *Covers) RemoveArtFile(f ports.ArtFile) error {
+	if filepath.Dir(f.Path()) != filepath.Clean(c.cfg.CoverDir) {
+		return errors.New("not a downloaded image")
+	}
+	return os.Remove(f.Path())
 }
 
 // Version changes whenever the cover changes, so a browser does not show a stale one.

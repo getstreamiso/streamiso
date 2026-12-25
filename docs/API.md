@@ -154,6 +154,48 @@ The settings live in the database, and change only from the settings screen or t
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
 library again. Other library folders are scanned at once.
 
+### Scheduled tasks
+
+Work the server does on its own, as Jellyfin's scheduled tasks (administrators only):
+
+| Task | Does | Its own triggers |
+|---|---|---|
+| `scan` | Scans the libraries and reads each DVD's IFO files (titles, chapters, extras, languages) | every 6 hours |
+| `metadata` | Fetches again what TMDB says of every DVD (keeping its match and poster), looks up the ones not looked up, downloads the cast's photos | every 168 hours |
+| `thumbs` | Makes the chapters' stills still missing | after a scan with changes |
+| `cleanup` | Deletes downloaded images nothing uses (discs no longer in a library, people on no disc, stills no longer made); skipped while a library folder is away | every 168 hours |
+| `backup` | Copies the database to `DATA_DIR/backups`, keeping the newest 7 | daily at 03:00 |
+| `optimize` | `ANALYZE` and `VACUUM` of the database | every 168 hours |
+| `updates` | Asks GitHub for the newest release | at start, every 24 hours |
+
+A trigger is `{"kind": "interval", "hours": 1..720}` (from the end of the last run; a task never run waits from
+the server's start), `{"kind": "daily", "at": "HH:MM"}` (the server's time; a time missed while the server
+was off runs at once), `{"kind": "startup"}` or `{"kind": "after_scan"}` (after a scan that found a disc added,
+removed or changed). A task runs once at a time; tasks run side by side.
+
+| Route | Body | |
+|---|---|---|
+| `GET /api/tasks` | | `{"tasks": [...]}`, below |
+| `POST /api/tasks/<id>/run` | | Runs it now (nothing if it runs). Answers the list |
+| `POST /api/tasks/<id>/cancel` | | Stops it. Answers the list |
+| `PUT /api/tasks/<id>/triggers` | `{"triggers": [...]}` | Its triggers (`[]`: by hand only; at most 10, none twice; `400 bad_setting`). Answers the list |
+| `DELETE /api/tasks/<id>/triggers` | | Back to its own triggers. Answers the list |
+
+An unknown id is `404 unknown_task`. Each task:
+
+```json
+{ "id": "backup", "running": false, "triggers": [ { "kind": "daily", "at": "03:00" } ], "custom": false,
+  "defaults": [ { "kind": "daily", "at": "03:00" } ], "next": 1766718000,
+  "last": { "start": 1766631600, "end": 1766631601, "result": "ok", "details": { "file": "streamiso-20261225-030000.db", "kept": 7 } } }
+```
+
+`last` is null for a task never run; its `result` is `ok`, `failed` (with `error`) or `cancelled`, and its
+`details` are the task's own: `scan` `{discs, dvds, unreadable}`, `metadata` `{refreshed, found, photos,
+failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file, kept}`, `optimize`
+`{bytes}`, `updates` `{current, latest, newer, url}`; or `{skipped}` when there was nothing it could do
+(`no_tmdb_key`, `no_ffmpeg`, `libraries_unavailable`, `no_discs`). A running task has `progress` (0 to
+100) and `started`; `next` (Unix seconds, 0 for none) is when its triggers run it next.
+
 ## Who may call the API
 
 Browsers name the page behind a request in its `Origin` header, and the API uses it so that another website,
@@ -219,7 +261,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_action` | 400 | | A player command it does not know |
 | `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
 | `unknown_menu` | 400 | | A menu id it does not know |
-| `no_such_menu` | 400 | | The part of the disc playing has no such menu |
+| `unknown_task` | 404 | | A scheduled task id it does not know |
 | `bluray_use_menu` | 400 | | `return` on a Blu-ray, which has only the pop-up menu |
 | `last_track` | 400 | | `track_next` on a CD's last track |
 | `hls_not_set` | 501 | | Plain video is not set up |

@@ -11,6 +11,7 @@ import type { AccessKind, Me } from "../shared/session";
 import { ApiKeys, Devices, QuickConnect } from "./Devices";
 import type { SettingsSection } from "./Settings";
 import { SECTION_TITLE, Settings, SETTINGS_SECTIONS } from "./Settings";
+import { Tasks } from "./Tasks";
 
 const KINDS: AccessKind[] = ["dvd", "bluray", "cd"];
 
@@ -244,12 +245,12 @@ function Users({ me }: { me: Me }) {
 }
 
 /** The sections of the page, in the menu on the left: one's own, then the server's (administrators). */
-type Section = "profile" | "devices" | "users" | "keys" | SettingsSection;
+type Section = "profile" | "devices" | "users" | "keys" | "tasks" | SettingsSection;
 const OWN: Section[] = ["profile", "devices"];
-const SERVER: Section[] = ["users", "keys", ...SETTINGS_SECTIONS];
+const SERVER: Section[] = ["users", "keys", ...SETTINGS_SECTIONS, "tasks"];
 
 const SECTION_ICON: Record<Section, IconName> = {
-  profile: "person", devices: "devices", users: "users", keys: "key",
+  profile: "person", devices: "devices", users: "users", keys: "key", tasks: "schedule",
   libraries: "libraries", metadata: "info", video: "tune", dvd: "disc", access: "lock", jellyfin: "link",
 };
 
@@ -258,6 +259,7 @@ function sectionTitle(s: Section): string {
   if (s === "devices") return t("acc.devices");
   if (s === "users") return t("acc.users");
   if (s === "keys") return t("keys.title");
+  if (s === "tasks") return t("task.title");
   return t(SECTION_TITLE[s]);
 }
 
@@ -323,6 +325,7 @@ export function Account({ me: first }: { me: Me }) {
           {section === "devices" && <><QuickConnect focus={window.location.hash === "#quickconnect"} onDone={() => setDevices((v) => v + 1)} /><Devices everyone={me.admin} version={devices} /></>}
           {section === "users" && me.admin && <Users me={me} />}
           {section === "keys" && me.admin && <ApiKeys />}
+          {section === "tasks" && me.admin && <Tasks />}
           {me.admin && (
             <div hidden={!isSettings}>
               <Settings section={isSettings ? (section as SettingsSection) : "libraries"} onSection={go} />

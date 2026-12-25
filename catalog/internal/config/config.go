@@ -28,6 +28,7 @@ type Config struct {
 	PlayerInfoDir     string // what the player writes for the catalog (the player-info volume)
 	TMDBAPI, TMDBImg  string
 	MBURL, CAAURL     string
+	GitHubAPI         string // where the "check for updates" task asks for the newest release
 	Port, StaticDir   string
 	PublicPort        int // the port apps reach the catalog by, for discovery
 	DiscoveryPort     int // the UDP port that answers apps looking for servers; 0 for none
@@ -79,6 +80,7 @@ func Load() (Config, error) {
 	c.TMDBImg = strings.TrimRight(env("TMDB_IMAGE_URL", "https://image.tmdb.org/t/p/w500"), "/")
 	c.MBURL = strings.TrimRight(env("MUSICBRAINZ_URL", "https://musicbrainz.org/ws/2"), "/")
 	c.CAAURL = strings.TrimRight(env("COVERART_URL", "https://coverartarchive.org"), "/")
+	c.GitHubAPI = strings.TrimRight(env("GITHUB_API_URL", "https://api.github.com"), "/")
 	c.Port = env("PORT", "8080")
 	c.StaticDir = env("STATIC_DIR", "static")
 	if c.PublicPort, err = strconv.Atoi(env("PUBLIC_PORT", c.Port)); err != nil {

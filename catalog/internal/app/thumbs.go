@@ -5,11 +5,13 @@ package app
 // the disc whose page opens goes first. A still is kept with the disc's other images and never made again.
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
 	"regexp"
 	"sync"
+	"time"
 
 	"streamiso/internal/domain"
 	"streamiso/internal/ports"
@@ -169,6 +171,46 @@ func (t *Thumbs) Refill() {
 	}
 	t.mu.Unlock()
 	t.poke()
+}
+
+// Stop empties the queue: the still being made is the last (the "thumbnails" task cancelled). The next Refill
+// queues what is missing again.
+func (t *Thumbs) Stop() {
+	t.mu.Lock()
+	t.queue, t.first = nil, nil
+	t.total = t.done
+	t.mu.Unlock()
+}
+
+// Task is the "thumbnails" task: it queues the stills still to make and waits until they are made, saying how
+// many of how many.
+func (t *Thumbs) Task(ctx context.Context, progress func(float64)) (map[string]any, error) {
+	if !t.enabled() {
+		return map[string]any{"skipped": "no_ffmpeg"}, nil
+	}
+	t.Refill()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		s := t.Status()
+		done, _ := s["done"].(int)
+		total, _ := s["total"].(int)
+		if total > 0 {
+			progress(float64(done) / float64(total))
+		}
+		if s["working"] != true {
+			t.mu.Lock()
+			failed := len(t.failed)
+			t.mu.Unlock()
+			return map[string]any{"made": done, "failed": failed}, nil
+		}
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return map[string]any{"made": done}, nil
+		case <-tick.C:
+		}
+	}
 }
 
 // Hurry makes a disc's stills next (its page opened).
