@@ -285,6 +285,7 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 		if pending > 0 {
 			l.thumbs.Hurry(d.ID) // its page is open: its stills first
 		}
+		out["langs"] = l.resume.Langs(uid, d.FP)
 		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "episodes": l.episodes(d, layout, l.lib.Load()),
 			"thumbs": made, "thumbs_pending": pending}
 	}
@@ -447,6 +448,17 @@ func (l *Library) ForgetDetails(d *domain.Disc) error {
 		delete(lib, d.FP)
 	}
 	return l.lib.Save(lib)
+}
+
+// SetLangs keeps the audio and subtitle languages a user chose for a DVD (see domain.DiscLangs): it opens with them.
+func (l *Library) SetLangs(d *domain.Disc, uid int64, langs domain.DiscLangs) error {
+	if !isDVD(d) {
+		return fail(400, "not_a_dvd", "Only a DVD opens with the languages chosen for it")
+	}
+	if err := langs.Check(); err != nil {
+		return valueFailure(err)
+	}
+	return l.resume.SetLangs(uid, d.FP, langs)
 }
 
 // SetFavorite makes a disc one of a user's favorites, or not.

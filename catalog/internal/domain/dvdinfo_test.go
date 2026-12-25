@@ -72,3 +72,24 @@ func TestEpisodeTitles(t *testing.T) {
 		t.Errorf("episodes of a disc of extras: %v", got)
 	}
 }
+
+func TestTrackLang(t *testing.T) {
+	s := DVDSet{Audio: []DVDAudio{{Lang: "en"}, {Lang: ""}}, Subtitles: []DVDSubtitle{{Lang: "pt"}}}
+	cases := []struct {
+		audio bool
+		id    int64
+		want  string
+		ok    bool
+	}{
+		{true, 0xBD80, "en", true}, {true, 0xBD81, "", false}, {true, 0xBD82, "", false}, {true, 0xC0, "en", true},
+		{true, 0xBD88, "en", true}, {false, 0xBD20, "pt", true}, {false, -1, SubtitlesOff, true}, {false, 0xBD80, "", false},
+	}
+	for _, c := range cases {
+		if got, ok := s.TrackLang(c.audio, c.id); got != c.want || ok != c.ok {
+			t.Errorf("TrackLang(%v, %#x) = %q, %v; want %q, %v", c.audio, c.id, got, ok, c.want, c.ok)
+		}
+	}
+	if (DiscLangs{Audio: "pt", Subtitles: "off"}).Check() != nil || (DiscLangs{Subtitles: "none"}).Check() == nil {
+		t.Error("Check")
+	}
+}

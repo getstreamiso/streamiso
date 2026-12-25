@@ -40,6 +40,8 @@ type UserDiscs interface {
 	SetWatched(uid int64, fp string, watched bool) error
 	Favorites(uid int64) map[string]bool // the user's favorite discs
 	SetFavorite(uid int64, fp string, favorite bool) error
+	Langs(uid int64, fp string) domain.DiscLangs // the languages the user chose for the disc (none: zero)
+	SetLangs(uid int64, fp string, langs domain.DiscLangs) error
 }
 
 // Users holds the accounts and their login sessions. A session is found by the hash of its token
@@ -103,8 +105,10 @@ type PlayerSettings interface {
 
 // PlayerState is what the player opens: an image path, or "" for nothing. The player container watches it.
 type PlayerState interface {
-	Read() string
-	Write(state string) error
+	Read() string // what is open (the first line)
+	// Write tells the player what to open, with the options to open it with (such as "audio-language=pt"),
+	// one a line after it. The player container watches it (player/src/Launcher.cs).
+	Write(state string, options ...string) error
 	// Signal passes a command to the player that its remote-control port cannot carry ("popup": a
 	// Blu-ray's pop-up menu; "menu-title" and "menu-<n>": a DVD's menus). The player container watches it
 	// too (player/src/Launcher.cs).

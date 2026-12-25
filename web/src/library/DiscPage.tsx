@@ -3,7 +3,7 @@
 // tagline, synopsis and genres, a CD's tracks or a DVD's titles, its cast and crew along a row, and the file. It opens over the library from a card,
 // and Back (the browser's, the remote's) or Escape closes it.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Disc, DiscDetail, DVDEpisodes, DVDTitle, PersonRef } from "../shared/types";
+import type { Disc, DiscDetail, DiscLangs, DVDEpisodes, DVDTitle, PersonRef } from "../shared/types";
 import { api, json } from "../shared/api";
 import { SaveButton, useSave } from "../shared/SaveButton";
 import { fmtTime, formatSize } from "../shared/format";
@@ -93,6 +93,7 @@ const PLAY = <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
   const [tracks, setTracks] = useState<DiscDetail["tracks"]>(undefined);
   const [dvd, setDvd] = useState<DiscDetail["dvd"]>(undefined);
+  const [langs, setLangs] = useState<{ chosen: DiscLangs; defaults: DiscLangs } | null>(null);
   const [people, setPeople] = useState<PersonRef[]>([]);
   const [trailer, setTrailer] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
@@ -107,10 +108,12 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
     if (pageRef.current) pageRef.current.scrollTop = 0;
     setTracks(undefined);
     setDvd(undefined);
+    setLangs(null);
     setPeople([]);
     api<DiscDetail>("/api/disc/" + d.id).then((x) => {
       setTracks(x.tracks || []);
       setDvd(x.dvd);
+      setLangs(x.langs && x.default_langs ? { chosen: x.langs, defaults: x.default_langs } : null);
       setPeople(x.people || []);
     }, () => setTracks([]));
   }, [d.id]);
@@ -267,7 +270,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
             </ol>
           )}
 
-          {dvd && <DVDSections id={d.id} dvd={dvd} editable={!!actions.edit} onSaved={setDvd}
+          {dvd && <DVDSections id={d.id} dvd={dvd} langs={langs} editable={!!actions.edit} onSaved={setDvd}
             play={(title, chapter) => actions.play(d, false, { title, chapter })} />}
 
         </div>
@@ -311,6 +314,7 @@ export function DiscPage({ disc: d, aliases, actions, onClose }: Props) {
 interface SectionsProps {
   id: string;
   dvd: NonNullable<DiscDetail["dvd"]>;
+  langs: { chosen: DiscLangs; defaults: DiscLangs } | null;
   editable: boolean; // the user may number the episodes by hand
   onSaved(dvd: DiscDetail["dvd"]): void;
   play(title: number, chapter?: number): void;
@@ -335,7 +339,7 @@ function TitleRow({ n, thumb, name, sub, length, label, onPlay }: {
 
 /** A DVD's episodes (a series) or chapters (of its main title), its other titles (the extras), the titles that look
  * like easter eggs, and what its picture, sound and subtitles are. */
-function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
+function DVDSections({ id, dvd, langs, editable, onSaved, play }: SectionsProps) {
   const [fixing, setFixing] = useState(false);
   const main = dvd.titles.find((x) => x.n === dvd.main);
   const eps = dvd.episodes;
@@ -416,6 +420,7 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
           </ol>
         </section>
       )}
+      {langs && (main.audio.length > 1 || main.subtitles.length > 0) && <LangChoice id={id} main={main} {...langs} />}
       <section class="dp-section dp-tech">
         <h2>{t("dp.tech")}</h2>
         <dl>
@@ -430,6 +435,56 @@ function DVDSections({ id, dvd, editable, onSaved, play }: SectionsProps) {
         </dl>
       </section>
     </>
+  );
+}
+
+/** The audio and subtitle languages the disc opens with, for this user: the default (the settings', or the disc's
+ * own), or one of the main title's. Each choice is kept at once. */
+function LangChoice({ id, main, chosen, defaults }: { id: string; main: DVDTitle; chosen: DiscLangs; defaults: DiscLangs }) {
+  const [cur, setCur] = useState(chosen);
+  useEffect(() => setCur(chosen), [chosen.audio, chosen.subtitles]);
+  const save = useSave();
+  const list = (codes: string[], keep: string) => {
+    const out = [...new Set(codes.filter(Boolean))];
+    if (keep && keep !== "off" && !out.includes(keep)) out.push(keep); // chosen in another title
+    return out;
+  };
+  const audio = list(main.audio.map((a) => a.lang), cur.audio);
+  const subs = list(main.subtitles.map((s) => s.lang), cur.subtitles);
+  const dflt = (code: string) =>
+    t("dp.langDefault", { lang: code === "" ? t("dp.langByDisc") : code === "off" ? t("dp.subsOff") : langName(code) });
+
+  function choose(next: DiscLangs) {
+    const before = cur;
+    setCur(next);
+    save.run(() => api("/api/disc/" + id + "/langs", json("PUT", next))).then((ok) => { if (!ok) setCur(before); });
+  }
+
+  return (
+    <section class="dp-section dp-langs">
+      <h2>{t("dp.langs")}</h2>
+      <div class="dp-lang-row">
+        <label>
+          <span>{t("dp.audio")}</span>
+          <select value={cur.audio} onChange={(ev) => choose({ ...cur, audio: (ev.target as HTMLSelectElement).value })}>
+            <option value="">{dflt(defaults.audio)}</option>
+            {audio.map((c) => <option key={c} value={c}>{langName(c)}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>{t("dp.subtitles")}</span>
+          <select value={cur.subtitles} onChange={(ev) => choose({ ...cur, subtitles: (ev.target as HTMLSelectElement).value })}>
+            <option value="">{dflt(defaults.subtitles)}</option>
+            <option value="off">{t("dp.subsOff")}</option>
+            {subs.map((c) => <option key={c} value={c}>{langName(c)}</option>)}
+          </select>
+        </label>
+        <span class={"dp-lang-state " + save.state} role="status">
+          {save.state === "ok" ? t("acc.saved") : save.state === "fail" ? t("ed.saveFailed") : ""}
+        </span>
+      </div>
+      <p class="muted small">{t("dp.langsNote")}</p>
+    </section>
   );
 }
 
