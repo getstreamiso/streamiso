@@ -115,14 +115,17 @@ export interface DiscDetail extends Disc {
     /** the chapters' stills made ("t<title>c<chapter>" -> address), and how many are still to make */
     thumbs: Record<string, string>;
     thumbs_pending: number;
+    /** the languages the disc has its menus in */
+    menu_languages: string[];
   };
   /** a DVD's: the languages the user chose for it ("": none), and the settings' that apply then ("": the disc decides) */
   langs?: DiscLangs;
   default_langs?: DiscLangs;
 }
 
-/** The audio and subtitle languages a DVD opens with, as codes ("pt"); subtitles may be "off". */
+/** The menu, audio and subtitle languages a DVD opens with, as codes ("pt"); subtitles may be "off". */
 export interface DiscLangs {
+  menu: string;
   audio: string;
   subtitles: string;
 }

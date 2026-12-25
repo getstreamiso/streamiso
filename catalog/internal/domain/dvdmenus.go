@@ -29,11 +29,13 @@ var MenuSeekpoint = map[string]int{MenuRoot: 1, MenuTitle: 2, MenuChapters: 3, M
 
 // DVDLayout is what a DVD's IFO files say about its titles and menus.
 type DVDLayout struct {
-	TitleMenu bool                    // the video manager has a Title menu (the disc's main menu)
-	TitleSets []int                   // the title set of each title, from title 1
-	SetMenus  map[int]map[string]bool // each title set's own menus (root, chapters, audio, subtitles, angle)
-	Titles    []DVDTitle              // each title, from title 1 (see dvdinfo.go)
-	Sets      map[int]DVDSet          // each title set's picture, sound and subtitles
+	TitleMenu bool // the video manager has a Title menu (the disc's main menu)
+	// MenuLanguages are the languages the disc has its menus in (codes such as "pt"), in its order
+	MenuLanguages []string
+	TitleSets     []int                   // the title set of each title, from title 1
+	SetMenus      map[int]map[string]bool // each title set's own menus (root, chapters, audio, subtitles, angle)
+	Titles        []DVDTitle              // each title, from title 1 (see dvdinfo.go)
+	Sets          map[int]DVDSet          // each title set's picture, sound and subtitles
 	// MenusRead: the commands of the menus and their buttons were read, so a title that none of them opens is one
 	// (see DVDTitle.Refs, Egg)
 	MenusRead bool

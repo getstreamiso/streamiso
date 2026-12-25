@@ -183,7 +183,7 @@ separate **fingerprint** (volume label, creation date, size for ISOs), so they s
 **Player state file.** The catalog writes one line to `state/current` and the player acts on it:
 an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
 (an ordinary audio file referenced by a cue sheet), or an empty file (close the disc). A DVD's path may be followed by
-lines of options: `audio-language=<code>` and `sub-language=<code>` (`none`: no subtitles), the languages the user chose
+lines of options: `menu-language=<code>`, `audio-language=<code>` and `sub-language=<code>` (`none`: no subtitles), the languages the user chose
 for that disc. The player refuses any path outside `/media/` or containing `/../`.
 
 **HTTP API** (used by the web UI and the apps; everything needs a login: a browser's cookie, or an app's token, see [`docs/API.md`](docs/API.md#accounts))
