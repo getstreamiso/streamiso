@@ -231,6 +231,10 @@ export const en = {
   "setup.done.text": "StreamISO is ready. You can add the other users on your account page.",
   "setup.open": "Open the library",
   "acc.title": "Account",
+  "acc.navOwn": "My account",
+  "acc.navServer": "Server",
+  "acc.devices": "Devices",
+  "set.nextDisc": "Changes apply from the next disc opened.",
   "acc.library": "Library",
   "acc.profile": "Profile",
   "acc.lang": "Language",
@@ -291,8 +295,6 @@ export const en = {
   "setup.skip": "Skip",
 
   // ------------------------------------------------------------------ settings (administrators)
-  "set.title": "Settings",
-  "set.intro": "Only administrators see these settings. Video and DVD changes take effect with the next disc opened.",
   "set.loadFailed": "The settings could not be loaded",
   "set.saved": "Settings saved.",
   "set.jellyfin": "Jellyfin accounts",

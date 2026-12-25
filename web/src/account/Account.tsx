@@ -6,7 +6,8 @@ import { pickLang, setLang, t } from "../shared/i18n";
 import type { Lang } from "../shared/i18n";
 import type { AccessKind, Me } from "../shared/session";
 import { ApiKeys, Devices, QuickConnect } from "./Devices";
-import { Settings } from "./Settings";
+import type { SettingsSection } from "./Settings";
+import { SECTION_TITLE, Settings, SETTINGS_SECTIONS } from "./Settings";
 
 const KINDS: AccessKind[] = ["dvd", "bluray", "cd"];
 
@@ -227,13 +228,53 @@ function Users({ me }: { me: Me }) {
   );
 }
 
+/** The sections of the page, in the menu on the left: one's own, then the server's (administrators). */
+type Section = "profile" | "devices" | "users" | "keys" | SettingsSection;
+const OWN: Section[] = ["profile", "devices"];
+const SERVER: Section[] = ["users", "keys", ...SETTINGS_SECTIONS];
+
+function sectionTitle(s: Section): string {
+  if (s === "profile") return t("acc.profile");
+  if (s === "devices") return t("acc.devices");
+  if (s === "users") return t("acc.users");
+  if (s === "keys") return t("keys.title");
+  return t(SECTION_TITLE[s]);
+}
+
+/** The section in the address (/account#libraries); a link with a Quick Connect code (?code=) opens the devices. */
+function sectionInAddress(admin: boolean): Section {
+  const s = window.location.hash.replace(/^#/, "") as Section;
+  if (OWN.indexOf(s) !== -1 || (admin && SERVER.indexOf(s) !== -1)) return s;
+  return new URLSearchParams(window.location.search).has("code") ? "devices" : "profile";
+}
+
 export function Account({ me: first }: { me: Me }) {
   const [me, setMe] = useState(first);
   const [devices, setDevices] = useState(0); // Quick Connect adds a device: the list reloads
+  const [section, setSection] = useState<Section>(() => sectionInAddress(first.admin));
 
-  useEffect(() => { // a link with a Quick Connect code (/account?code=) opens at it
-    if (new URLSearchParams(window.location.search).has("code")) document.getElementById("quickconnect")?.scrollIntoView();
-  }, []);
+  useEffect(() => {
+    const onHash = () => setSection(sectionInAddress(me.admin));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [me.admin]);
+
+  // On a phone the menu is a row that scrolls sideways: the chosen section stays in sight.
+  useEffect(() => {
+    document.querySelector('.acc-nav-item[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [section]);
+
+  function go(s: Section) {
+    history.replaceState(null, "", "#" + s);
+    setSection(s);
+    window.scrollTo(0, 0);
+  }
+
+  const link = (s: Section) => (
+    <a key={s} href={"#" + s} class="acc-nav-item" aria-current={s === section ? "page" : undefined}
+      onClick={(e) => { e.preventDefault(); go(s); }}>{sectionTitle(s)}</a>
+  );
+  const isSettings = (SETTINGS_SECTIONS as readonly string[]).indexOf(section) !== -1;
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -248,16 +289,25 @@ export function Account({ me: first }: { me: Me }) {
         <a class="btn" href="/">{t("acc.library")}</a>
         <button type="button" id="logout" onClick={logout}>{t("acc.logout")}</button>
       </header>
-      <main class="acc-page">
-        <h2>{t("acc.title")}</h2>
-        <Profile me={me} onChange={setMe} />
-        <Password jellyfin={!!me.jellyfin} />
-        <QuickConnect onDone={() => setDevices((v) => v + 1)} />
-        <Devices everyone={me.admin} version={devices} />
-        {me.admin && <Users me={me} />}
-        {me.admin && <ApiKeys />}
-        {me.admin && <Settings />}
-      </main>
+      <div class="acc-layout">
+        <nav class="acc-nav" aria-label={t("acc.title")}>
+          <p class="acc-nav-group">{t("acc.navOwn")}</p>
+          {OWN.map(link)}
+          {me.admin && <p class="acc-nav-group">{t("acc.navServer")}</p>}
+          {me.admin && SERVER.map(link)}
+        </nav>
+        <main class="acc-page">
+          {section === "profile" && <><Profile me={me} onChange={setMe} /><Password jellyfin={!!me.jellyfin} /></>}
+          {section === "devices" && <><QuickConnect onDone={() => setDevices((v) => v + 1)} /><Devices everyone={me.admin} version={devices} /></>}
+          {section === "users" && me.admin && <Users me={me} />}
+          {section === "keys" && me.admin && <ApiKeys />}
+          {me.admin && (
+            <div hidden={!isSettings}>
+              <Settings section={isSettings ? (section as SettingsSection) : "libraries"} onSection={go} />
+            </div>
+          )}
+        </main>
+      </div>
     </>
   );
 }

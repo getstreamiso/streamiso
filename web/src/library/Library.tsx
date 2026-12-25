@@ -250,7 +250,7 @@ export function Library({ me }: { me: Me }) {
 
   function userMenu(anchor: HTMLElement) {
     const entries: MenuEntry[] = [{ label: t("user.account"), run: () => { window.location.href = "/account"; } }];
-    if (me.admin) entries.push({ label: t("user.settings"), run: () => { window.location.href = "/account#settings"; } });
+    if (me.admin) entries.push({ label: t("user.settings"), run: () => { window.location.href = "/account#libraries"; } });
     entries.push({ label: rescanning ? t("user.refreshing") : t("refresh"), divided: true, run: () => { if (!rescanning) rescan(); } });
     if (onServer) entries.push({ label: t("server"), run: onServer });
     entries.push({ label: t("acc.logout"), divided: true, run: logout });

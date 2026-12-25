@@ -140,7 +140,17 @@ function JellyfinFields({ values, set }: { values: SettingsValues; set(change: P
   );
 }
 
-export function Settings() {
+/** The parts of the settings, a section of the account page each. */
+export const SETTINGS_SECTIONS = ["libraries", "metadata", "video", "dvd", "access", "jellyfin"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+export const SECTION_TITLE: Record<SettingsSection, "set.libraries" | "set.metadata" | "set.video" | "set.dvd" | "set.access" | "set.jellyfin"> = {
+  libraries: "set.libraries", metadata: "set.metadata", video: "set.video", dvd: "set.dvd", access: "set.access", jellyfin: "set.jellyfin",
+};
+
+/** The settings: one form, of which only the section chosen shows. It stays on the page while another section
+ * shows, so what was changed and not yet saved stays, and Save saves every section. */
+export function Settings({ section, onSection }: { section: SettingsSection; onSection(s: SettingsSection): void }) {
   const [answer, setAnswer] = useState<SettingsAnswer | null>(null);
   const [values, setValues] = useState<SettingsValues | null>(null);
   const [hosts, setHosts] = useState("");
@@ -154,17 +164,13 @@ export function Settings() {
   }
 
   useEffect(() => {
-    loadSettings().then((a) => {
-      show(a);
-      // opened from the library's "Settings" (/account#settings): to them, once they are on the page
-      if (window.location.hash === "#settings") setTimeout(() => document.getElementById("settings")?.scrollIntoView(), 0);
-    }, (err) => setNote({ text: errorText(err, t("set.loadFailed")), error: true }));
+    loadSettings().then(show, (err) => setNote({ text: errorText(err, t("set.loadFailed")), error: true }));
   }, []);
 
   if (!values || !answer) {
     return (
       <section class="panel" id="settings">
-        <h3>{t("set.title")}</h3>
+        <h3>{t(SECTION_TITLE[section])}</h3>
         <p class={note.error ? "error" : "muted"}>{note.text || t("loading")}</p>
       </section>
     );
@@ -179,6 +185,14 @@ export function Settings() {
 
   async function save(e: Event) {
     e.preventDefault();
+    // A field left invalid in another section: to it (the browser would not say why nothing happens).
+    const bad = (e.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(":invalid");
+    if (bad) {
+      const where = (bad.closest("[data-section]") as HTMLElement | null)?.dataset.section as SettingsSection | undefined;
+      if (where && where !== section) onSection(where);
+      setTimeout(() => bad.reportValidity(), 0);
+      return;
+    }
     setBusy(true);
     try {
       const change = { ...values!, allowed_hosts: hosts.split(/[\s,]+/).filter(Boolean) };
@@ -191,25 +205,26 @@ export function Settings() {
   }
 
   return (
-    <form class="panel" id="settings" onSubmit={save} autocomplete="off">
-      <h3>{t("set.title")}</h3>
-      <p class="muted small">{t("set.intro")}</p>
+    <form class="panel" id="settings" onSubmit={save} autocomplete="off" noValidate>
+      <h3>{t(SECTION_TITLE[section])}</h3>
       <Suggestions />
 
-      <h4>{t("set.libraries")}</h4>
+      <div data-section="libraries" hidden={section !== "libraries"}>
       <p class="muted small">{t("set.librariesIntro")}</p>
       <LibraryEditor libraries={values.libraries} kinds={answer.choices.library_kind}
         onChange={(libraries) => set({ libraries })} />
+      </div>
 
-      <h4>{t("set.metadata")}</h4>
+      <div data-section="metadata" hidden={section !== "metadata"}>
       <TmdbFields values={values} set={set} />
       <Field id="musicbrainz_contact" help={t("set.contactHelp")}>
         <input id="set-musicbrainz_contact" type="text" maxLength={200} value={values.musicbrainz_contact}
           onInput={(e) => set({ musicbrainz_contact: text(e) })} />
       </Field>
+      </div>
 
-      <h4>{t("set.video")}</h4>
-      <p class="muted small">{t("set.videoIntro")}</p>
+      <div data-section="video" hidden={section !== "video"}>
+      <p class="muted small">{t("set.videoIntro")} {t("set.nextDisc")}</p>
       <div class="set-grid">
         <Field id="stream_resolution" help={t("set.resolutionHelp")}>
           <input id="set-stream_resolution" type="text" list="resolutions" required value={values.stream_resolution}
@@ -230,8 +245,10 @@ export function Settings() {
         </Field>
         <Field id="stream_keyint" help={t("set.keyintHelp")}>{number("stream_keyint", 0, 600)}</Field>
       </div>
+      </div>
 
-      <h4>{t("set.dvd")}</h4>
+      <div data-section="dvd" hidden={section !== "dvd"}>
+      <p class="muted small">{t("set.nextDisc")}</p>
       <Field id="deinterlace" help={t("set.deinterlaceHelp")}>
         <select id="set-deinterlace" value={values.deinterlace} onChange={(e) => set({ deinterlace: text(e) })}>
           {answer.choices.deinterlace.map((m) => <option key={m} value={m}>{t(("deint." + m) as "deint.yadif")}</option>)}
@@ -240,8 +257,9 @@ export function Settings() {
       <div class="set-grid set-grid-3">
         <DiscLanguages values={values} set={set} />
       </div>
+      </div>
 
-      <h4>{t("set.access")}</h4>
+      <div data-section="access" hidden={section !== "access"}>
       <Field id="server_name" help={t("set.serverNameHelp")}>
         <input id="set-server_name" type="text" maxLength={60} placeholder="StreamISO" value={values.server_name}
           onInput={(e) => set({ server_name: text(e) })} />
@@ -254,9 +272,11 @@ export function Settings() {
         <input id="set-player_url" type="url" spellcheck={false} placeholder="https://player.example.com" value={values.player_url}
           onInput={(e) => set({ player_url: text(e).trim() })} />
       </Field>
+      </div>
 
-      <h4>{t("set.jellyfin")}</h4>
+      <div data-section="jellyfin" hidden={section !== "jellyfin"}>
       <JellyfinFields values={values} set={set} />
+      </div>
 
       <p class={note.error ? "error" : "acc-ok"} hidden={!note.text}>{note.text}</p>
       <div class="actions">
