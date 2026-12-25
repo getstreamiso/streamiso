@@ -376,6 +376,10 @@ and `by_hand` whether the user numbered them (below).
 the first of each other title of 30 seconds or more. `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`).
 
+A DVD image also adds `langs`, the audio and subtitle languages the user chose for it (`{"audio": "pt", "subtitles":
+"off"}`; `""`: none chosen), and `default_langs`, the settings' `dvd_audio_language` and `dvd_subtitle_language` that
+apply to a language not chosen (`""`: the disc decides). The disc opens with them (see `PUT /api/disc/<id>/langs`).
+
 ### `GET /api/person/<id>`
 
 A person's page, `id` being TMDB's. Their details from TMDB in its language (the English biography when there is none),
@@ -427,6 +431,7 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 | `PUT /api/disc/<id>/meta` | `{title, sort_title, year, genres[], synopsis, season, disc, watched, cover_fill}` | Replaces all edits. Empty fields fall back to the automatic value; `cover_fill` is `true` unless sent as `false`. `400` on invalid values |
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
+| `PUT /api/disc/<id>/langs` | `{"audio": "pt", "subtitles": "off"}` | DVD only (else `400 not_a_dvd`). The audio and subtitle languages the disc opens with for the user: a two- or three-letter code, `""` for the settings' (`dvd_audio_language`, `dvd_subtitle_language`), or `"off"` for no subtitles; `400 bad_setting` otherwise. Choosing an audio or subtitle track while the disc plays (the `audio` and `subtitle` commands) keeps its language here too, for the user who opened it. Returns what was kept |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
 | `GET /api/disc/<id>/matches?query=` | none | "Search as": what TMDB (DVD, needs a TMDB key) or MusicBrainz (CD, needs a contact for MusicBrainz) finds for `query` (by default, what the disc is searched as), for the user to pick one; nothing changes. `{query, matches[], thumb_url}`: a DVD's matches are `{tmdb_kind, tmdb_id, title, year, poster_path, overview}` (images: `thumb_url` + `poster_path`), a CD's `{mbid, title, artist, year, thumb}` (`thumb`: a small cover on the Cover Art Archive, which may have none) |
 | `POST /api/disc/<id>/match` | `{"tmdb_kind": "movie", "tmdb_id": 597}` (DVD) or `{"mbid": "..."}` (CD), and `"cover": false` to keep the cover | Makes that match the disc's details: its title, year, genres and synopsis replace the edits of those four fields (the sort title, season, disc and cover setting stay). Unless `cover` is `false`, its poster or album cover becomes the cover, in place of an uploaded one. Background lookups never search again for a match picked this way. Returns `{cover, disc}`, `cover` telling whether a cover came with it |

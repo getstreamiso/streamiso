@@ -2,6 +2,7 @@ package sqlitestore
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"strings"
@@ -204,6 +205,7 @@ type UserDiscs Store
 type userDisc struct {
 	watched, favorite bool
 	resume            map[string]any
+	langs             domain.DiscLangs
 }
 
 func (s *Store) dropUserDiscCache() {
@@ -221,7 +223,7 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 		return m
 	}
 	m := map[string]*userDisc{}
-	rows, err := d.db.Query("SELECT fp, watched, favorite, resume FROM user_discs WHERE user_id = ?", uid)
+	rows, err := d.db.Query("SELECT fp, watched, favorite, resume, langs FROM user_discs WHERE user_id = ?", uid)
 	if err != nil {
 		log.Printf("WARNING: Could not read a user's discs: %v", err)
 		return m // not cached: read again next time
@@ -231,7 +233,8 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 		var fp string
 		var watched, favorite bool
 		var resume sql.NullString
-		if err := rows.Scan(&fp, &watched, &favorite, &resume); err != nil {
+		var langs string
+		if err := rows.Scan(&fp, &watched, &favorite, &resume, &langs); err != nil {
 			log.Printf("WARNING: Could not read a user's discs: %v", err)
 			return m
 		}
@@ -240,6 +243,9 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 			if v, err := compat.DecodeJSON([]byte(resume.String)); err == nil {
 				e.resume, _ = v.(map[string]any)
 			}
+		}
+		if langs != "" {
+			_ = json.Unmarshal([]byte(langs), &e.langs)
 		}
 		m[fp] = e
 	}
@@ -279,6 +285,42 @@ func (d *UserDiscs) SetResume(uid int64, fp string, entry map[string]any) {
 		m[fp] = e
 	}
 	e.resume = entry
+}
+
+func (d *UserDiscs) Langs(uid int64, fp string) domain.DiscLangs {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	if e := d.userLocked(uid)[fp]; e != nil {
+		return e.langs
+	}
+	return domain.DiscLangs{}
+}
+
+func (d *UserDiscs) SetLangs(uid int64, fp string, langs domain.DiscLangs) error {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	m := d.userLocked(uid)
+	if e := m[fp]; (e == nil && langs == domain.DiscLangs{}) || (e != nil && e.langs == langs) {
+		return nil
+	}
+	data := ""
+	if langs != (domain.DiscLangs{}) {
+		b, err := json.Marshal(langs)
+		if err != nil {
+			return err
+		}
+		data = string(b)
+	}
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, langs) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET langs = excluded.langs`, uid, fp, data)
+	if err != nil {
+		return err
+	}
+	if m[fp] == nil {
+		m[fp] = &userDisc{}
+	}
+	m[fp].langs = langs
+	return nil
 }
 
 func (d *UserDiscs) Watched(uid int64) map[string]bool {

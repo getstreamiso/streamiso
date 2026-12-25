@@ -108,6 +108,8 @@ var migrations = []string{
 	// 4: an account may be a Jellyfin user's, who logs in with Jellyfin's password (and has none here)
 	`ALTER TABLE users ADD COLUMN jellyfin_id TEXT NOT NULL DEFAULT '';
 	CREATE UNIQUE INDEX users_jellyfin ON users (jellyfin_id) WHERE jellyfin_id != '';`,
+	// 5: the audio and subtitle languages a user chose for a disc (domain.DiscLangs, as JSON; empty: none chosen)
+	`ALTER TABLE user_discs ADD COLUMN langs TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {

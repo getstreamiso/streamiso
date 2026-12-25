@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -42,7 +43,36 @@ func (s *Server) handleDisc(w http.ResponseWriter, r *http.Request) {
 	if d == nil {
 		return
 	}
-	writeJSON(w, 200, s.library.Detail(d, userOf(r).ID))
+	writeJSON(w, 200, s.detail(d, r))
+}
+
+// detail is the disc page's details, with the languages a DVD opens with when the user chose none for it.
+func (s *Server) detail(d *domain.Disc, r *http.Request) map[string]any {
+	out := s.library.Detail(d, userOf(r).ID)
+	if _, ok := out["langs"]; ok {
+		cur := s.settings.Get()
+		out["default_langs"] = domain.DiscLangs{Audio: cur.DVDAudioLanguage, Subtitles: cur.DVDSubtitleLanguage}
+	}
+	return out
+}
+
+// handleLangs keeps the audio and subtitle languages the user chose for a DVD.
+func (s *Server) handleLangs(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	var langs domain.DiscLangs
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&langs); err != nil {
+		jsonError(w, 400, "invalid_json", "Invalid JSON")
+		return
+	}
+	langs.Audio, langs.Subtitles = strings.ToLower(strings.TrimSpace(langs.Audio)), strings.ToLower(strings.TrimSpace(langs.Subtitles))
+	if err := s.library.SetLangs(d, userOf(r).ID, langs); err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, langs)
 }
 
 // handleArt sends a disc's backdrop or logo.
@@ -165,7 +195,7 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, s.library.Detail(d, userOf(r).ID))
+	writeJSON(w, 200, s.detail(d, r))
 }
 
 func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {

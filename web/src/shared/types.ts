@@ -116,6 +116,15 @@ export interface DiscDetail extends Disc {
     thumbs: Record<string, string>;
     thumbs_pending: number;
   };
+  /** a DVD's: the languages the user chose for it ("": none), and the settings' that apply then ("": the disc decides) */
+  langs?: DiscLangs;
+  default_langs?: DiscLangs;
+}
+
+/** The audio and subtitle languages a DVD opens with, as codes ("pt"); subtitles may be "off". */
+export interface DiscLangs {
+  audio: string;
+  subtitles: string;
 }
 
 export interface DVDTitle {

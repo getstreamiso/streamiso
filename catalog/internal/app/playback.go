@@ -76,6 +76,41 @@ func (p *Playback) UseScreen(screen ports.Screen, screens func() (disc, bluray [
 // UseDVDMenus lets the player offer each menu a DVD has (see DVDMenus).
 func (p *Playback) UseDVDMenus(dvd ports.DVDMenus) { p.dvd = dvd }
 
+// isDVD: d is a DVD, which VLC plays with its menus (not a Blu-ray).
+func isDVD(d *domain.Disc) bool { return d != nil && d.Kind == "dvd" && d.Format != "bluray" }
+
+// rememberLang keeps the language of the track just chosen on a DVD (an audio track, else a subtitle one) as the
+// one its viewer wants for the disc: it opens with it next time. Nothing is kept in a menu, or for a track whose
+// language the disc does not say.
+func (p *Playback) rememberLang(d *domain.Disc, audio bool, id int64) {
+	uid := p.owner.Load()
+	if p.dvd == nil || !isDVD(d) || uid == 0 {
+		return
+	}
+	layout, err := p.dvd.Layout(d.Path)
+	if err != nil {
+		return
+	}
+	n, err := p.player.Title()
+	t := layout.Title(n)
+	if err != nil || t == nil {
+		return
+	}
+	lang, ok := layout.Sets[t.Set].TrackLang(audio, id)
+	if !ok {
+		return
+	}
+	langs := p.resume.Langs(uid, d.FP)
+	if audio {
+		langs.Audio = lang
+	} else {
+		langs.Subtitles = lang
+	}
+	if err := p.resume.SetLangs(uid, d.FP, langs); err != nil {
+		log.Printf("WARNING: Could not keep the languages chosen for a disc: %v", err)
+	}
+}
+
 // dvdMenus are the menus of the DVD d that can be opened now, title being the title playing (0 in a menu).
 // It also keeps the title set of the title playing. Nil when they cannot be read.
 func (p *Playback) dvdMenus(d *domain.Disc, title any) []string {
@@ -465,7 +500,11 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 	p.pending.set, p.pending.State, p.pending.Wait, p.pending.Resume = true, d.State, true, res
 	p.pendMu.Unlock()
 	p.fitScreen(d) // before VLC starts, so it opens at the right size
-	if err := p.state.Write(d.State); err != nil {
+	var options []string
+	if isDVD(d) {
+		options = p.resume.Langs(uid, d.FP).PlayerOptions()
+	}
+	if err := p.state.Write(d.State, options...); err != nil {
 		return nil, err
 	}
 	return map[string]any{"player_url": "/player", "title": p.library.ShownTitle(d), "kind": d.Kind, "format": formatView(d)}, nil
@@ -612,10 +651,19 @@ func (p *Playback) Command(payload map[string]any) error {
 			return p.player.PrevChapter()
 		case "volume":
 			return number(0, 100, p.player.SetVolume)
-		case "audio":
-			return number(0, 1000000, p.player.SetAudio)
-		case "subtitle":
-			return number(-1, 1000000, p.player.SetSubtitle)
+		case "audio", "subtitle":
+			set := p.player.SetAudio
+			lo := int64(0)
+			if action == "subtitle" {
+				set, lo = p.player.SetSubtitle, -1
+			}
+			return number(lo, 1000000, func(id int64) error {
+				if err := set(id); err != nil {
+					return err
+				}
+				p.rememberLang(d, action == "audio", id)
+				return nil
+			})
 		case "menu", "return":
 			if d != nil && d.Format == "bluray" {
 				// The disc's own program draws every menu but two: the pop-up menu (the remote's Pop-up key,

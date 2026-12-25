@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"streamiso/internal/compat"
@@ -89,14 +90,18 @@ func (s *Store) State() *State { return (*State)(s) }
 
 type State Store
 
-func (st *State) Write(value string) error { return writeFile(st.cfg.StateFile, []byte(value)) }
+// Write writes what to open on the file's first line, then each option on a line of its own.
+func (st *State) Write(value string, options ...string) error {
+	return writeFile(st.cfg.StateFile, []byte(strings.Join(append([]string{value}, options...), "\n")))
+}
 
 func (st *State) Read() string {
 	data, err := os.ReadFile(st.cfg.StateFile)
 	if err != nil {
 		return ""
 	}
-	return compat.Strip(string(data))
+	first, _, _ := strings.Cut(string(data), "\n")
+	return compat.Strip(first)
 }
 
 // BlurayTracks reads bluray-tracks.json, which the player's launcher writes to the player-info volume when it

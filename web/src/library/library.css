@@ -698,6 +698,13 @@ html.layer-open header.topbar { background: var(--bg); }
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dp-tracks li:has(> button.dp-item:focus), .dp-tracks li:has(> button.dp-item:hover) { border-color: var(--accent); }
 .dp-tracks li > button.dp-item:focus { outline: none; }
+.dp-lang-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.5rem; }
+.dp-langs { text-align: left; }
+.dp-lang-row label { display: flex; flex-direction: column; gap: 0.35rem; flex: 1 1 12rem; max-width: 16rem; }
+.dp-lang-row label span { color: var(--muted); font-size: 0.875rem; }
+.dp-lang-state { min-height: 1.5rem; font-size: 0.875rem; color: var(--muted); padding-bottom: 0.5rem; }
+.dp-lang-state.fail { color: var(--danger, #f87171); }
+.dp-langs p { margin: 0.75rem 0 0; }
 .dp-tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.375rem 1.25rem; margin: 0; }
 .dp-tech dt { color: var(--muted); }
 .dp-tech dd { margin: 0; }

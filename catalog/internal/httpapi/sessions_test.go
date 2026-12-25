@@ -23,7 +23,7 @@ func (sessPlayer) Status() (map[string]any, error) {
 type sessState struct{ s string }
 
 func (m *sessState) Read() string                                 { return m.s }
-func (m *sessState) Write(s string) error                         { m.s = s; return nil }
+func (m *sessState) Write(s string, _ ...string) error            { m.s = s; return nil }
 func (m *sessState) Signal(string) error                          { return nil }
 func (m *sessState) BlurayTracks(string) (a, s []string, ok bool) { return nil, nil, false }
 
