@@ -538,6 +538,13 @@ player jumps to the next item; another disc opens in its place and starts by its
 and its item, with buttons for the previous and next ones. A disc that leaves the library stays in the playlist,
 greyed out, and is skipped. The TV apps list and play them too.
 
+## Rows by genre
+
+A library's tab with a dozen DVDs or more shows, after Continue and Next up, a row for each of its four most common
+genres that have five discs or more (a season or a collection counts once): the discs not yet watched first, then the
+best rated. On the web page a row runs off the side of the page, with **See all** for the genre's page, and the sort
+menu turns the rows off (**Rows by genre**); on the TVs a row is one line of cards.
+
 ## Browsing by letter
 
 Sorted by title, a library with a dozen cards or more has an A to Z bar (above the cards on the web page, right of
@@ -777,7 +784,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, and browsing by letter.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, and rows by genre.
 
 **Sessions and watching together**
 
@@ -786,7 +793,6 @@ also on the TVs), the phone as a remote, playlists, collections, and browsing by
 
 **Home page and library**
 
-- More home sections: by genre
 - "Because you watched...": by genre and cast, with no outside service
 - Scan as soon as a file is added (inotify), besides the scheduled scan
 
