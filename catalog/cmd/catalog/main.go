@@ -139,17 +139,6 @@ func main() {
 		}}) {
 		tasks.Add(t)
 	}
-	// After each scan: DVDs not looked up yet are looked up on TMDB (needs a key), CDs on MusicBrainz (no key);
-	// after one that found a change, the tasks run after a scan (the chapters' thumbnails still to make).
-	catalog.OnScan = func(changed bool) {
-		go metadata.EnrichAll()
-		if changed {
-			tasks.AfterScan()
-		}
-	}
-	go thumbs.Run()
-	tasks.Start(context.Background())
-	go catalog.Get(false) // the first scan now, so the thumbnails start without waiting for a visit
 	// A file added, moved or deleted in a library: the scan task runs once the folders are still for a moment,
 	// besides its schedule (not for a network share's changes made elsewhere: see fswatch).
 	libraryFolders := func(s domain.Settings) []string {
@@ -158,9 +147,23 @@ func main() {
 	watcher, err := fswatch.New(func() { _ = tasks.Run(app.TaskScan) }, fswatch.Quiet)
 	if err != nil {
 		log.Printf("New files are found by the scheduled scan only: %v", err)
-	} else {
-		go watcher.Set(libraryFolders(settings.Get()))
+		watcher = nil
 	}
+	// After each scan: DVDs not looked up yet are looked up on TMDB (needs a key), CDs on MusicBrainz (no key);
+	// after one that found a change, the tasks run after a scan (the chapters' thumbnails still to make), and
+	// the folders are watched again: one that was away (a share mounted late, a disk off) and is back gets watched.
+	catalog.OnScan = func(changed bool) {
+		go metadata.EnrichAll()
+		if changed {
+			tasks.AfterScan()
+			if watcher != nil {
+				watcher.Set(libraryFolders(settings.Get()))
+			}
+		}
+	}
+	go thumbs.Run()
+	tasks.Start(context.Background())
+	go catalog.Get(false) // the first scan now (it watches the folders), so the thumbnails start without waiting for a visit
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {

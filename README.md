@@ -481,7 +481,8 @@ This uses Linux's inotify, which sees only the changes made through the machine 
 straight into the folder of a Linux server or NAS is seen; one copied from another computer into a network share
 (SMB, NFS) mounted there is not, nor, with Docker Desktop on Windows or macOS, one copied into the folder from
 Windows or macOS. Those wait for the next scan (30 seconds once someone opens the library). A library with very
-many folders may need a higher `fs.inotify.max_user_watches` on the host: the log says so.
+many folders may need a higher `fs.inotify.max_user_watches` on the host: the log says so. A folder away when the
+server starts (a share mounted later, a disk turned off) is watched once a scan finds it back.
 
 ### Titles
 
