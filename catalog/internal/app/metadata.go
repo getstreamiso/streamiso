@@ -550,12 +550,13 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 }
 
 // detailsVersion marks the details that hold the disc page's extras (backdrop, logo, trailer, age rating, runtime,
-// tagline, the IMDb id and the other sources' ratings and pictures): older ones are fetched again in the background.
-const detailsVersion = 5
+// tagline, the IMDb id and the other sources' ratings and pictures, a film's collection): older ones are fetched again
+// in the background.
+const detailsVersion = 6
 
 // extraKeys are the details tmdbDetails adds to what a search finds.
 var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "people", "details_v",
-	"imdb_id", "tvdb_id", "ratings", "fanart_logo", "fanart_backdrop"}
+	"imdb_id", "tvdb_id", "ratings", "fanart_logo", "fanart_backdrop", "collection"}
 
 // tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand, with the disc page's
 // extras: its backdrop, its logo and trailer in the TMDB language (or English), its age rating in the country of
@@ -601,11 +602,24 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		"runtime":       tmdbRuntime(r, kind),
 		"tagline":       compat.FirstTruthy("", r["tagline"]),
 		"people":        tmdbPeople(r, kind),
+		"collection":    tmdbCollection(r),
 		"details_v":     detailsVersion,
 	}
 	out["overview_fallback"] = fallback
 	m.addExtras(out, kind, id, r, l)
 	return out, nil
+}
+
+// tmdbCollection is the collection a film belongs to on TMDB ("Harry Potter"), {"id", "name"} in the TMDB
+// language, or nil.
+func tmdbCollection(r map[string]any) any {
+	c, _ := r["belongs_to_collection"].(map[string]any)
+	id := numKey(c["id"])
+	name := compat.Strip(compat.StrOr(c["name"], ""))
+	if id == "" || id == "0" || name == "" {
+		return nil
+	}
+	return map[string]any{"id": id, "name": name}
 }
 
 // addExtras adds to a title's details its IMDb id, its ratings on OMDb, and its logo and backdrop on fanart.tv

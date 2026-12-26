@@ -127,6 +127,12 @@ func CleanMeta(p map[string]any) (map[string]any, error) {
 	if disc != nil {
 		out["disc"] = disc
 	}
+	// The collection it shows in ("Harry Potter"): one named here, or none at all (no_collection) instead of TMDB's.
+	if compat.Truthy(p["no_collection"]) {
+		out["no_collection"] = true
+	} else if c := compat.Strip(compat.StrOr(p["collection"], "")); c != "" {
+		out["collection"] = compat.Slice(c, MaxCollectionName)
+	}
 	if compat.Truthy(p["watched"]) {
 		out["watched"] = true
 	}
@@ -139,6 +145,25 @@ func CleanMeta(p map[string]any) (map[string]any, error) {
 }
 
 func (e *ValueError) Error() string { return e.Msg }
+
+// MaxCollectionName is the longest name of a collection.
+const MaxCollectionName = 100
+
+// Collection is the collection a disc shows in: the one its edits name, else none when they say so, else the
+// one TMDB gives its film. Key tells collections apart ("name:" and the name in lower case, or "tmdb:" and TMDB's
+// id): the discs with the same key show as one card. Nil when it is in none.
+func Collection(edits, meta map[string]any) map[string]any {
+	if compat.Truthy(edits["no_collection"]) {
+		return nil
+	}
+	if name := compat.Strip(compat.StrOr(edits["collection"], "")); name != "" {
+		return map[string]any{"key": "name:" + compat.Casefold(name), "name": name}
+	}
+	if c, ok := meta["collection"].(map[string]any); ok && compat.Truthy(c["id"]) && compat.Truthy(c["name"]) {
+		return map[string]any{"key": "tmdb:" + compat.Str(c["id"]), "name": compat.Str(c["name"])}
+	}
+	return nil
+}
 
 // MaxCoverBytes is the largest cover image accepted.
 const MaxCoverBytes = 8 * 1024 * 1024
