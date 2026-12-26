@@ -316,6 +316,10 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_action` | 400 | | A player command it does not know |
 | `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
 | `unknown_menu` | 400 | | A menu id it does not know |
+| `not_in_control` | 403 | | A command, stop, disc or control change in a session the caller may not control ([Watching together](#watching-together)) |
+| `unknown_reaction` | 400 | | A reaction that is not one of the group's `reactions` |
+| `empty_message` | 400 | | A chat message with no text |
+| `message_too_long` | 400 | | A chat message over 500 characters |
 | `unknown_task` | 404 | | A scheduled task id it does not know |
 | `unknown_avatar` | 404 | | An avatar id the gallery does not have |
 | `invalid_invite` | 404 | | An invitation's link that was used already, removed, or lapsed |
@@ -567,6 +571,9 @@ the one it names.
 | `POST /api/sessions/<id>/stop` | Closes the disc |
 | `POST /api/sessions/<id>/hls` | Starts the plain video (below) |
 | `GET /api/sessions/<id>/hls/<file>` | The plain video's files (below) |
+| `GET /api/sessions/<id>/group` | Who watches it, who may control it, and its chat ([Watching together](#watching-together)); asking counts as watching |
+| `POST /api/sessions/<id>/chat` | A chat message or a reaction |
+| `PUT /api/sessions/<id>/control` | Who may control it |
 
 A session:
 
@@ -722,6 +729,52 @@ The plain video's playlist (`index.m3u8`) and its segments (`seg00042.ts`). Each
 file has been fetched for 30 seconds, the server stops the plain video. Like the covers, they need the cookie or a
 media token (`?t=`); a playlist asked with one names its segments with it.
 
+## Watching together
+
+Everyone watching a session sees the same picture: a session is one stream, which every browser, TV and phone
+receives as it is made. To watch together, open the same session: its player page (`/player?session=<id>`) is the
+invitation, for anyone with an account on the server. A TV on the plain video (HLS) is at most about 5 seconds behind:
+its list holds only the last 4 seconds.
+
+**Control.** Whoever opened the session's disc and the administrators always control it: play another disc in it,
+stop it, send it commands (`start` and `resume_apply`, which every page sends when a disc opens, are anyone's), and
+change who controls it. By default everyone watching does too; the opener can keep it to themselves, or to the
+people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop`, `/play/<disc>` and `PUT /control`
+answer `403 not_in_control`.
+
+**Chat.** Each session keeps the last 200 messages and reactions in memory. Stopping its disc, or someone else
+opening another one in it, starts the group over (everyone controls, no messages); the message ids go on.
+
+### `GET /api/sessions/<id>/group?after=<id>`
+
+The session as `GET /api/sessions` lists it, with:
+
+```json
+{
+  "control": { "everyone": false, "users": [ { "id": 2, "name": "Bia" } ] },
+  "can_control": true,
+  "messages": [
+    { "id": 41, "user": { "id": 2, "name": "Bia" }, "at": 1798290761, "text": "Olá!", "reaction": null },
+    { "id": 42, "user": { "id": 1, "name": "Ana" }, "at": 1798290765, "text": null, "reaction": "🔥" }
+  ],
+  "last": 42,
+  "reactions": ["❤️", "😂", "😮", "😢", "👏", "🔥"]
+}
+```
+
+`messages` are the ones after `after` (all it keeps without it); poll with the `last` of the previous answer, about
+every two seconds. `can_control` is the caller's.
+
+### `POST /api/sessions/<id>/chat`
+
+`{"text": "..."}` (up to 500 characters) or `{"reaction": "🔥"}` (one of `reactions`), from anyone. Answers the
+message. `409 nothing_playing` with no disc open.
+
+### `PUT /api/sessions/<id>/control`
+
+`{"everyone": true}`, or `{"everyone": false, "users": [2, 5]}` (user ids: the opener and the administrators need
+not be named). Answers like `GET /group`.
+
 ### `GET /healthz`
 
 `{"ok": true, "version": "0.7.0"}` for health checks.
@@ -746,6 +799,7 @@ The stream page talks to the page that embeds it with `postMessage`. Every messa
 | To the stream page | Meaning |
 |---|---|
 | `{streamiso: true, type: "start"}` | Send it from a real user gesture (a tap or key press). The stream page focuses the video and unmutes. This is what makes the DVD menu answer to the keyboard without clicking the picture first |
+| `{streamiso: true, type: "control", allowed: boolean}` | Whether the viewer controls the session ([Watching together](#watching-together)). With `false`, the stream page reports the arrows and Enter as `key` messages instead of sending them to the disc menu, so the page sends them to the catalog, which refuses them (`403 not_in_control`) |
 
 When the browser blocks sound, the stream page shows a play button; any click, tap or key on the page turns the sound
 on. Clicks on the picture do not reach the disc menu. Drive everything else through `POST /api/sessions/<id>/command`.

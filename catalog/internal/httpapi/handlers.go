@@ -418,6 +418,9 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	var out map[string]any
 	var err error
 	if sid := sessionID(r); sid != "" {
+		if !s.mayControl(w, r) {
+			return
+		}
 		out, err = s.sessions.Play(sid, d, resume, start, userOf(r), sessionOf(r))
 	} else {
 		out, err = s.sessions.Start(d, resume, start, userOf(r), sessionOf(r))
@@ -439,6 +442,9 @@ func wholeNumber(v any) (int64, bool) {
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
+	if !s.mayControl(w, r) {
+		return
+	}
 	if err := s.sessions.Stop(sessionID(r)); err != nil {
 		answerError(w, err)
 		return
@@ -505,6 +511,10 @@ func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, ok := jsonBody(w, r)
 	if !ok {
+		return
+	}
+	// starting a disc opened paused is every page's to do; the rest is for whoever controls the session
+	if a := payload["action"]; a != "start" && a != "resume_apply" && !s.mayControl(w, r) {
 		return
 	}
 	if err := p.Command(payload); err != nil {

@@ -1,0 +1,116 @@
+package httpapi
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"streamiso/internal/adapters/sqlitestore"
+	"streamiso/internal/app"
+	"streamiso/internal/config"
+)
+
+func TestWatchingTogether(t *testing.T) {
+	s := newAuthServer(t, config.Config{PlayerPort: "8081"})
+	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	s.catalog = app.NewCatalog(sessDiscs{})
+	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, s.catalog, nil)
+	s.sessions = app.NewPlayerSessions(func() int { return 2 }, func(int) *app.Playback {
+		return app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
+	})
+	h := s.Handler()
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, ana)
+	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	bia := field(t, body, "token").(string)
+	group := func(token, after string) string { // Bia's TV by its token, Ana's browser by its cookie
+		t.Helper()
+		code, body, _ := callApp(h, "GET", "/api/sessions/1/group?after="+after, "", "null", token, "")
+		if token == ana {
+			code, body, _ = call(h, "GET", "/api/sessions/1/group?after="+after, "", ana)
+		}
+		if code != 200 {
+			t.Fatalf("the group: %d %s", code, body)
+		}
+		return body
+	}
+	as := func(token, method, path, payload string) (int, string) {
+		code, body, _ := callApp(h, method, path, payload, "null", token, "")
+		return code, body
+	}
+
+	if code, body, _ := call(h, "POST", "/api/play/d1", "{}", ana); code != 200 || field(t, body, "session") != "1" {
+		t.Fatalf("playing: %d %s", code, body)
+	}
+	// by default everyone watching may control it; the group lists who watches and the reactions
+	body = group(bia, "0")
+	if field(t, body, "can_control") != true || field(t, body, "control", "everyone") != true ||
+		field(t, body, "viewers", "0", "user", "name") != "Bia" || len(field(t, body, "reactions").([]any)) != len(app.Reactions) {
+		t.Errorf("the group at first: %s", body)
+	}
+
+	// Ana keeps the control: Bia's commands and stop are refused, starting the disc is not hers to refuse
+	if code, body := as(bia, "PUT", "/api/sessions/1/control", `{"everyone":false}`); code != 200 {
+		t.Fatalf("Bia changing the control while everyone may: %d %s", code, body)
+	}
+	if code, body, _ := call(h, "PUT", "/api/sessions/1/control", `{"everyone":false}`, ana); code != 200 ||
+		field(t, body, "control", "everyone") != false || field(t, body, "can_control") != true {
+		t.Fatalf("Ana keeping the control: %d %s", code, body)
+	}
+	if body = group(bia, "0"); field(t, body, "can_control") != false {
+		t.Errorf("Bia still controls: %s", body)
+	}
+	for _, c := range [][3]string{{"POST", "/api/sessions/1/command", `{"action":"volume","value":20}`},
+		{"POST", "/api/sessions/1/stop", ""}, {"POST", "/api/sessions/1/play/d1", "{}"},
+		{"PUT", "/api/sessions/1/control", `{"everyone":true}`}} {
+		if code, body := as(bia, c[0], c[1], c[2]); code != 403 || !strings.Contains(body, "not_in_control") {
+			t.Errorf("Bia's %s %s: %d %s", c[0], c[1], code, body)
+		}
+	}
+	// Ana lets Bia, by name
+	if code, body, _ := call(h, "PUT", "/api/sessions/1/control", `{"everyone":false,"users":[2]}`, ana); code != 200 ||
+		field(t, body, "control", "users", "0", "name") != "Bia" {
+		t.Fatalf("letting Bia: %d %s", code, body)
+	}
+	if body = group(bia, "0"); field(t, body, "can_control") != true {
+		t.Errorf("Bia was let and cannot: %s", body)
+	}
+
+	// the chat: messages and reactions, after the last one seen
+	if code, body := as(bia, "POST", "/api/sessions/1/chat", `{"text":"  Olá!  "}`); code != 200 ||
+		field(t, body, "text") != "Olá!" || field(t, body, "user", "name") != "Bia" || field(t, body, "id") != 1.0 {
+		t.Fatalf("a message: %d %s", code, body)
+	}
+	if code, body, _ := call(h, "POST", "/api/sessions/1/chat", `{"reaction":"🔥"}`, ana); code != 200 ||
+		field(t, body, "reaction") != "🔥" || field(t, body, "text") != nil {
+		t.Fatalf("a reaction: %d %s", code, body)
+	}
+	for payload, code := range map[string]string{`{"reaction":"🍕"}`: "unknown_reaction", `{"text":"  "}`: "empty_message",
+		`{"text":"` + strings.Repeat("a", app.MaxChatText+1) + `"}`: "message_too_long"} {
+		if got, body, _ := call(h, "POST", "/api/sessions/1/chat", payload, ana); got != 400 || !strings.Contains(body, code) {
+			t.Errorf("%.30s: %d %s", payload, got, body)
+		}
+	}
+	if body = group(ana, "0"); len(field(t, body, "messages").([]any)) != 2 || field(t, body, "last") != 2.0 {
+		t.Errorf("all the messages: %s", body)
+	}
+	if body = group(ana, "1"); len(field(t, body, "messages").([]any)) != 1 || field(t, body, "messages", "0", "reaction") != "🔥" {
+		t.Errorf("the messages after the first: %s", body)
+	}
+
+	// stopping the disc starts the group over; the ids go on
+	if code, body, _ := call(h, "POST", "/api/sessions/1/stop", "", ana); code != 200 {
+		t.Fatalf("stopping: %d %s", code, body)
+	}
+	if code, body := as(bia, "POST", "/api/sessions/1/chat", `{"text":"hi"}`); code != 409 {
+		t.Errorf("a message with nothing playing: %d %s", code, body)
+	}
+	if body = group(ana, "0"); len(field(t, body, "messages").([]any)) != 0 || field(t, body, "last") != 2.0 ||
+		field(t, body, "control", "everyone") != true {
+		t.Errorf("after stopping: %s", body)
+	}
+}
