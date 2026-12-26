@@ -317,6 +317,8 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
 | `unknown_menu` | 400 | | A menu id it does not know |
 | `not_in_control` | 403 | | A command, stop, disc or control change in a session the caller may not control ([Watching together](#watching-together)) |
+| `not_session_owner` | 403 | | Turning watching together on or off, by someone who neither opened the disc nor is an administrator |
+| `together_off` | 409 | | A chat message or reaction while watching together is off |
 | `unknown_reaction` | 400 | | A reaction that is not one of the group's `reactions` |
 | `empty_message` | 400 | | A chat message with no text |
 | `message_too_long` | 400 | | A chat message over 500 characters |
@@ -573,6 +575,7 @@ the one it names.
 | `GET /api/sessions/<id>/hls/<file>` | The plain video's files (below) |
 | `GET /api/sessions/<id>/group` | Who watches it, who may control it, and its chat ([Watching together](#watching-together)); asking counts as watching |
 | `POST /api/sessions/<id>/chat` | A chat message or a reaction |
+| `PUT /api/sessions/<id>/together` | Watching together on or off |
 | `PUT /api/sessions/<id>/control` | Who may control it |
 
 A session:
@@ -584,13 +587,15 @@ A session:
   "opened_by": {"user": {"id": 1, "name": "Ana"}, "at": 1798112825},
   "viewers": [
     {"user": {"id": 2, "name": "Bia"}, "device": {"id": 9, "kind": "app", "name": "Living room TV", "agent": "..."}, "since": 1798112827}
-  ]
+  ],
+  "together": false
 }
 ```
 
 `opened_by` is who last opened the disc (`null` after the server restarts, until a disc is opened again).
 `viewers` are the logins that asked for the status in the last 15 seconds, first come first; `device` is the
-login (as in the [list of devices](#accounts)), `null` for a media token.
+login (as in the [list of devices](#accounts)), `null` for a media token. `together` is whether watching together
+is on ([Watching together](#watching-together)).
 
 ## Playing
 
@@ -736,14 +741,18 @@ receives as it is made. To watch together, open the same session: its player pag
 invitation, for anyone with an account on the server. A TV on the plain video (HLS) is at most about 5 seconds behind:
 its list holds only the last 4 seconds.
 
+**On and off.** Watching together is off when a disc opens. Whoever opened it, or an administrator, turns it on
+(`PUT /together`). Off, only they control the session and there is no chat; others may still see the picture.
+
 **Control.** Whoever opened the session's disc and the administrators always control it: play another disc in it,
 stop it, send it commands (`start` and `resume_apply`, which every page sends when a disc opens, are anyone's), and
-change who controls it. By default everyone watching does too; the opener can keep it to themselves, or to the
-people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop`, `/play/<disc>` and `PUT /control`
-answer `403 not_in_control`.
+change who controls it. With watching together on, everyone watching does too by default; the opener can keep it to
+themselves, or to the people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop`, `/play/<disc>`
+and `PUT /control` answer `403 not_in_control`.
 
-**Chat.** Each session keeps the last 200 messages and reactions in memory. Stopping its disc, or someone else
-opening another one in it, starts the group over (everyone controls, no messages); the message ids go on.
+**Chat.** Each session keeps the last 200 messages and reactions in memory. Stopping its disc, someone else
+opening another one, or turning watching together off starts the group over (off, everyone controls once it is on,
+no messages); the message ids go on.
 
 ### `GET /api/sessions/<id>/group?after=<id>`
 
@@ -751,8 +760,10 @@ The session as `GET /api/sessions` lists it, with:
 
 ```json
 {
+  "together": true,
   "control": { "everyone": false, "users": [ { "id": 2, "name": "Bia" } ] },
   "can_control": true,
+  "can_switch": true,
   "messages": [
     { "id": 41, "user": { "id": 2, "name": "Bia" }, "at": 1798290761, "text": "Olá!", "reaction": null },
     { "id": 42, "user": { "id": 1, "name": "Ana" }, "at": 1798290765, "text": null, "reaction": "🔥" }
@@ -763,12 +774,18 @@ The session as `GET /api/sessions` lists it, with:
 ```
 
 `messages` are the ones after `after` (all it keeps without it); poll with the `last` of the previous answer, about
-every two seconds. `can_control` is the caller's.
+every two seconds. `can_control` is whether the caller controls the session, `can_switch` whether they turn
+watching together on and off.
+
+### `PUT /api/sessions/<id>/together`
+
+`{"on": true}` or `{"on": false}`, by whoever opened the disc or an administrator (else `403 not_session_owner`).
+Answers like `GET /group`. `409 nothing_playing` to turn it on with no disc open.
 
 ### `POST /api/sessions/<id>/chat`
 
-`{"text": "..."}` (up to 500 characters) or `{"reaction": "🔥"}` (one of `reactions`), from anyone. Answers the
-message. `409 nothing_playing` with no disc open.
+`{"text": "..."}` (up to 500 characters) or `{"reaction": "🔥"}` (one of `reactions`), from anyone watching.
+Answers the message. `409 nothing_playing` with no disc open, `409 together_off` while watching together is off.
 
 ### `PUT /api/sessions/<id>/control`
 

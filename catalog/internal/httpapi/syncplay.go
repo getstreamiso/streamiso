@@ -42,7 +42,7 @@ func chatView(m app.ChatMessage) map[string]any {
 func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	sid, u := sessionID(r), userOf(r)
-	control, may, messages, last, err := s.sessions.Group(sid, u, after)
+	g, err := s.sessions.Group(sid, u, after)
 	if err != nil {
 		answerError(w, err)
 		return
@@ -54,23 +54,25 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := s.playerSessionView(ps)
-	users := make([]any, 0, len(control.Users))
-	ids := make([]int64, 0, len(control.Users))
-	for id := range control.Users {
+	users := make([]any, 0, len(g.Control.Users))
+	ids := make([]int64, 0, len(g.Control.Users))
+	for id := range g.Control.Users {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	for _, id := range ids {
-		users = append(users, map[string]any{"id": id, "name": control.Users[id]})
+		users = append(users, map[string]any{"id": id, "name": g.Control.Users[id]})
 	}
-	list := make([]any, 0, len(messages))
-	for _, m := range messages {
+	list := make([]any, 0, len(g.Messages))
+	for _, m := range g.Messages {
 		list = append(list, chatView(m))
 	}
-	out["control"] = map[string]any{"everyone": control.Everyone, "users": users}
-	out["can_control"] = may
+	out["together"] = g.On
+	out["control"] = map[string]any{"everyone": g.Control.Everyone, "users": users}
+	out["can_control"] = g.MayControl
+	out["can_switch"] = g.Owner
 	out["messages"] = list
-	out["last"] = last
+	out["last"] = g.Last
 	out["reactions"] = app.Reactions
 	writeJSON(w, 200, out)
 }
@@ -89,6 +91,19 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, chatView(m))
+}
+
+// handleTogether turns watching together on or off: {"on": bool}. Answers like handleGroup.
+func (s *Server) handleTogether(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	if err := s.sessions.SetTogether(sessionID(r), userOf(r), compat.Truthy(payload["on"])); err != nil {
+		answerError(w, err)
+		return
+	}
+	s.handleGroup(w, r)
 }
 
 // handleControl sets who may control a session: {"everyone": bool, "users": [ids]}.

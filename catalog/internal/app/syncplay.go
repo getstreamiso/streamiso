@@ -1,10 +1,11 @@
 package app
 
 // Watching together (SyncPlay): everyone watching a session sees the same picture, since a session is one stream.
-// What a group needs besides: who may control the session (whoever opened its disc and the administrators always;
-// everyone else when the opener lets everyone, or the people they name), and a chat with reactions. The chat lives
-// in memory, the last MaxChat messages of each session, and goes with its disc: stopping it, or someone else
-// opening another one, starts the session over.
+// It is off until whoever opened the disc (or an administrator) turns it on. Then the group has who may control the
+// session (the opener and the administrators always; everyone else when the opener lets everyone, the default, or
+// the people they name), and a chat with reactions. Off, only the opener and the administrators control it, and
+// there is no chat. The chat lives in memory, the last MaxChat messages of each session, and goes with its disc:
+// stopping it, or someone else opening another one, starts the session over, off.
 
 import (
 	"slices"
@@ -42,6 +43,7 @@ type Control struct {
 
 // group is a session's control and chat (under PlayerSessions.mu).
 type group struct {
+	on      bool // watching together is on
 	control Control
 	chat    []ChatMessage
 	last    int64 // the id of the last message
@@ -49,7 +51,7 @@ type group struct {
 
 func newGroup() group { return group{control: Control{Everyone: true, Users: map[int64]string{}}} }
 
-// reset starts a group over: everyone controls, and no messages. The ids go on, so a client asking for the
+// reset starts a group over: off, everyone controls once it is on, and no messages. The ids go on, so a client asking for the
 // messages after the last one it saw misses none.
 func (g *group) reset() {
 	last := g.last
@@ -57,10 +59,19 @@ func (g *group) reset() {
 	g.last = last
 }
 
+// owns tells whether a user opened the session's disc, or is an administrator: they turn watching together on and
+// off, and always control it. A session nobody opened (after a restart) is anyone's (under mu).
+func (ps *playerSession) owns(u *domain.User) bool {
+	return u.Admin || ps.opener == nil || ps.opener.UserID == u.ID
+}
+
 // mayControl tells whether a user may control a session (under mu).
 func (ps *playerSession) mayControl(u *domain.User) bool {
-	if u.Admin || ps.opener == nil || ps.opener.UserID == u.ID {
+	if ps.owns(u) {
 		return true
+	}
+	if !ps.group.on {
+		return false
 	}
 	if ps.group.control.Everyone {
 		return true
@@ -116,6 +127,29 @@ func (s *PlayerSessions) SetControl(id string, u *domain.User, everyone bool, us
 	return nil
 }
 
+// SetTogether turns watching together on or off. Only whoever opened the disc and the administrators may; turning
+// it off clears its chat and who controls it.
+func (s *PlayerSessions) SetTogether(id string, u *domain.User, on bool) error {
+	ps, err := s.find(id)
+	if err != nil {
+		return err
+	}
+	if on && ps.playback.Playing() == nil {
+		return fail(409, "nothing_playing", "Nothing is playing")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !ps.owns(u) {
+		return fail(403, "not_session_owner", "Only whoever opened the disc turns watching together on or off")
+	}
+	if on == ps.group.on {
+		return nil
+	}
+	ps.group.reset()
+	ps.group.on = on
+	return nil
+}
+
 // Say sends a message (text) or a reaction to a session, from a user watching it. It answers the message.
 func (s *PlayerSessions) Say(id string, u *domain.User, text, reaction string) (ChatMessage, error) {
 	ps, err := s.find(id)
@@ -138,6 +172,9 @@ func (s *PlayerSessions) Say(id string, u *domain.User, text, reaction string) (
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !ps.group.on {
+		return ChatMessage{}, fail(409, "together_off", "Watching together is off in this session")
+	}
 	ps.group.last++
 	m := ChatMessage{ID: ps.group.last, UserID: u.ID, UserName: u.Name, Text: text, Reaction: reaction, At: time.Now()}
 	ps.group.chat = append(ps.group.chat, m)
@@ -147,24 +184,33 @@ func (s *PlayerSessions) Say(id string, u *domain.User, text, reaction string) (
 	return m, nil
 }
 
-// Group is a session's control and the messages sent to it after the one with id after (0: all it keeps), with
-// whether the user may control it and the id of its last message.
-func (s *PlayerSessions) Group(id string, u *domain.User, after int64) (control Control, mayControl bool,
-	messages []ChatMessage, last int64, err error) {
+// GroupState is a session's group as a user sees it.
+type GroupState struct {
+	On         bool // watching together is on
+	Control    Control
+	MayControl bool          // the user may control the session
+	Owner      bool          // the user turns watching together on and off
+	Messages   []ChatMessage // after the id asked for
+	Last       int64         // the id of the last message
+}
+
+// Group is a session's group, with the messages sent to it after the one with id after (0: all it keeps).
+func (s *PlayerSessions) Group(id string, u *domain.User, after int64) (GroupState, error) {
 	ps, err := s.find(id)
 	if err != nil {
-		return Control{}, false, nil, 0, err
+		return GroupState{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	control = Control{Everyone: ps.group.control.Everyone, Users: map[int64]string{}}
+	g := GroupState{On: ps.group.on, Control: Control{Everyone: ps.group.control.Everyone, Users: map[int64]string{}},
+		MayControl: ps.mayControl(u), Owner: ps.owns(u), Last: ps.group.last}
 	for uid, name := range ps.group.control.Users {
-		control.Users[uid] = name
+		g.Control.Users[uid] = name
 	}
 	for _, m := range ps.group.chat {
 		if m.ID > after {
-			messages = append(messages, m)
+			g.Messages = append(g.Messages, m)
 		}
 	}
-	return control, ps.mayControl(u), messages, ps.group.last, nil
+	return g, nil
 }

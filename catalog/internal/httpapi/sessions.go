@@ -23,7 +23,7 @@ func (s *Server) player(w http.ResponseWriter, r *http.Request) *app.Playback {
 }
 
 func (s *Server) playerSessionView(ps *app.PlayerSession) map[string]any {
-	out := map[string]any{"id": ps.ID, "disc": nil, "opened_by": nil, "viewers": []any{}}
+	out := map[string]any{"id": ps.ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": ps.Together}
 	if d := ps.Disc; d != nil {
 		out["disc"] = map[string]any{"id": d.ID, "title": s.library.ShownTitle(d), "kind": d.Kind}
 	}

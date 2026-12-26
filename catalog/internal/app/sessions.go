@@ -36,6 +36,7 @@ type PlayerSession struct {
 	Disc     *domain.Disc // nil when idle
 	OpenedBy *Opener      // nil when idle, or after a restart until a disc is opened
 	Viewers  []Viewer     // by when they started watching
+	Together bool         // watching together is on (syncplay.go)
 }
 
 // Opener is who opened the disc of a session, and when.
@@ -135,6 +136,7 @@ func (s *PlayerSessions) Get(id string) (*PlayerSession, error) {
 		o := *ps.opener
 		out.OpenedBy = &o
 	}
+	out.Together = out.Disc != nil && ps.group.on
 	cut := time.Now().Add(-ViewerTimeout)
 	for k, v := range ps.viewers {
 		if v.seen.Before(cut) {

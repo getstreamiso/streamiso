@@ -297,6 +297,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.handleGroup))
 	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.handleChat))
 	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.handleControl))
+	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.handleTogether))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
