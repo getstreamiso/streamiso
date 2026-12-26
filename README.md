@@ -71,7 +71,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 **Library**
 - A bar on top with a tab for your **Favorites** and one for each library, a search across all of them, and your user button (account, settings, refresh, log out)
 - Poster grid per library, with "Continue watching" first, then "Up next" (the next disc of each series begun), and a sort button (title, year, recently added, series). The eye button next to it hides the discs marked watched (a search still finds them)
-- "Watching now" above the tab: the discs open in the player, with who watches them. Click one to join it
+- "Watching now" above the tab: the discs open in the player, with who watches them. Click one to join it when watching together is on, else to open its page
 - Each disc's options in one menu (**⋮**): play or continue, start over, mark watched, add to favorites, edit metadata
 - Automatic covers, synopses, years and genres: **TMDB** for DVDs (free API key), **MusicBrainz + Cover Art Archive** for CDs (no key)
 - Smart matching for long file names (falls back to shorter names, down to the series name), plus **Search online as** in the editor: it lists what TMDB or MusicBrainz finds, and asks before replacing the details with the one you pick
@@ -99,6 +99,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Playback speed from 0.5× to 2× (the player's speed button), the sound stretched to it
 
 **Watching together**
+- Off until whoever opened the disc turns it on: the player's people button (**Watch together**), or the TV bar's button
 - Everyone in a session sees the same picture at the same moment: a session is one stream. Its player page is the invitation (**Copy the invitation link** in the player's people button, or a click in "Watching now"), for anyone with an account
 - The people button lists who is watching, and has a chat and reactions (❤️ 😂 😮 😢 👏 🔥) that float over the picture for everyone; on the TVs, messages and reactions show over the picture and the color keys send reactions
 - Whoever opened the disc (and the administrators) choose who controls it: everyone watching (the default), or the people they tick. The others see who controls it, and their controls are out of reach

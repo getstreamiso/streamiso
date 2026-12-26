@@ -46,7 +46,29 @@ func TestWatchingTogether(t *testing.T) {
 	if code, body, _ := call(h, "POST", "/api/play/d1", "{}", ana); code != 200 || field(t, body, "session") != "1" {
 		t.Fatalf("playing: %d %s", code, body)
 	}
-	// by default everyone watching may control it; the group lists who watches and the reactions
+	// off at first: only Ana controls it, nobody chats, and only she turns it on
+	body = group(bia, "0")
+	if field(t, body, "together") != false || field(t, body, "can_control") != false || field(t, body, "can_switch") != false {
+		t.Errorf("the group, off: %s", body)
+	}
+	if code, body := as(bia, "POST", "/api/sessions/1/command", `{"action":"volume","value":20}`); code != 403 {
+		t.Errorf("Bia's command, off: %d %s", code, body)
+	}
+	if code, body := as(bia, "POST", "/api/sessions/1/chat", `{"text":"oi"}`); code != 409 || !strings.Contains(body, "together_off") {
+		t.Errorf("a message, off: %d %s", code, body)
+	}
+	if code, body := as(bia, "PUT", "/api/sessions/1/together", `{"on":true}`); code != 403 || !strings.Contains(body, "not_session_owner") {
+		t.Errorf("Bia turning it on: %d %s", code, body)
+	}
+	if code, body, _ := call(h, "PUT", "/api/sessions/1/together", `{"on":true}`, ana); code != 200 ||
+		field(t, body, "together") != true || field(t, body, "can_switch") != true {
+		t.Fatalf("Ana turning it on: %d %s", code, body)
+	}
+	if _, body, _ := call(h, "GET", "/api/sessions", "", ana); field(t, body, "sessions", "0", "together") != true {
+		t.Errorf("the sessions say it is on: %s", body)
+	}
+
+	// on, everyone watching may control it by default; the group lists who watches and the reactions
 	body = group(bia, "0")
 	if field(t, body, "can_control") != true || field(t, body, "control", "everyone") != true ||
 		field(t, body, "viewers", "0", "user", "name") != "Bia" || len(field(t, body, "reactions").([]any)) != len(app.Reactions) {
@@ -102,7 +124,14 @@ func TestWatchingTogether(t *testing.T) {
 		t.Errorf("the messages after the first: %s", body)
 	}
 
-	// stopping the disc starts the group over; the ids go on
+	// turning it off and on again clears the chat and who controls it
+	call(h, "PUT", "/api/sessions/1/together", `{"on":false}`, ana)
+	call(h, "PUT", "/api/sessions/1/together", `{"on":true}`, ana)
+	if body = group(ana, "0"); len(field(t, body, "messages").([]any)) != 0 || field(t, body, "control", "everyone") != true {
+		t.Errorf("off and on again: %s", body)
+	}
+
+	// stopping the disc starts the group over, off; the ids go on
 	if code, body, _ := call(h, "POST", "/api/sessions/1/stop", "", ana); code != 200 {
 		t.Fatalf("stopping: %d %s", code, body)
 	}
@@ -110,7 +139,7 @@ func TestWatchingTogether(t *testing.T) {
 		t.Errorf("a message with nothing playing: %d %s", code, body)
 	}
 	if body = group(ana, "0"); len(field(t, body, "messages").([]any)) != 0 || field(t, body, "last") != 2.0 ||
-		field(t, body, "control", "everyone") != true {
+		field(t, body, "control", "everyone") != true || field(t, body, "together") != false {
 		t.Errorf("after stopping: %s", body)
 	}
 }
