@@ -189,6 +189,8 @@ var migrations = []string{
 		track       INTEGER NOT NULL,
 		PRIMARY KEY (playlist_id, pos)
 	) STRICT;`,
+	// 11: when the user last played the disc (Unix nanoseconds; 0: never), for "Because you watched..."
+	`ALTER TABLE user_discs ADD COLUMN played INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate() error {

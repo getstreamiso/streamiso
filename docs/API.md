@@ -392,13 +392,15 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
   "tmdb": true,
   "musicbrainz": true,
   "playing": "3dca5f54c298",
+  "because": [{ "from": "3dca5f54c298", "discs": ["9a1b2c3d4e5f", "0f1e2d3c4b5a"] }],
   "media_token": "1.1798113020.Xc3..."
 }
 ```
 
 `folders` are the libraries' folders, empty while there is no library. `libraries` are the libraries in the order of
 the settings (the web page shows a tab for each, after the favorites). `tmdb` and `musicbrainz` tell whether "Search as" can search for DVDs (a TMDB key is set) and for CDs (a contact for MusicBrainz is set). `playing` is the id of the disc that is open right now, or `null`. `media_token` goes in the covers' and the plain
-video's URLs (see [Apps](#apps)).
+video's URLs (see [Apps](#apps)). `because` are the user's "Because you watched" rows (see the README), the disc
+played last first: the disc played and the ids of the discs it recommends, best first. Empty when there is none.
 
 A disc's `genres` (and `auto.genres`) are tags in the TMDB language: a genre in English (typed in the editor, or one TMDB
 does not translate, such as its series genre "Kids") is named in that language, TMDB's series genres that join two

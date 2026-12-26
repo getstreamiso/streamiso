@@ -36,8 +36,8 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
-		"libraries": libraries,
-		"tmdb":      s.metadata.TMDB(), "musicbrainz": s.metadata.MusicBrainz(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
+		"libraries": libraries, "because": s.library.Because(u, discs),
+		"tmdb": s.metadata.TMDB(), "musicbrainz": s.metadata.MusicBrainz(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
 
 // handleDisc is the disc page: the disc as in /api/discs, with a CD's tracks.

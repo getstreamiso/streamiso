@@ -277,3 +277,20 @@ func TestJellyfinUsers(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayed(t *testing.T) {
+	f := files(t)
+	s := open(t, f)
+	uid := addUser(t, s, "Ana", true).ID
+	r := s.UserDiscs()
+	r.SetResume(uid, "a", map[string]any{"time": int64(10)})
+	_ = r.SetWatched(uid, "b", true)
+	r.SetResume(uid, "a", nil) // forgetting the position keeps when it was played
+	_ = r.SetWatched(uid, "c", true)
+	_ = r.SetWatched(uid, "c", false) // unmarked: never played
+	s.Close()
+	got := open(t, f).UserDiscs().Played(uid)
+	if len(got) != 2 || got["a"] == 0 || got["b"] <= got["a"] {
+		t.Errorf("played %v: want a, then b", got)
+	}
+}
