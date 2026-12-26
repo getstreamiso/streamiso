@@ -538,6 +538,14 @@ player jumps to the next item; another disc opens in its place and starts by its
 and its item, with buttons for the previous and next ones. A disc that leaves the library stays in the playlist,
 greyed out, and is skipped. The TV apps list and play them too.
 
+## Collections
+
+The films of a collection show in the library as one card ("Harry Potter · 2001–2011 · Collection") that opens them
+after it, in the order they came out, as a season's card does. With a TMDB key, a film's collection comes from TMDB
+once two of its films are in the library. The editor's **Collection** field puts a disc in a collection of your own
+(the discs with the same name share a card), or in none with **In no collection**. A disc's page lists the other
+films of its collection. The TV apps group them too.
+
 ## Starting and resuming
 
 Discs open paused. Audio CDs start by themselves as soon as the browser's audio is connected (or after 8 seconds at most). DVDs show a big **play button**: clicking it starts the disc, allows sound in the browser and hands the keyboard focus to the video, so the arrow keys and Enter of a remote go to the DVD menu.
@@ -763,7 +771,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, and playlists.
+also on the TVs), the phone as a remote, playlists and collections.
 
 **Sessions and watching together**
 
@@ -773,7 +781,6 @@ also on the TVs), the phone as a remote, and playlists.
 **Home page and library**
 
 - More home sections: by genre
-- Collections, as in Jellyfin: manual or TMDB's (e.g. "Harry Potter"), shown in the library as one card
 - Browse by letter (A to Z)
 - "Because you watched...": by genre and cast, with no outside service
 - Scan as soon as a file is added (inotify), besides the scheduled scan

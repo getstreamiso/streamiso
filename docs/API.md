@@ -425,6 +425,7 @@ A disc:
 | `rating` | TMDB rating when known |
 | `ratings` | With an OMDb key: `{ "imdb": "8.4", "imdb_votes": "800,000", "rotten_tomatoes": "97%", "metacritic": "84" }` (`""` for each OMDb does not have), or `null` |
 | `imdb_id` | The match's IMDb id (`tt0090605`), or `null` |
+| `collection` | The collection the disc shows in, `{ "key": "tmdb:1241", "name": "Harry Potter" }`, or `null`: the one named in its edits (key `name:` and the name in lower case), else none when its edits say `no_collection`, else the one TMDB gives its film. The discs with the same key show as one card in the library, in the order they came out. `auto.collection` is TMDB's |
 | `backdrop`, `logo` | Addresses of the backdrop and logo of the disc's match (`/api/disc/<id>/art/backdrop?v=…`), or `null`. The logo comes from fanart.tv when it has a key and one, else from TMDB; the backdrop from TMDB, else fanart.tv. The logo is in the TMDB language, else English, else without text |
 | `trailer` | YouTube key of the match's trailer (an official one in the TMDB language first), or `null` |
 | `age_rating` | Age rating in the country of the TMDB language (`pt-BR`: Brazil), else the United States, or `null` |
@@ -540,7 +541,7 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 
 | Call | Body | Effect |
 |---|---|---|
-| `PUT /api/disc/<id>/meta` | `{title, sort_title, year, genres[], synopsis, season, disc, watched, cover_fill}` | Replaces all edits. Empty fields fall back to the automatic value; `cover_fill` is `true` unless sent as `false`. `400` on invalid values |
+| `PUT /api/disc/<id>/meta` | `{title, sort_title, year, genres[], synopsis, season, disc, watched, cover_fill, collection, no_collection}` | Replaces all edits. Empty fields fall back to the automatic value; `cover_fill` is `true` unless sent as `false`; `collection` names the disc's collection (at most 100 characters) and `no_collection: true` puts it in none, not even TMDB's. `400` on invalid values |
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
 | `PUT /api/disc/<id>/langs` | `{"menu": "en", "audio": "pt", "subtitles": "off"}` | DVD only (else `400 not_a_dvd`). The menu, audio and subtitle languages the disc opens with for the user: a two- or three-letter code, `""` for the settings' (`dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language`), or `"off"` for no subtitles; `400 bad_setting` otherwise. Choosing an audio or subtitle track while the disc plays (the `audio` and `subtitle` commands) keeps its language here too, for the user who opened it. Returns what was kept |

@@ -290,6 +290,7 @@ func TestSearchAsNeedsTheKeyOrTheContact(t *testing.T) {
 func TestTheDiscPageExtras(t *testing.T) {
 	movie := `{"id": 679, "title": "Aliens", "release_date": "1986-07-18", "poster_path": "/b.jpg", "backdrop_path": "/bd.jpg",
 		"overview": "Mais.", "runtime": 137, "tagline": "Desta vez é guerra.", "genres": [],
+		"belongs_to_collection": {"id": 8091, "name": "Alien: Coleção", "poster_path": "/c.jpg"},
 		"images": {"logos": [{"file_path": "/fr.png", "iso_639_1": "fr"}, {"file_path": "/en.png", "iso_639_1": "en"},
 			{"file_path": "/pt.png", "iso_639_1": "pt"}]},
 		"videos": {"results": [
@@ -323,6 +324,9 @@ func TestTheDiscPageExtras(t *testing.T) {
 	if s["backdrop_path"] != "/bd.jpg" || s["logo_path"] != "/pt.png" || s["trailer"] != "trailer" || s["age_rating"] != "14" ||
 		compat.Str(s["runtime"]) != "137" || s["tagline"] != "Desta vez é guerra." || compat.Int(s["details_v"]) != detailsVersion {
 		t.Errorf("stored %v", s)
+	}
+	if c := domain.Collection(nil, s); c == nil || c["key"] != "tmdb:8091" || c["name"] != "Alien: Coleção" {
+		t.Errorf("the film's collection: %v", s["collection"])
 	}
 	if covers.art["d1.backdrop"] == nil || covers.art["d1.logo"] == nil {
 		t.Errorf("art saved: %v", covers.art)
