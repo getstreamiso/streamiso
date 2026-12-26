@@ -114,8 +114,9 @@ so the link does not leak to the sites it loads from.
 The gallery a user picks an avatar from, made by the `avatars` task from the films and series of the library that
 TMDB matched, at most 8 a title. A film or series with actors gives its first actors with a photo (TMDB). A cartoon
 (TMDB's genre Animation) gives its main characters, never its voice actors: for an anime (original language Japanese)
-AniList's main characters, then, for a series, TVDB's regular characters (featured first; needs `tvdb_key`) and
-fanart.tv's character art (the most liked 4, with no names; needs `fanart_key`). Pictures are downloaded once. A
+AniList's main characters, and for a series TVDB's regular characters (featured first; needs `tvdb_key`) and
+fanart.tv's character art (the most liked 4, with no names; needs `fanart_key`), in the order of
+`source_order.characters` (AniList is asked for anime only). Pictures are downloaded once. A
 title that leaves the library takes its avatars with it, but for those a user chose.
 
 ```json
@@ -182,9 +183,11 @@ The settings live in the database, and change only from the settings screen or t
 | Field | Meaning |
 |---|---|
 | `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
-| `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: the characters of cartoon series, for the avatars |
+| `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: a series' synopsis and episodes, and the characters of cartoon series, for the avatars |
 | `fanart_key` | fanart.tv API key: the character art of cartoon series, for the avatars, and the disc page's logos and backdrops |
 | `omdb_key` | OMDb API key: the disc page's IMDb, Rotten Tomatoes and Metacritic ratings |
+| `source_order` | The order the data sources are asked in, a list for each kind of data: `details` (a series' synopsis and runtime: `tmdb`, `tvdb`; `tmdb` must stay), `episodes` (`tmdb`, `tvdb`), `logos` (`fanart`, `tmdb`), `backdrops` (`tmdb`, `fanart`), `characters` (`anilist`, `tvdb`, `fanart`). The first that has a value gives it; one left out is not asked. `choices.source_order` lists each list's sources in their default order |
+| `tvdb_episode_order` | The order of TVDB's episodes: `aired` (as on TV) or `dvd` |
 | `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups). MusicBrainz refuses most searches without one, so "Search as" for CDs needs it |
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
 | `stream_fps` | Frames per second, 10 to 60 |

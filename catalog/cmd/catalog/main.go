@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"time"
 	_ "time/tzdata" // the time zones, for TZ (the scheduled tasks' times of day): the image has none
@@ -75,12 +76,16 @@ func main() {
 	catalog := app.NewCatalog(media.New(func() []domain.Library { return settings.Get().Libraries }))
 	metadata := app.NewMetadata(func() app.MetadataConfig {
 		s := settings.Get()
-		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage, MBContact: s.MBContact}
+		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage, MBContact: s.MBContact,
+			Order: s.SourceOrder, TVDBEpisodeOrder: s.TVDBEpisodeOrder}
 	}, movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
-	// The disc page's logos and backdrops from fanart.tv, and its ratings from OMDb, each with the admin's key.
+	// The disc page's logos and backdrops from fanart.tv, its ratings from OMDb, and a series' synopsis and
+	// episodes from TVDB, each with the admin's key.
 	fanart := &characters.Fanart{API: cfg.FanartAPI, Key: func() string { return settings.Get().FanartKey }}
+	tvdb := &characters.TVDB{API: cfg.TVDBAPI, Artwork: cfg.TVDBArt, Key: func() string { return settings.Get().TVDBKey },
+		PIN: func() string { return settings.Get().TVDBPIN }}
 	metadata.UseExtras(fanart, &omdb.Client{API: cfg.OMDbAPI, Key: func() string { return settings.Get().OMDbKey }},
-		&characters.Images{})
+		tvdb, &characters.Images{})
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
 	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
 	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
@@ -105,9 +110,8 @@ func main() {
 	// The avatars' gallery: actors from TMDB, cartoon characters from AniList, TVDB and fanart.tv.
 	avatars := app.NewAvatars(db, movies, metadata.TMDB, store.Metadata(), catalog, store.Covers(), &characters.Images{},
 		&characters.AniList{API: cfg.AniListAPI},
-		&characters.TVDB{API: cfg.TVDBAPI, Artwork: cfg.TVDBArt, Key: func() string { return settings.Get().TVDBKey },
-			PIN: func() string { return settings.Get().TVDBPIN }},
-		fanart)
+		tvdb, fanart)
+	avatars.UseOrder(func() []string { return settings.Get().SourceOrder.Characters })
 	// The scheduled tasks (the settings' Scheduled tasks), with what they work with.
 	tasks := app.NewScheduler(db)
 	for _, t := range app.Tasks(app.TaskDeps{Catalog: catalog, DVD: dvd, Metadata: metadata, Meta: store.Metadata(),
@@ -142,7 +146,9 @@ func main() {
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {
 			metadata.Forget()
 			go metadata.EnrichAll()
-		} else if old.FanartKey != cur.FanartKey || old.OMDbKey != cur.OMDbKey {
+		} else if old.FanartKey != cur.FanartKey || old.OMDbKey != cur.OMDbKey || old.TVDBKey != cur.TVDBKey ||
+			old.TVDBPIN != cur.TVDBPIN || old.TVDBEpisodeOrder != cur.TVDBEpisodeOrder ||
+			!reflect.DeepEqual(old.SourceOrder, cur.SourceOrder) {
 			go metadata.EnrichAll() // the details are fetched again with the new sources (see Metadata.UseExtras)
 		}
 		// Other folders: scan them now, not at the next automatic rescan.

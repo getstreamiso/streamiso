@@ -28,6 +28,10 @@ type Settings struct {
 	TVDBPIN   string `json:"tvdb_pin"`
 	FanartKey string `json:"fanart_key"`
 
+	// The order of the data sources for each kind of data, and the order of TVDB's episodes ("aired", "dvd")
+	SourceOrder      SourceOrder `json:"source_order"`
+	TVDBEpisodeOrder string      `json:"tvdb_episode_order"`
+
 	// Video quality
 	StreamResolution string `json:"stream_resolution"` // the largest picture for DVDs and CDs
 	BlurayResolution string `json:"bluray_resolution"` // the largest for Blu-rays; "" is StreamResolution
@@ -92,6 +96,7 @@ const (
 func (s Settings) Copy() Settings {
 	c := s
 	c.AllowedHosts = append([]string{}, s.AllowedHosts...)
+	c.SourceOrder = s.SourceOrder.Copy()
 	c.Libraries = make([]Library, len(s.Libraries))
 	for i, l := range s.Libraries {
 		l.Folders = append([]string{}, l.Folders...)
@@ -164,6 +169,8 @@ func DefaultSettings() Settings {
 		ServerName:       DefaultServerName,
 		AllowedHosts:     []string{},
 		Libraries:        []Library{},
+		SourceOrder:      DefaultSourceOrder(),
+		TVDBEpisodeOrder: "aired",
 	}
 }
 
@@ -277,6 +284,10 @@ func (s *Settings) Clean() error {
 	if err := s.cleanLibraries(); err != nil {
 		return err
 	}
+	s.TVDBEpisodeOrder = strings.ToLower(strings.TrimSpace(s.TVDBEpisodeOrder))
+	if err := s.SourceOrder.clean(); err != nil {
+		return err
+	}
 
 	switch {
 	case len(s.TMDBKey) > 200 || strings.ContainsAny(s.TMDBKey, " \t\r\n"):
@@ -293,6 +304,8 @@ func (s *Settings) Clean() error {
 		return badSetting("fanart_key", "not a fanart.tv key")
 	case !apiKey(s.OMDbKey):
 		return badSetting("omdb_key", "not an OMDb key")
+	case !slices.Contains(TVDBEpisodeOrders, s.TVDBEpisodeOrder):
+		return badSetting("tvdb_episode_order", "aired or dvd")
 	case utf8.RuneCountInString(s.ServerName) > MaxServerName:
 		return badSetting("server_name", "too long")
 	}

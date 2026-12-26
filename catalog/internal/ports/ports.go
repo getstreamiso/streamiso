@@ -186,6 +186,30 @@ type RatingSource interface {
 	Ratings(imdbID string) (*Ratings, error)
 }
 
+// SeriesInfo is what a source other than TMDB says of a series: its synopsis (InLanguage: in the language asked
+// for, else in English) and its episodes' runtime in minutes (0 when unknown).
+type SeriesInfo struct {
+	Overview   string
+	InLanguage bool
+	Runtime    int
+}
+
+// SeasonEpisode is an episode of a season: its number in the order asked for, name, synopsis and minutes (0: unknown).
+type SeasonEpisode struct {
+	N              int
+	Name, Overview string
+	Runtime        int
+}
+
+// SeriesSource gives a series' details and a season's episodes by its TVDB id (TVDB), in a TMDB language
+// ("pt-BR"; English where it has no translation). order is one of domain.TVDBEpisodeOrders. Ready is false
+// without a key.
+type SeriesSource interface {
+	Ready() bool
+	Series(tvdbID, lang string) (*SeriesInfo, error)
+	Season(tvdbID string, season int, order, lang string) ([]SeasonEpisode, error)
+}
+
 // Images downloads a picture from an address a CharacterSource or an ArtSource gave.
 type Images interface {
 	Fetch(url string) ([]byte, error)

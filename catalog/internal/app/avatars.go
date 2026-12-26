@@ -27,7 +27,11 @@ type Avatars struct {
 	covers  ports.Covers
 	images  ports.Images
 	sources map[string]ports.CharacterSource // by Name
+	order   func() []string                  // the order the sources are asked in (the settings')
 }
+
+// UseOrder sets the order the character sources are asked in; by default, domain.SourceChoices'.
+func (a *Avatars) UseOrder(order func() []string) { a.order = order }
 
 func NewAvatars(store ports.Avatars, movies ports.MovieDB, tmdb func() bool, meta ports.Metadata, catalog *Catalog,
 	covers ports.Covers, images ports.Images, sources ...ports.CharacterSource) *Avatars {
@@ -36,6 +40,7 @@ func NewAvatars(store ports.Avatars, movies ports.MovieDB, tmdb func() bool, met
 	for _, s := range sources {
 		a.sources[s.Name()] = s
 	}
+	a.order = func() []string { return domain.SourceChoices["characters"] }
 	return a
 }
 
@@ -193,9 +198,13 @@ func (a *Avatars) title(t avatarTitle) ([]domain.Avatar, error) {
 	if !isDigits(ref.TVDBID) || ref.TVDBID == "0" {
 		ref.TVDBID = ""
 	}
-	order := []string{"tvdb", "fanart"}
-	if compat.StrOr(r["original_language"], "") == "ja" {
-		order = []string{"anilist", "tvdb", "fanart"} // anime
+	// The settings' order; AniList only for an anime.
+	anime := compat.StrOr(r["original_language"], "") == "ja"
+	var order []string
+	for _, name := range a.order() {
+		if name != "anilist" || anime {
+			order = append(order, name)
+		}
 	}
 	var errs []string
 	asked := 0

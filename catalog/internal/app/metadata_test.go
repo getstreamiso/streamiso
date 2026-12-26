@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -112,7 +113,9 @@ func (c *memCovers) SaveArt(id, name string, data []byte) error {
 func newTestMetadata(movies ports.MovieDB, music ports.MusicDB) (*Metadata, *memMeta, *memCovers) {
 	meta := &memMeta{m: map[string]map[string]any{}}
 	covers := &memCovers{downloaded: map[string][]byte{}}
-	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US", MBContact: "a@b.c"} }
+	cfg := func() MetadataConfig {
+		return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US", MBContact: "a@b.c", Order: domain.DefaultSourceOrder(), TVDBEpisodeOrder: "aired"}
+	}
 	return NewMetadata(cfg, movies, music, meta, &memLib{lib: map[string]any{}}, covers, nil), meta, covers
 }
 
@@ -135,7 +138,9 @@ func TestBackgroundLookupsLeaveAMatchPickedByHand(t *testing.T) {
 		"d1": {"tmdb_kind": "tv", "tmdb_id": json.Number("1668"), "genres": []any{}, "season_checked": json.Number("1"),
 			"matched": byHand, "language": "en-US"},
 	}}
-	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US"} }
+	cfg := func() MetadataConfig {
+		return MetadataConfig{TMDBKey: "k", TMDBLanguage: "en-US", Order: domain.DefaultSourceOrder()}
+	}
 	cat := NewCatalog(discsScanner{d})
 	cat.Get(true)
 	m := NewMetadata(cfg, tmdb, &fakeMusic{}, meta, &memLib{lib: map[string]any{}},
@@ -304,7 +309,9 @@ func TestTheDiscPageExtras(t *testing.T) {
 	}}
 	meta := &memMeta{m: map[string]map[string]any{}}
 	covers := &memCovers{downloaded: map[string][]byte{}}
-	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR"} }
+	cfg := func() MetadataConfig {
+		return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR", Order: domain.DefaultSourceOrder(), TVDBEpisodeOrder: "aired"}
+	}
 	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Aliens"}
 	cat := NewCatalog(discsScanner{d})
 	cat.Get(true)
@@ -370,7 +377,9 @@ func TestFanartAndOMDbExtras(t *testing.T) {
 	}}
 	meta := &memMeta{m: map[string]map[string]any{}}
 	covers := &memCovers{downloaded: map[string][]byte{}}
-	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR"} }
+	cfg := func() MetadataConfig {
+		return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR", Order: domain.DefaultSourceOrder(), TVDBEpisodeOrder: "aired"}
+	}
 	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Aliens"}
 	cat := NewCatalog(discsScanner{d})
 	cat.Get(true)
@@ -382,11 +391,11 @@ func TestFanartAndOMDbExtras(t *testing.T) {
 	}
 	ratings := &fakeRatings{}
 	images := &fakeImages{}
-	m.UseExtras(art, ratings, images)
+	m.UseExtras(art, ratings, nil, images)
 
 	m.EnrichAll()
 	s := meta.Read("d1")
-	if s["imdb_id"] != "tt0090605" || s["ratings"] != nil || s["extra_sources"] != "fanart" {
+	if s["imdb_id"] != "tt0090605" || s["ratings"] != nil || !strings.HasPrefix(compat.Str(s["sources"]), "fanart|") {
 		t.Errorf("without an OMDb key: %v", s)
 	}
 	if s["fanart_logo"] != "https://f/pt.png" || s["fanart_backdrop"] != "https://f/bg.jpg" {
@@ -408,7 +417,7 @@ func TestFanartAndOMDbExtras(t *testing.T) {
 	m.EnrichAll()
 	s = meta.Read("d1")
 	r, _ := s["ratings"].(map[string]any)
-	if r["imdb"] != "8.4" || r["rotten_tomatoes"] != "97%" || r["metacritic"] != "84" || s["extra_sources"] != "fanart+omdb" {
+	if r["imdb"] != "8.4" || r["rotten_tomatoes"] != "97%" || r["metacritic"] != "84" || !strings.HasPrefix(compat.Str(s["sources"]), "fanart+omdb|") {
 		t.Errorf("with the ratings: %v", s)
 	}
 	if strings.Join(ratings.asked, ",") != "tt0090605" {
@@ -427,5 +436,86 @@ func TestFanartAndOMDbExtras(t *testing.T) {
 	m.EnrichAll()
 	if got := strings.Join(images.fetched, ","); got != "https://f/bg.jpg,https://f/pt.png" && got != "https://f/pt.png,https://f/bg.jpg" {
 		t.Errorf("fanart.tv's backdrop when TMDB has none: %v", got)
+	}
+}
+
+type fakeSeries struct {
+	info  *ports.SeriesInfo
+	eps   []ports.SeasonEpisode
+	asked []string
+}
+
+func (f *fakeSeries) Ready() bool { return true }
+func (f *fakeSeries) Series(id, lang string) (*ports.SeriesInfo, error) {
+	f.asked = append(f.asked, "series "+id+" "+lang)
+	return f.info, nil
+}
+func (f *fakeSeries) Season(id string, season int, order, lang string) ([]ports.SeasonEpisode, error) {
+	f.asked = append(f.asked, fmt.Sprintf("season %s %d %s %s", id, season, order, lang))
+	return f.eps, nil
+}
+
+func TestTheSourceOrder(t *testing.T) {
+	tmdb := &fakeTMDB{answers: map[string]string{
+		"/search/movie": `{"results": []}`,
+		"/search/tv":    `{"results": [{"id": 1437, "name": "Firefly", "first_air_date": "2002-09-20", "poster_path": "/f.jpg"}]}`,
+		"/tv/1437": `{"id": 1437, "name": "Firefly", "overview": "", "genres": [], "episode_run_time": [42],
+			"external_ids": {"tvdb_id": 78874}, "backdrop_path": "/bd.jpg", "images": {"logos": [{"file_path": "/en.png", "iso_639_1": "en"}]}}`,
+		"/tv/1437/season/1": `{"poster_path": "/s1.jpg", "episodes": [{"episode_number": 1, "name": "The Train Job"}]}`,
+		"/genre/movie/list": `{"genres": []}`,
+		"/genre/tv/list":    `{"genres": []}`,
+	}}
+	meta := &memMeta{m: map[string]map[string]any{}}
+	covers := &memCovers{downloaded: map[string][]byte{}}
+	order := domain.DefaultSourceOrder()
+	epOrder := "dvd"
+	cfg := func() MetadataConfig {
+		return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR", Order: order.Copy(), TVDBEpisodeOrder: epOrder}
+	}
+	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Firefly S01 D1"}
+	cat := NewCatalog(discsScanner{d})
+	cat.Get(true)
+	m := NewMetadata(cfg, tmdb, &fakeMusic{}, meta, &memLib{lib: map[string]any{}}, covers, cat)
+	series := &fakeSeries{info: &ports.SeriesInfo{Overview: "Uma nave.", InLanguage: true, Runtime: 44},
+		eps: []ports.SeasonEpisode{{N: 1, Name: "Serenity"}, {N: 2, Name: "O Roubo do Trem", Runtime: 43}}}
+	art := &fakeArt{logos: []ports.ArtImage{{URL: "https://f/pt.png", Lang: "pt"}}}
+	images := &fakeImages{}
+	m.UseExtras(art, nil, series, images)
+
+	// TMDB first: TVDB's synopsis only because TMDB has none in Portuguese, TMDB's episodes and runtime
+	m.EnrichAll()
+	s := meta.Read("d1")
+	eps, _ := s["episodes"].([]any)
+	if s["tvdb_id"] != "78874" || s["overview"] != "Uma nave." || compat.Int(s["runtime"]) != 42 || len(eps) != 1 || s["episodes_from"] != "tmdb" {
+		t.Errorf("TMDB first: %v", s)
+	}
+	if strings.Contains(strings.Join(series.asked, ","), "season") {
+		t.Errorf("TVDB's episodes asked for with TMDB's first: %v", series.asked)
+	}
+	if strings.Join(images.fetched, ",") != "https://f/pt.png" {
+		t.Errorf("the logo from fanart.tv first: %v", images.fetched)
+	}
+
+	// TVDB first, in the DVD order; TMDB's logo first: the details are fetched again for the new order
+	order.Details, order.Episodes, order.Logos = []string{"tvdb", "tmdb"}, []string{"tvdb", "tmdb"}, []string{"tmdb", "fanart"}
+	images.fetched, tmdb.images = nil, nil
+	m.EnrichAll()
+	s = meta.Read("d1")
+	eps, _ = s["episodes"].([]any)
+	if compat.Int(s["runtime"]) != 44 || len(eps) != 2 || s["episodes_from"] != "tvdb" || compat.Str(eps[1].(map[string]any)["name"]) != "O Roubo do Trem" {
+		t.Errorf("TVDB first: %v", s)
+	}
+	if !strings.Contains(strings.Join(series.asked, ","), "season 78874 1 dvd pt-BR") {
+		t.Errorf("TVDB asked for %v", series.asked)
+	}
+	if len(images.fetched) != 0 || !strings.Contains(strings.Join(tmdb.images, ","), "/en.png@w500") {
+		t.Errorf("the logo from TMDB first: %v %v", images.fetched, tmdb.images)
+	}
+
+	// TMDB's episodes left out, TVDB's gone too: none
+	order.Episodes = []string{}
+	m.EnrichAll()
+	if s := meta.Read("d1"); s["episodes"] != nil {
+		t.Errorf("no episode source: %v", s["episodes"])
 	}
 }

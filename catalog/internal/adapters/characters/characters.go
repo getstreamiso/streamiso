@@ -185,11 +185,8 @@ func (t *TVDB) login() (string, error) {
 	return t.token, nil
 }
 
-func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
-	if ref.Kind != "tv" || ref.TVDBID == "" {
-		return nil, nil
-	}
-	var data []byte
+// get calls the API with the login, logging in again once when the token expired. It gives nil for a 404.
+func (t *TVDB) get(path string) ([]byte, error) {
 	for try := 0; ; try++ {
 		token, err := t.login()
 		if err != nil {
@@ -197,7 +194,7 @@ func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
 		}
 		h := headers()
 		h["Authorization"] = "Bearer " + token
-		data, err = httpx.Get(t.API+"/series/"+url.PathEscape(ref.TVDBID)+"/extended?short=false", h, timeout, 8<<20)
+		data, err := httpx.Get(t.API+path, h, timeout, 8<<20)
 		var he *ports.HTTPError
 		if errors.As(err, &he) && he.Code == 401 && try == 0 {
 			t.mu.Lock()
@@ -208,10 +205,17 @@ func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
 		if notFound(err) {
 			return nil, nil
 		}
-		if err != nil {
-			return nil, err
-		}
-		break
+		return data, err
+	}
+}
+
+func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
+	if ref.Kind != "tv" || ref.TVDBID == "" {
+		return nil, nil
+	}
+	data, err := t.get("/series/" + url.PathEscape(ref.TVDBID) + "/extended?short=false")
+	if data == nil || err != nil {
+		return nil, err
 	}
 	var r struct {
 		Data struct {
