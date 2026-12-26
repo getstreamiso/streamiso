@@ -63,9 +63,9 @@ func TestSessionsAPI(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	s.catalog = app.NewCatalog(sessDiscs{})
 	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, s.catalog, nil)
-	s.sessions = app.NewPlayerSessions(
-		app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library),
-		app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library))
+	s.sessions = app.NewPlayerSessions(func() int { return 2 }, func(int) *app.Playback {
+		return app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
+	})
 	s.library.UsePlaying(s.sessions.OpenedBy)
 	h := s.Handler()
 	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")

@@ -39,6 +39,12 @@ type noMeta struct{}
 type oneDisc struct{}
 
 func newSessions(t *testing.T) (*PlayerSessions, *Catalog) {
+	s, catalog, _ := newSessionsOf(t, 2)
+	return s, catalog
+}
+
+// newSessionsOf: count is how many sessions the settings offer, which the test may change.
+func newSessionsOf(t *testing.T, n int) (*PlayerSessions, *Catalog, *int) {
 	t.Helper()
 	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {
@@ -47,8 +53,51 @@ func newSessions(t *testing.T) (*PlayerSessions, *Catalog) {
 	t.Cleanup(func() { db.Close() })
 	catalog := NewCatalog(twoDiscs{})
 	library := NewLibrary(db.Library(), noMeta{}, db.UserDiscs(), &memCovers{}, catalog, nil)
-	return NewPlayerSessions(NewPlayback(nil, &memState{}, db.UserDiscs(), nil, noVideo{}, catalog, library),
-		NewPlayback(nil, &memState{}, db.UserDiscs(), nil, noVideo{}, catalog, library)), catalog
+	count := &n
+	return NewPlayerSessions(func() int { return *count }, func(int) *Playback {
+		return NewPlayback(nil, &memState{}, db.UserDiscs(), nil, noVideo{}, catalog, library)
+	}), catalog, count
+}
+
+func TestHowManySessions(t *testing.T) {
+	s, catalog, count := newSessionsOf(t, 1)
+	heat, ran := catalog.Get(false).Get("d1"), catalog.Get(false).Get("d2")
+	ana := &domain.User{ID: 1, Name: "Ana"}
+	bia := &domain.User{ID: 2, Name: "Bia"}
+
+	if list := s.List(); len(list) != 1 || list[0].ID != "1" {
+		t.Fatalf("one session in the settings: %+v", list)
+	}
+	if _, err := s.Start(heat, false, nil, ana, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(ran, false, nil, bia, nil); err == nil {
+		t.Error("a second disc with one session")
+	}
+	// two in the settings: the second is made, and Bia plays in it
+	*count = 2
+	if out, err := s.Start(ran, false, nil, bia, nil); err != nil || out["session"] != "2" {
+		t.Fatalf("Bia with two sessions: %v %v", out, err)
+	}
+	// back to one: the second plays on, listed, until it is stopped; then it is gone and offered to no one
+	*count = 1
+	if list := s.List(); len(list) != 2 {
+		t.Errorf("one session in the settings, two playing: %+v", list)
+	}
+	if err := s.Stop("2"); err != nil {
+		t.Fatal(err)
+	}
+	if list := s.List(); len(list) != 1 {
+		t.Errorf("after stopping the second: %+v", list)
+	}
+	if _, err := s.Start(ran, false, nil, bia, nil); err == nil {
+		t.Error("the second session was offered again")
+	}
+	// a number past the limits is brought within them
+	*count = 0
+	if list := s.List(); len(list) != 1 {
+		t.Errorf("0 sessions: %+v", list)
+	}
 }
 
 type twoDiscs struct{}

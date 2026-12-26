@@ -7,7 +7,7 @@
 //
 // To play a disc it writes the image's path to a session's state file that the player container (libVLC, with
 // no window) watches, and drives it through that session's VLC-style remote-control port. The player plays a
-// disc in each of its sessions (PLAYER_SESSIONS) at once. The player streams the picture
+// disc in each of its sessions at once (as many as the settings say). The player streams the picture
 // over WebRTC, and as plain HLS video for TVs whose WebRTC cannot connect.
 //
 // This file only puts the pieces together: the adapters (internal/adapters) behind the ports
@@ -95,17 +95,14 @@ func main() {
 	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
 	// The player's sessions, each with its own state files, remote-control port and plain video.
 	admin := func() string { _, admin := cfg.PlayerPasswords(); return admin }
-	playbacks := make([]*app.Playback, cfg.Sessions)
-	for i := range playbacks {
-		n := i + 1
+	sessions := app.NewPlayerSessions(func() int { return settings.Get().PlayerSessions }, func(n int) *app.Playback {
 		video := playerapi.New(filepath.Join(cfg.HLSDir, strconv.Itoa(n)), cfg.PlayerInternalURL+"/"+strconv.Itoa(n), admin)
-		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+i, 2*time.Second), store.Session(n), db.UserDiscs(),
+		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+n-1, 2*time.Second), store.Session(n), db.UserDiscs(),
 			store.Covers(), video, catalog, library)
 		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
 		p.UseDVDMenus(dvd)
-		playbacks[i] = p
-	}
-	sessions := app.NewPlayerSessions(playbacks...)
+		return p
+	})
 	library.UsePlaying(sessions.OpenedBy)
 	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
 	var frames ports.Frames

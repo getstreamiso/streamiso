@@ -193,6 +193,7 @@ The settings live in the database, and change only from the settings screen or t
 | `stream_fps` | Frames per second, 10 to 60 |
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
 | `encoder_threads`, `stream_keyint` | Encoder threads (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
+| `player_sessions` | How many discs may play at once (1 to 8), each in a session of its own; the encoder threads are split between the ones playing |
 | `h264_profile` | One of `choices.h264_profile` |
 | `deinterlace` | One of `choices.deinterlace` (`off` for none) |
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
@@ -545,8 +546,9 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 ## Sessions
 
 A **session** is a disc playing on the player, with who opened it and who is watching. The player plays a disc in
-each of its sessions at once, each with its own libVLC and encoder: `"1"`, `"2"`... (`PLAYER_SESSIONS` in the
-compose file, 2 unless set), always there (with `disc: null` while nothing is open). Another id answers
+each of its sessions at once, each with its own libVLC and encoder: `"1"`, `"2"`... (the settings'
+`player_sessions`, 2 unless changed), always there (with `disc: null` while nothing is open). With fewer in the
+settings, a session past them that plays a disc stays listed until it is stopped. Another id answers
 `404 no_such_session`. A client plays a disc with `POST /api/play/<disc>`, which picks the session, and then uses
 the one it names.
 
