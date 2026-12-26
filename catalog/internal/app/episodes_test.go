@@ -46,7 +46,7 @@ func TestEpisodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	noKey := NewMetadata(func() MetadataConfig { return MetadataConfig{} }, nil, nil, meta, lib, &memCovers{}, cat)
-	l := NewLibrary(lib, meta, db.UserDiscs(), &memCovers{}, &memState{}, cat, noKey)
+	l := NewLibrary(lib, meta, db.UserDiscs(), &memCovers{}, cat, noKey)
 	l.UseDVD(seriesDiscs{})
 
 	numbers := func(d *domain.Disc) (out []int, playAll any) {

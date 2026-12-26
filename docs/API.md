@@ -140,9 +140,9 @@ An app (a TV, a phone) talks to the API as a browser page of another origin, or 
    the login, until the user logs the device out (from the account page) or it goes unused for a year.
 3. Send it on every call as `Authorization: Bearer <token>`. A `401` means the login ended: ask for the password
    again. `POST /api/auth/logout` with it ends it.
-4. Covers (`/api/cover/<id>`) and the plain video (`/api/hls/...`) are loaded by `<img>` and `<video>`, which
+4. Covers (`/api/cover/<id>`) and the plain video (`/api/sessions/<id>/hls/...`) are loaded by `<img>` and `<video>`, which
    cannot send the header: add `t=<media_token>` to their URLs. A media token is good for 24 hours and opens only
-   those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/sessions/main/hls` answers
+   those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/sessions/<id>/hls` answers
    carries one already, and the playlist it names passes it on to its segments.
 
 ### Finding servers
@@ -360,15 +360,15 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 ## The playback flow
 
 1. `GET /api/discs` to list the library.
-2. `POST /api/sessions/main/play/<id>` to open a disc. The state file changes, and the player container starts VLC with the
+2. `POST /api/play/<id>` to open a disc; the answer's `session` is the session it plays in (below: `<s>`). The state file changes, and the player container starts VLC with the
    disc **paused**, so nothing is lost while the client connects.
-3. `GET /api/sessions/main` to learn the video stream URL (`player.url`; for audio CDs, the track list too).
+3. `GET /api/sessions/<s>` to learn the video stream URL (`player.url`; for audio CDs, the track list too).
 4. Show the stream (an `<iframe>` with that URL, see [The video stream](#the-video-stream)).
 5. Once the video is connected, send `{"action": "resume_apply"}` if the disc has something to resume, then
    `{"action": "start"}`. Both are safe to send more than once.
-6. Poll `GET /api/sessions/main/status` about once per second for the position, and send commands to
-   `POST /api/sessions/main/command`.
-7. `POST /api/sessions/main/stop` when leaving the player (this closes VLC and clears the screen).
+6. Poll `GET /api/sessions/<s>/status` about once per second for the position, and send commands to
+   `POST /api/sessions/<s>/command`.
+7. `POST /api/sessions/<s>/stop` when leaving the player (this closes VLC and clears the screen).
 
 ## Library
 
@@ -544,14 +544,15 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 
 ## Sessions
 
-A **session** is a disc playing on a player, with who opened it and who is watching. There is one player, so one
-session, `main`, always there (with `disc: null` while nothing is open); the routes name it all the same, so that
-more players can come without new ones. Another id answers `404 no_such_session`. The routes of before still work,
-as shortcuts for `main`: `POST /api/play/<disc>`, `POST /api/stop`, `GET /api/player`, `GET /api/player/status`,
-`POST /api/player/cmd` and `POST /api/stream/hls`.
+A **session** is a disc playing on the player, with who opened it and who is watching. The player plays a disc in
+each of its sessions at once, each with its own libVLC and encoder: `"1"`, `"2"`... (`PLAYER_SESSIONS` in the
+compose file, 2 unless set), always there (with `disc: null` while nothing is open). Another id answers
+`404 no_such_session`. A client plays a disc with `POST /api/play/<disc>`, which picks the session, and then uses
+the one it names.
 
 | Route | What it does |
 |---|---|
+| `POST /api/play/<disc>` | Opens a disc in the session it picks (below) |
 | `GET /api/sessions` | `{"sessions": [...]}` (below) |
 | `GET /api/sessions/<id>` | One session, with `player`: what is open, as [below](#get-apisessionsid) |
 | `POST /api/sessions/<id>/play/<disc>` | Opens a disc in it (below) |
@@ -559,12 +560,13 @@ as shortcuts for `main`: `POST /api/play/<disc>`, `POST /api/stop`, `GET /api/pl
 | `POST /api/sessions/<id>/command` | A player command (below) |
 | `POST /api/sessions/<id>/stop` | Closes the disc |
 | `POST /api/sessions/<id>/hls` | Starts the plain video (below) |
+| `GET /api/sessions/<id>/hls/<file>` | The plain video's files (below) |
 
 A session:
 
 ```json
 {
-  "id": "main",
+  "id": "1",
   "disc": {"id": "3dca5f54c298", "title": "Heat", "kind": "dvd"},
   "opened_by": {"user": {"id": 1, "name": "Ana"}, "at": 1798112825},
   "viewers": [
@@ -579,9 +581,12 @@ login (as in the [list of devices](#accounts)), `null` for a media token.
 
 ## Playing
 
-### `POST /api/sessions/<id>/play/<disc>`
+### `POST /api/play/<disc>`, `POST /api/sessions/<id>/play/<disc>`
 
-(Before: `POST /api/play/<disc>`.)
+`POST /api/play/<disc>` picks the session: the one the same login opened a disc in that is still open (the next
+episode replaces the one playing), else the first idle one. With every session playing something it answers
+`409 no_free_session`: a disc has to be stopped first. `POST /api/sessions/<id>/play/<disc>` opens the disc in
+that session, whatever plays in it.
 
 Body (optional): `{"resume": true}` to continue where it was left (5 seconds earlier). Without it, the disc
 starts over and any saved position is cleared.
@@ -591,10 +596,11 @@ A DVD image can open at a title, and a chapter of it, instead: `{"title": 2}` or
 a Blu-ray or CD, answers 400 `no_such_title`.
 
 ```json
-{ "player_url": "/player", "title": "Disc title", "kind": "dvd", "format": null }
+{ "session": "1", "player_url": "/player?session=1", "title": "Disc title", "kind": "dvd", "format": null }
 ```
 
-`player_url` is the built-in web player page; another client can ignore it.
+`session` is the session it plays in: the routes of `/api/sessions/<id>` drive it from then on. `player_url` is
+the built-in web player page; another client can ignore it.
 
 `format` is `"bluray"` for a Blu-ray image, else `null`. A Blu-ray's `kind` is `"dvd"`: it plays the same way, with
 its menus. It never resumes (`resume` is ignored). The `menu` command opens the disc's pop-up menu, and `return`
@@ -602,11 +608,11 @@ answers 400.
 
 ### `GET /api/sessions/<id>`
 
-The session (above), and in `player` what is open now (before: `GET /api/player`, which gives `player` alone):
+The session (above), and in `player` what is open now:
 
 ```json
 {
-  "url": "http://192.168.0.10:8081/?usr=tv&pwd=streamiso&cast=1",
+  "url": "http://192.168.0.10:8081/1/?usr=tv&pwd=streamiso&cast=1",
   "title": "Disc title",
   "id": "3dca5f54c298",
   "kind": "dvd",
@@ -625,8 +631,6 @@ the automatic one), `year`, `season` and `disc` (the grouping fields, as in the 
 reached at (or set the settings' `player_url`). It contains the player password; it is meant for the viewer.
 
 ### `GET /api/sessions/<id>/status`
-
-(Before: `GET /api/player/status`.)
 
 Poll it about once a second. VLC takes a few seconds to start after `play`, during which you get
 `{"state": "offline"}`. With nothing open: `{"state": "idle"}`.
@@ -666,8 +670,6 @@ where you stopped" work.
 
 ### `POST /api/sessions/<id>/command`
 
-(Before: `POST /api/player/cmd`.)
-
 Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "..."}` with `400` (bad input),
 `409` (nothing is playing) or `503` (VLC is not ready yet, try again).
 
@@ -689,24 +691,20 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 
 ### `POST /api/sessions/<id>/stop`
 
-(Before: `POST /api/stop`.)
-
 Closes the disc and clears the screen, and stops the plain video if it runs. Returns `{"ok": true}`.
 
 ### `POST /api/sessions/<id>/hls`
-
-(Before: `POST /api/stream/hls`.)
 
 Plain video for a client whose WebRTC cannot connect to the player (see [Plain video](#plain-video-hls) below). Starts it,
 or keeps it if it runs, and answers once two segments are ready, usually in about 5 seconds:
 
 ```json
-{ "url": "/api/hls/index.m3u8?t=1.1798113020.Xc3..." }
+{ "url": "/api/sessions/1/hls/index.m3u8?t=1.1798113020.Xc3..." }
 ```
 
 `501` when the server is not set up for it, `502` when the player refused, `504` when no segment came in 10 seconds.
 
-### `GET /api/hls/<file>`
+### `GET /api/sessions/<id>/hls/<file>`
 
 The plain video's playlist (`index.m3u8`) and its segments (`seg00042.ts`). Each request counts as watching: once no
 file has been fetched for 30 seconds, the server stops the plain video. Like the covers, they need the cookie or a
@@ -719,7 +717,7 @@ media token (`?t=`); a playlist asked with one names its segments with it.
 ## The video stream
 
 The picture and sound are not part of this API. They are a WebRTC stream served by the player container. Show
-them with an `<iframe src="<player.url of GET /api/sessions/main>">`: the URL opens the player's stream page
+them with an `<iframe src="<player.url of GET /api/sessions/<id>>">`: the URL opens the player's stream page
 ([`www/index.html`](https://github.com/getstreamiso/streamiso-player/blob/master/www/index.html) of streamiso-player, plain ES5 for old TV browsers), which holds nothing but the
 picture. It sends its offer to the player in one request (`POST /api/webrtc/offer` on the player's port, with the
 password from the URL) and gets the answer back.
@@ -738,7 +736,7 @@ The stream page talks to the page that embeds it with `postMessage`. Every messa
 | `{streamiso: true, type: "start"}` | Send it from a real user gesture (a tap or key press). The stream page focuses the video and unmutes. This is what makes the DVD menu answer to the keyboard without clicking the picture first |
 
 When the browser blocks sound, the stream page shows a play button; any click, tap or key on the page turns the sound
-on. Clicks on the picture do not reach the disc menu. Drive everything else through `POST /api/sessions/main/command`.
+on. Clicks on the picture do not reach the disc menu. Drive everything else through `POST /api/sessions/<id>/command`.
 
 ### Plain video (HLS)
 
@@ -748,9 +746,9 @@ an ordinary video stream with its own player.
 
 For them, the player writes the same picture and sound as HLS segments of one second, in a volume it shares with the
 catalog: the very H.264 of the WebRTC stream, and the sound as AAC. It is off until a client asks for it with
-`POST /api/sessions/main/hls`, and the catalog stops it when the disc is closed or nobody fetches it for 30 seconds.
+`POST /api/sessions/<id>/hls`, and the catalog stops it when the disc is closed or nobody fetches it for 30 seconds.
 
 Give the URL to the TV's `<video>` element. Everything else works as with WebRTC: commands go through
-`POST /api/sessions/main/command`. The picture arrives about 5 seconds late (measured on a webOS 3 TV, whose player keeps about
+`POST /api/sessions/<id>/command`. The picture arrives about 5 seconds late (measured on a webOS 3 TV, whose player keeps about
 2.5 seconds of buffer), so DVD menus answer slowly but films play normally.
 

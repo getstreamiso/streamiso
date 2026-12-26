@@ -18,9 +18,10 @@ const Version = "0.7.0"
 type Config struct {
 	MediaRoot         string // the folder Docker mounts the discs at; the libraries are inside it
 	DataDir           string
-	StateFile         string
+	StateDir          string // the catalog's files for the player: settings.json, and a folder per session
+	Sessions          int    // how many discs the player plays at once (PLAYER_SESSIONS, the player's own)
 	VLCHost           string
-	VLCPort           int
+	VLCPort           int    // session 1's rc port; session n's is VLCPort + n - 1
 	PlayerPort        string // the port browsers reach the player's stream page at
 	PlayerUser        string
 	PlayerInternalURL string
@@ -65,11 +66,17 @@ func cleanPath(p string) string {
 
 func Load() (Config, error) {
 	var c Config
+	var err error
 	c.MediaRoot = filepath.ToSlash(cleanPath(env("MEDIA_MOUNT", "/media")))
 	c.DataDir = cleanPath(env("DATA_DIR", "/data"))
-	c.StateFile = cleanPath(env("STATE_FILE", "/state/current"))
+	c.StateDir = cleanPath(env("STATE_DIR", "/state"))
+	c.Sessions, err = strconv.Atoi(env("PLAYER_SESSIONS", "2"))
+	if err != nil || c.Sessions < 1 {
+		return c, fmt.Errorf("PLAYER_SESSIONS: a number from 1, not %q", env("PLAYER_SESSIONS", "2"))
+	}
 	c.VLCHost = env("VLC_RC_HOST", "player")
-	port, err := strconv.Atoi(env("VLC_RC_PORT", "4212"))
+	var port int
+	port, err = strconv.Atoi(env("VLC_RC_PORT", "4212"))
 	if err != nil {
 		return c, fmt.Errorf("VLC_RC_PORT: %v", err)
 	}

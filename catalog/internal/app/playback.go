@@ -468,7 +468,7 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 	if err := p.state.Write(d.State, options...); err != nil {
 		return nil, err
 	}
-	return map[string]any{"player_url": "/player", "title": p.library.ShownTitle(d), "kind": d.Kind, "format": formatView(d)}, nil
+	return map[string]any{"title": p.library.ShownTitle(d), "kind": d.Kind, "format": formatView(d)}, nil
 }
 
 // Stop closes the disc, and the plain video if it runs.
@@ -655,19 +655,19 @@ func (p *Playback) Command(payload map[string]any) error {
 	return err
 }
 
-// StartPlainVideo starts the plain video (HLS) if needed and gives its URL once it can be played.
-func (p *Playback) StartPlainVideo() (string, error) {
+// StartPlainVideo starts the plain video (HLS) if needed, and returns once it can be played.
+func (p *Playback) StartPlainVideo() error {
 	if !p.video.Available() {
-		return "", fail(501, "hls_not_set", "Plain video is not set up on this server: see HLS in the README")
+		return fail(501, "hls_not_set", "Plain video is not set up on this server: see HLS in the README")
 	}
 	if err := p.video.Start(); err != nil {
 		log.Printf("WARNING: Plain video: %v", err)
-		return "", fail(502, "hls_failed", err.Error())
+		return fail(502, "hls_failed", err.Error())
 	}
 	if !p.video.WaitReady(10 * time.Second) {
-		return "", fail(504, "hls_timeout", "The plain video did not start")
+		return fail(504, "hls_timeout", "The plain video did not start")
 	}
-	return "/api/hls/index.m3u8", nil
+	return nil
 }
 
 // PlainVideoFile is a file of the plain video, or "" if there is no such file.

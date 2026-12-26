@@ -61,11 +61,12 @@ func TestSessionsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	state := &sessState{}
 	s.catalog = app.NewCatalog(sessDiscs{})
-	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, state, s.catalog, nil)
-	s.playback = app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
-	s.sessions = app.NewPlayerSessions(s.playback)
+	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, s.catalog, nil)
+	s.sessions = app.NewPlayerSessions(
+		app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library),
+		app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library))
+	s.library.UsePlaying(s.sessions.OpenedBy)
 	h := s.Handler()
 	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
@@ -73,30 +74,32 @@ func TestSessionsAPI(t *testing.T) {
 	tv := field(t, body, "token").(string)
 
 	body = mustGet(t, h, "/api/sessions", admin)
-	if field(t, body, "sessions", "0", "id") != "main" || field(t, body, "sessions", "0", "disc") != nil {
+	if field(t, body, "sessions", "0", "id") != "1" || field(t, body, "sessions", "1", "id") != "2" ||
+		field(t, body, "sessions", "0", "disc") != nil {
 		t.Fatalf("the sessions while idle: %s", body)
 	}
-	if code, body, _ := call(h, "GET", "/api/sessions/other", "", admin); code != 404 || !strings.Contains(body, "no_such_session") {
+	if code, body, _ := call(h, "GET", "/api/sessions/3", "", admin); code != 404 || !strings.Contains(body, "no_such_session") {
 		t.Errorf("an unknown session: %d %s", code, body)
 	}
-	if code, body, _ := call(h, "POST", "/api/sessions/other/play/d1", "{}", admin); code != 404 || !strings.Contains(body, "no_such_session") {
+	if code, body, _ := call(h, "POST", "/api/sessions/3/play/d1", "{}", admin); code != 404 || !strings.Contains(body, "no_such_session") {
 		t.Errorf("playing in an unknown session: %d %s", code, body)
 	}
-	if code, body, _ := call(h, "POST", "/api/sessions/main/command", `{"action":"pause"}`, admin); code != 409 || !strings.Contains(body, "nothing_playing") {
+	if code, body, _ := call(h, "POST", "/api/sessions/1/command", `{"action":"pause"}`, admin); code != 409 || !strings.Contains(body, "nothing_playing") {
 		t.Errorf("a command with nothing open: %d %s", code, body)
 	}
 
-	// Ana opens a disc in the session; the TV (Bia's) and Ana's browser watch it
-	if code, body, _ := call(h, "POST", "/api/sessions/main/play/d1", "{}", admin); code != 200 || field(t, body, "title") == nil {
+	// Ana opens a disc: the first session; the TV (Bia's) and Ana's browser watch it
+	if code, body, _ := call(h, "POST", "/api/play/d1", "{}", admin); code != 200 || field(t, body, "title") == nil ||
+		field(t, body, "session") != "1" || field(t, body, "player_url") != "/player?session=1" {
 		t.Fatalf("playing: %d %s", code, body)
 	}
-	if code, body, _ := callApp(h, "GET", "/api/sessions/main/status", "", "null", tv, ""); code != 200 || field(t, body, "state") != "playing" {
+	if code, body, _ := callApp(h, "GET", "/api/sessions/1/status", "", "null", tv, ""); code != 200 || field(t, body, "state") != "playing" {
 		t.Fatalf("the TV asking for the state: %d %s", code, body)
 	}
-	mustGet(t, h, "/api/player/status", admin) // the route of before counts too
-	body = mustGet(t, h, "/api/sessions/main", admin)
+	mustGet(t, h, "/api/sessions/1/status", admin)
+	body = mustGet(t, h, "/api/sessions/1", admin)
 	if field(t, body, "disc", "id") != "d1" || field(t, body, "opened_by", "user", "name") != "Ana" ||
-		field(t, body, "player", "id") != "d1" || field(t, body, "player", "url") == nil {
+		field(t, body, "player", "id") != "d1" || !strings.Contains(field(t, body, "player", "url").(string), ":8081/1/?") {
 		t.Errorf("the session playing: %s", body)
 	}
 	viewers := field(t, body, "viewers").([]any)
@@ -111,14 +114,26 @@ func TestSessionsAPI(t *testing.T) {
 		t.Errorf("the splash screen's fields: %s", body)
 	}
 
-	// the routes of before are the session "main"
-	if body := mustGet(t, h, "/api/player", admin); field(t, body, "id") != "d1" {
-		t.Errorf("GET /api/player: %s", body)
+	// the TV starts another disc: the second session, its stream page under /2/; then neither has room
+	if code, body, _ := callApp(h, "POST", "/api/play/d1", "{}", "null", tv, ""); code != 200 || field(t, body, "session") != "2" {
+		t.Fatalf("the TV playing: %d %s", code, body)
 	}
-	if code, body, _ := callApp(h, "POST", "/api/stop", "{}", "null", tv, ""); code != 200 {
-		t.Fatalf("stopping with the route of before: %d %s", code, body)
+	if body := mustGet(t, h, "/api/sessions/2", admin); !strings.Contains(field(t, body, "player", "url").(string), ":8081/2/?") {
+		t.Errorf("the second session's stream page: %s", body)
 	}
-	if body := mustGet(t, h, "/api/sessions/main", admin); field(t, body, "disc") != nil || field(t, body, "opened_by") != nil {
+	_, body, _ = call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2"}`, admin)
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","name":"cris","password":"pass2","device":"Tablet"}`, "null", "", "")
+	cris := field(t, body, "token").(string)
+	if code, body, _ := callApp(h, "POST", "/api/play/d1", "{}", "null", cris, ""); code != 409 || !strings.Contains(body, "no_free_session") {
+		t.Errorf("a third disc: %d %s", code, body)
+	}
+	if code, body, _ := callApp(h, "POST", "/api/sessions/2/stop", "{}", "null", tv, ""); code != 200 {
+		t.Fatalf("stopping: %d %s", code, body)
+	}
+	if body := mustGet(t, h, "/api/sessions/2", admin); field(t, body, "disc") != nil || field(t, body, "opened_by") != nil {
 		t.Errorf("the session after stopping: %s", body)
+	}
+	if code, body, _ := callApp(h, "POST", "/api/play/d1", "{}", "null", cris, ""); code != 200 || field(t, body, "session") != "2" {
+		t.Errorf("a disc once the second session is free: %d %s", code, body)
 	}
 }
