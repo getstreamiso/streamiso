@@ -73,3 +73,29 @@ func TestActivityLog(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestStats(t *testing.T) {
+	s, db := newAuthServerDB(t, config.Config{})
+	activity := app.NewActivityLog(db, db, func() int { return 90 })
+	s.accounts.UseActivity(activity)
+	s.UseActivity(activity)
+	h := s.Handler()
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	ana, _ := db.UserByID(1)
+	activity.Record(ana, domain.ActivityPlay, &domain.Disc{ID: "heat", Title: "HEAT"}, "", app.Client{})
+	activity.Record(ana, domain.ActivityFinished, &domain.Disc{ID: "heat", Title: "HEAT"}, "", app.Client{})
+
+	code, body, _ := call(h, "GET", "/api/stats?days=7&tz=180", "", admin)
+	var out struct {
+		Stats   app.Stats `json:"stats"`
+		Periods []int     `json:"periods"`
+	}
+	_ = json.Unmarshal([]byte(body), &out)
+	if code != 200 || out.Stats.Plays != 1 || out.Stats.Finished != 1 || len(out.Stats.ByDay) != 7 ||
+		out.Stats.ByDay[6].Plays != 1 || len(out.Stats.Discs) != 1 || out.Stats.Discs[0].Title != "HEAT" || len(out.Periods) != 3 {
+		t.Errorf("%d %s", code, body)
+	}
+	if code, _, _ := call(h, "GET", "/api/stats?days=5", "", admin); code != 400 {
+		t.Errorf("a made-up period: %d", code)
+	}
+}

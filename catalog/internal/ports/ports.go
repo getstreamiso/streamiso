@@ -51,6 +51,7 @@ type ActivityStore interface {
 	AddActivity(a *domain.Activity) error
 	Activity(f domain.ActivityFilter) (lines []domain.Activity, more bool, err error) // newest first
 	DeleteActivityBefore(at int64) (int64, error)                                     // how many lines went
+	ActivitySince(at int64, kinds []string) ([]domain.Activity, error)                // oldest first
 }
 
 // Playlists holds the users' playlists (see domain.Playlist).

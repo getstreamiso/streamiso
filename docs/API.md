@@ -273,6 +273,25 @@ to its end), `watched`, `unwatched`, `edit`, `match`, `episodes`, `cover` (`deta
 name), `key_deleted`, `device_removed` and `task_run` (`detail`: the task's id). The settings'
 `activity_days` (1 to 3650, 90 by default) is how long a line is kept.
 
+### Statistics
+
+`GET /api/stats?days=30&tz=180` (administrators only) counts the activity log's `play` and `finished` lines of
+the last `days` (7, 30 or 90; another is `400 bad_period`), by the viewer's days and hours: `tz` is their offset
+from UTC in minutes, as JavaScript's `getTimezoneOffset()` (180 in Brasília).
+
+```json
+{ "periods": [7, 30, 90],
+  "stats": { "days": 30, "kept": 90, "plays": 144, "finished": 65, "viewers": 3, "titles": 12,
+    "by_day": [ { "day": "2026-11-27", "plays": 10, "finished": 5 } ],
+    "by_hour": [2, 2, 0, "... 24 counts of plays"],
+    "users": [ { "user_id": 1, "user": "Ana", "plays": 61, "finished": 30 } ],
+    "discs": [ { "disc": "3dca5f54c298", "title": "Heat", "plays": 18, "finished": 6, "viewers": 2 } ] } }
+```
+
+`by_day` has every day of the period, oldest first; `users` and `discs` (the 10 most played) are by plays.
+`viewers` counts the users who played something, `titles` the discs played; a playlist counts as a play with no
+disc. `kept` is the settings' `activity_days`: the statistics reach no further back.
+
 ## Who may call the API
 
 Browsers name the page behind a request in its `Origin` header, and the API uses it so that another website,
