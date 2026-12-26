@@ -48,7 +48,7 @@ func TestPersonPage(t *testing.T) {
 	cat := NewCatalog(discsScanner{heat, other})
 	cat.Get(true)
 	m.catalog = cat
-	l := NewLibrary(&memLib{lib: map[string]any{}}, meta, nil, &memCovers{}, nil, cat, m)
+	l := NewLibrary(&memLib{lib: map[string]any{}}, meta, nil, &memCovers{}, cat, m)
 
 	p, err := l.Person("1", func(*domain.Disc) bool { return true })
 	if err != nil {

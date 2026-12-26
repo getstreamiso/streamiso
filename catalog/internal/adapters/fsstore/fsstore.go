@@ -1,5 +1,6 @@
 // Package fsstore keeps the catalog's files: meta/<id>.json (what the lookups found), the covers, and the state
-// file the player container watches. It implements ports.Metadata, Covers and PlayerState. The user's own data
+// files the player container watches (a session's own, and the settings of all). It implements ports.Metadata,
+// Covers, PlayerState and PlayerSettings. The user's own data
 // (the edits, where each disc was left) is in the database (sqlitestore).
 package fsstore
 
@@ -87,18 +88,22 @@ func (m *Metadata) Has(id string) bool {
 
 // ---------------------------------------------------------------------------------- state file
 
-// State is the ports.PlayerState of this store.
-func (s *Store) State() *State { return (*State)(s) }
+// Session is the ports.PlayerState of the player's session n (from 1): the files of STATE_DIR/<n>/, and what the
+// player writes for it in the player-info volume's <n>/.
+func (s *Store) Session(n int) *State {
+	id := strconv.Itoa(n)
+	return &State{dir: filepath.Join(s.cfg.StateDir, id), info: filepath.Join(s.cfg.PlayerInfoDir, id)}
+}
 
-type State Store
+type State struct{ dir, info string }
 
-// Write writes what to open on the file's first line, then each option on a line of its own.
+// Write writes what to open on the file "current"'s first line, then each option on a line of its own.
 func (st *State) Write(value string, options ...string) error {
-	return writeFile(st.cfg.StateFile, []byte(strings.Join(append([]string{value}, options...), "\n")))
+	return writeFile(filepath.Join(st.dir, "current"), []byte(strings.Join(append([]string{value}, options...), "\n")))
 }
 
 func (st *State) Read() string {
-	data, err := os.ReadFile(st.cfg.StateFile)
+	data, err := os.ReadFile(filepath.Join(st.dir, "current"))
 	if err != nil {
 		return ""
 	}
@@ -109,7 +114,7 @@ func (st *State) Read() string {
 // BlurayTracks reads bluray-tracks.json, which the player's launcher writes to the player-info volume when it
 // opens a Blu-ray: {"iso": path, "audio": [codes], "subtitles": [codes]}. ok is false if it is about another disc.
 func (st *State) BlurayTracks(iso string) (audio, subtitles []string, ok bool) {
-	data, err := os.ReadFile(filepath.Join(st.cfg.PlayerInfoDir, "bluray-tracks.json"))
+	data, err := os.ReadFile(filepath.Join(st.info, "bluray-tracks.json"))
 	if err != nil {
 		return nil, nil, false
 	}
@@ -124,19 +129,24 @@ func (st *State) BlurayTracks(iso string) (audio, subtitles []string, ok bool) {
 	return v.Audio, v.Subtitles, true
 }
 
-// WriteSettings writes settings.json next to the state file, for the player (ports.PlayerSettings).
-func (st *State) WriteSettings(v map[string]any) error {
+// PlayerSettings is the ports.PlayerSettings of this store: STATE_DIR/settings.json, for every session.
+func (s *Store) PlayerSettings() *PlayerSettings { return (*PlayerSettings)(s) }
+
+type PlayerSettings Store
+
+// WriteSettings writes settings.json, for the player.
+func (ps *PlayerSettings) WriteSettings(v map[string]any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(filepath.Dir(st.cfg.StateFile), "settings.json"), append(data, '\n'))
+	return writeFile(filepath.Join(ps.cfg.StateDir, "settings.json"), append(data, '\n'))
 }
 
-// Signal writes "<sequence> <command>" to the file "command" next to the state file. The sequence (the time
+// Signal writes "<sequence> <command>" to the file "command" next to "current". The sequence (the time
 // in nanoseconds) makes each request new, so the player runs it once even if the same command repeats.
 func (st *State) Signal(command string) error {
-	path := filepath.Join(filepath.Dir(st.cfg.StateFile), "command")
+	path := filepath.Join(st.dir, "command")
 	return writeFile(path, []byte(strconv.FormatInt(time.Now().UnixNano(), 10)+" "+command+"\n"))
 }
 

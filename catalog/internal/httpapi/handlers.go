@@ -393,6 +393,7 @@ func (s *Server) handlePosterSet(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------------------------- playback
 
+// handlePlay opens a disc: in the session the route names, or (POST /api/play/<disc>) in the one it picks.
 func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)
 	if d == nil {
@@ -413,7 +414,14 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 		}
 		start = &app.StartAt{Title: title, Chapter: chapter}
 	}
-	out, err := s.sessions.Play(sessionID(r), d, payload != nil && compat.Truthy(payload["resume"]), start, userOf(r))
+	resume := payload != nil && compat.Truthy(payload["resume"])
+	var out map[string]any
+	var err error
+	if sid := sessionID(r); sid != "" {
+		out, err = s.sessions.Play(sid, d, resume, start, userOf(r), sessionOf(r))
+	} else {
+		out, err = s.sessions.Start(d, resume, start, userOf(r), sessionOf(r))
+	}
 	if err != nil {
 		answerError(w, err)
 		return
@@ -438,12 +446,12 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// streamURL is the address of the player's stream page, as the client reaches the server.
-func (s *Server) streamURL(r *http.Request) string {
+// streamURL is the address of a session's stream page, as the client reaches the server.
+func (s *Server) streamURL(sid string, r *http.Request) string {
 	viewer, _ := s.cfg.PlayerPasswords()
 	query := "usr=" + url.QueryEscape(s.cfg.PlayerUser) + "&pwd=" + url.QueryEscape(viewer) + "&cast=1"
 	if public := s.settings.Get().PlayerURL; public != "" {
-		return public + "/?" + query
+		return public + "/" + sid + "/?" + query
 	}
 	host := r.Host
 	if at := strings.LastIndex(host, "@"); at >= 0 {
@@ -463,20 +471,12 @@ func (s *Server) streamURL(r *http.Request) string {
 	if strings.Contains(host, ":") { // IPv6
 		host = "[" + host + "]"
 	}
-	return "http://" + host + ":" + s.cfg.PlayerPort + "/?" + query
+	return "http://" + host + ":" + s.cfg.PlayerPort + "/" + sid + "/?" + query
 }
 
-func (s *Server) handlePlayer(w http.ResponseWriter, r *http.Request) {
-	p := s.player(w, r)
-	if p == nil {
-		return
-	}
-	writeJSON(w, 200, s.playerInfo(p, r))
-}
-
-func (s *Server) playerInfo(p *app.Playback, r *http.Request) map[string]any {
+func (s *Server) playerInfo(p *app.Playback, sid string, r *http.Request) map[string]any {
 	out := p.Info()
-	out["url"] = s.streamURL(r)
+	out["url"] = s.streamURL(sid, r)
 	return out
 }
 
@@ -490,7 +490,7 @@ func (s *Server) handlePlayerStatus(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		panic(err)
 	}
-	s.sessions.Watching(userOf(r), sessionOf(r))
+	s.sessions.Watching(sessionID(r), userOf(r), sessionOf(r))
 	writeJSON(w, 200, st)
 }
 
@@ -519,17 +519,22 @@ func (s *Server) handleStreamHLS(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
-	u, err := p.StartPlainVideo()
-	if err != nil {
+	if err := p.StartPlainVideo(); err != nil {
 		answerError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"url": u + "?t=" + url.QueryEscape(s.accounts.MediaToken(userOf(r).ID))})
+	writeJSON(w, 200, map[string]any{"url": "/api/sessions/" + sessionID(r) + "/hls/index.m3u8?t=" +
+		url.QueryEscape(s.accounts.MediaToken(userOf(r).ID))})
 }
 
 func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	p := s.playback.PlainVideoFile(name)
+	pb, err := s.sessions.Playback(sessionID(r))
+	if err != nil {
+		htmlError(w, 404)
+		return
+	}
+	p := pb.PlainVideoFile(name)
 	if p == "" {
 		htmlError(w, 404)
 		return

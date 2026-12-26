@@ -27,7 +27,6 @@ type Server struct {
 	catalog  *app.Catalog
 	library  *app.Library
 	metadata *app.Metadata
-	playback *app.Playback
 	sessions *app.PlayerSessions
 	accounts *app.Accounts
 	settings *app.Settings
@@ -35,16 +34,16 @@ type Server struct {
 	avatars  *app.Avatars
 }
 
-func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata, playback *app.Playback,
-	accounts *app.Accounts, settings *app.Settings) *Server {
+func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
+	sessions *app.PlayerSessions, accounts *app.Accounts, settings *app.Settings) *Server {
 	for ext, typ := range map[string]string{
 		".ico": "image/vnd.microsoft.icon", ".webmanifest": "application/manifest+json",
 		".svg": "image/svg+xml", ".webp": "image/webp", ".js": "text/javascript; charset=utf-8",
 	} {
 		_ = mime.AddExtensionType(ext, typ)
 	}
-	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, playback: playback,
-		sessions: app.NewPlayerSessions(playback), accounts: accounts, settings: settings}
+	return &Server{cfg: cfg, catalog: catalog, library: library, metadata: metadata, sessions: sessions,
+		accounts: accounts, settings: settings}
 }
 
 // ---------------------------------------------------------------------------------- responses
@@ -284,7 +283,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/disc/{id}/poster", s.need(editor, s.handlePosterSet))
 	mux.HandleFunc("POST /api/disc/{id}/cover", s.need(editor, s.handleCoverUpload))
 	mux.HandleFunc("DELETE /api/disc/{id}/cover", s.need(editor, s.handleCoverDelete))
-	// playback: the player sessions (sessions.go), and the routes of before, for the session "main"
+	// playback: the player sessions (sessions.go); POST /api/play/<disc> picks the session
+	mux.HandleFunc("POST /api/play/{id}", s.need(anyone, s.handlePlay))
 	mux.HandleFunc("GET /api/sessions", s.need(anyone, s.handleSessions))
 	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.handleSession))
 	mux.HandleFunc("POST /api/sessions/{sid}/play/{id}", s.need(anyone, s.handlePlay))
@@ -292,13 +292,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{sid}/status", s.need(anyone, s.handlePlayerStatus))
 	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.handlePlayerCmd))
 	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.handleStreamHLS))
-	mux.HandleFunc("POST /api/play/{id}", s.need(anyone, s.handlePlay))
-	mux.HandleFunc("POST /api/stop", s.need(anyone, s.handleStop))
-	mux.HandleFunc("POST /api/stream/hls", s.need(anyone, s.handleStreamHLS))
-	mux.HandleFunc("GET /api/hls/{name}", s.needMedia(s.handleHLSFile))
-	mux.HandleFunc("GET /api/player", s.need(anyone, s.handlePlayer))
-	mux.HandleFunc("GET /api/player/status", s.need(anyone, s.handlePlayerStatus))
-	mux.HandleFunc("POST /api/player/cmd", s.need(anyone, s.handlePlayerCmd))
+	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.handleHLSFile))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -24,12 +24,15 @@ type Library struct {
 	meta     ports.Metadata
 	resume   ports.UserDiscs
 	covers   ports.Covers
-	state    ports.PlayerState
 	catalog  *Catalog
 	metadata *Metadata
 
-	libraries func() []domain.Library // the settings' libraries, for each account's access (nil: none)
+	libraries func() []domain.Library      // the settings' libraries, for each account's access (nil: none)
+	playing   func(uid int64) *domain.Disc // the disc a user has open in a session (nil: none)
 }
+
+// UsePlaying says which disc each user has open (PlayerSessions.OpenedBy), for the library to show.
+func (l *Library) UsePlaying(f func(uid int64) *domain.Disc) { l.playing = f }
 
 // UseLibraries says where the libraries are, whose ids an account's access names.
 func (l *Library) UseLibraries(f func() []domain.Library) { l.libraries = f }
@@ -51,8 +54,8 @@ func (l *Library) Visible(u *domain.User, d *domain.Disc) bool {
 }
 
 func NewLibrary(lib ports.Library, meta ports.Metadata, resume ports.UserDiscs, covers ports.Covers,
-	state ports.PlayerState, catalog *Catalog, metadata *Metadata) *Library {
-	return &Library{lib: lib, meta: meta, resume: resume, covers: covers, state: state, catalog: catalog, metadata: metadata}
+	catalog *Catalog, metadata *Metadata) *Library {
+	return &Library{lib: lib, meta: meta, resume: resume, covers: covers, catalog: catalog, metadata: metadata}
 }
 
 func yearAuto(d *domain.Disc, meta map[string]any) any {
@@ -349,7 +352,10 @@ func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string
 	lib := l.lib.Load()
 	own := l.own(u.ID)
 	cat := l.catalog.Get(false)
-	playingPath := l.state.Read()
+	var playingDisc *domain.Disc
+	if l.playing != nil {
+		playingDisc = l.playing(u.ID)
+	}
 	discs = make([]map[string]any, 0, cat.Len())
 	for _, d := range cat.Values() {
 		if l.Visible(u, d) {
@@ -380,11 +386,8 @@ func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string
 		}
 	}
 	sort.SliceStable(genres, func(i, j int) bool { return compat.Casefold(genres[i]) < compat.Casefold(genres[j]) })
-	for _, d := range cat.Values() {
-		if d.State == playingPath && l.Visible(u, d) {
-			playing = d.ID
-			break
-		}
+	if playingDisc != nil && l.Visible(u, playingDisc) {
+		playing = playingDisc.ID
 	}
 	return discs, genres, aliases, playing
 }

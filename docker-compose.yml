@@ -6,6 +6,9 @@ name: streamiso
 # <- the folder with your disc images, seen read-only at /media by both containers (e.g. D:/Media on Windows)
 x-discs: &discs "/path/to/your/discs:/media:ro"
 
+# How many discs may play at once, each with its own player and encoder (both services read it)
+x-sessions: &sessions "2"
+
 services:
   # The player: libVLC with disc menus and no window, streamed over WebRTC (github.com/getstreamiso/streamiso-player)
   player:
@@ -18,6 +21,7 @@ services:
     environment:
       # <- the IP browsers and TVs reach this server at; several separated by commas (e.g. LAN IP,Tailscale IP)
       SERVER_IP: "192.168.0.10"
+      PLAYER_SESSIONS: *sessions
     volumes:
       - *discs
       - "state:/state:ro"
@@ -38,6 +42,7 @@ services:
     environment:
       # <- the time zone of the scheduled tasks' times of day (e.g. America/Sao_Paulo, Europe/Lisbon)
       TZ: "UTC"
+      PLAYER_SESSIONS: *sessions
     volumes:
       - *discs
       - "./data:/data"
@@ -46,6 +51,6 @@ services:
       - "player-info:/info:ro"
 
 volumes:
-  state:       # the disc to open, menu commands and the video settings: written by the catalog, read by the player
+  state:       # each session's disc to open and menu commands, and the video settings: written by the catalog, read by the player
   hls:         # plain video (HLS) segments: written by the player, served by the catalog
   player-info: # the player's passwords and Blu-ray track languages: written by the player, read by the catalog

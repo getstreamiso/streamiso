@@ -102,9 +102,9 @@ The server does the work that an old DVD player would do, and any screen with a 
 ## How it works
 
 ```
-Browser / TV ──> catalog (port 8080) ── writes ──> state/current ──> player opens the disc
+Browser / TV ──> catalog (port 8080) ── writes ──> state/<n>/current ──> player's session n opens the disc
       │               │
-      │               └── player controls ──> remote-control port 4212 (internal only)
+      │               └── player controls ──> session n's remote-control port 4211+n (internal only)
       └───────── WebRTC (port 8081) <── player (libVLC, no window)
                    video, audio, menu keys
 ```
@@ -163,7 +163,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | 8081 | Player: stream page and WebRTC signalling | yes |
 | 52000-52100/udp | WebRTC media (an even port per viewer) | yes |
 | 7360/udp | Answers the apps that look for servers on the network ([`docs/API.md`](docs/API.md#finding-servers)) | yes |
-| 4212 | Player remote control (VLC's rc commands), no authentication | **no**, internal network only |
+| 4212, 4213... | Player remote control (VLC's rc commands), one per session, no authentication | **no**, internal network only |
 
 **Files the app writes**
 
@@ -173,14 +173,14 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | `data/meta/<id>.json` | Cached TMDB / MusicBrainz results (a `miss` flag records "nothing found") |
 | `data/covers/<id>.jpg` | Covers downloaded from TMDB or the Cover Art Archive |
 | `data/covers_custom/<fingerprint>.*` | Covers you uploaded |
-| `state/current` (the `state` volume) | The disc being played, read by the player (see below) |
-| `state/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`), read by the player |
+| `state/<n>/current` (the `state` volume) | The disc being played in session `<n>`, read by the player (see below) |
+| `state/<n>/command` | The last menu command the remote-control port cannot carry (`popup`, `menu-title`), read by the player |
 | `state/settings.json` | The stream and DVD settings, written by the catalog whenever they change and read by the player before each disc |
 
 **Identifiers.** A disc `id` is the first 12 characters of the SHA-1 of its relative path. Your edits and positions use a
 separate **fingerprint** (volume label, creation date, size for ISOs), so they survive renames and moves.
 
-**Player state file.** The catalog writes one line to `state/current` and the player acts on it:
+**Player state file.** The catalog writes one line to a session's `state/<n>/current` and the player acts on it:
 an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
 (an ordinary audio file referenced by a cue sheet), or an empty file (close the disc). A DVD's path may be followed by
 lines of options: `menu-language=<code>`, `audio-language=<code>` and `sub-language=<code>` (`none`: no subtitles), the languages the user chose
@@ -198,16 +198,14 @@ for that disc. The player refuses any path outside `/media/` or containing `/../
 | `POST /api/disc/<id>/watched` | Toggle watched / listened |
 | `GET /api/disc/<id>/matches`, `POST /api/disc/<id>/match` | What a search online finds for a name, and the one picked as the disc's details |
 | `POST` and `DELETE /api/disc/<id>/cover` | Upload or remove a custom cover |
-| `GET /api/sessions` | The player sessions: the disc playing, who opened it and who is watching (one session, `main`, for the one player) |
-| `POST /api/sessions/main/play/<id>` | Open a disc (`{"resume": true}` to continue) |
-| `POST /api/sessions/main/stop` | Stop and close the disc |
-| `GET /api/sessions/main`, `GET /api/sessions/main/status` | The session and what is open, and state / time / volume / tracks (polled once per second) |
-| `POST /api/sessions/main/command` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
+| `GET /api/sessions` | The player sessions (`1`, `2`...): the disc playing, who opened it and who is watching |
+| `POST /api/play/<id>` | Open a disc (`{"resume": true}` to continue) in the session it picks, named in the answer; `POST /api/sessions/<n>/play/<id>` in that one |
+| `POST /api/sessions/<n>/stop` | Stop and close the disc |
+| `GET /api/sessions/<n>`, `GET /api/sessions/<n>/status` | The session and what is open, and state / time / volume / tracks (polled once per second) |
+| `POST /api/sessions/<n>/command` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
 | `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
 | `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
-| `POST /api/sessions/main/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
-
-The routes of before (`/api/play/<id>`, `/api/stop`, `/api/player...`, `/api/stream/hls`) still work, for the session `main`.
+| `POST /api/sessions/<n>/hls`, `GET /api/sessions/<n>/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality and the DVD options are on the [settings screen](#settings-screen). Uploaded covers
@@ -722,7 +720,9 @@ image. Whether you may use it depends on your country. Unprotected images work o
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Port 8081 (the player) is reachable by anyone on the network, and asks for the player's password, which the
   player makes at random the first time and the catalog puts in the stream page's address.
-- One viewing session at a time. The server encodes video live, so CPU use grows with resolution.
+- Two discs at once unless `PLAYER_SESSIONS` in the compose file says otherwise (both services read it). The server
+  encodes video live, so CPU use grows with resolution and with each disc playing: the encoder threads of the settings
+  are split between the discs playing.
 
 ## Roadmap
 
@@ -733,12 +733,11 @@ disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs,
 app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, the TV
 apps with the web page's library tabs and disc page, one address per server in every app, the ratings of OMDb
 (IMDb, Rotten Tomatoes, Metacritic), the logos and backdrops of fanart.tv, and TVDB's series details and episodes
-(also in the DVD order), with the data sources' order set on their own settings screen.
+(also in the DVD order), with the data sources' order set on their own settings screen, and several discs at once,
+each in a session of its own.
 
 **Sessions and watching together**
 
-- Multiple simultaneous sessions, with different discs: a player (libVLC and encoder) per session, each taking its
-  share of the CPU
 - SyncPlay, as in Jellyfin: watch a session together as a group, with an invite link, who is watching, who may
   control it, reactions and chat, and the TVs (HLS) kept in step with the browsers
 - Optional: several versions of the video at once (e.g. 480p, 360p, 240p), each viewer getting what its connection

@@ -5,8 +5,9 @@
 // and stores the user's edits in DATA_DIR/streamiso.db (SQLite), tied to a fingerprint of each image so
 // renaming or moving a file does not lose them.
 //
-// To play a disc it writes the image's path to a state file that the player container (libVLC, with no
-// window) watches, and drives it through its VLC-style remote-control port. The player streams the picture
+// To play a disc it writes the image's path to a session's state file that the player container (libVLC, with
+// no window) watches, and drives it through that session's VLC-style remote-control port. The player plays a
+// disc in each of its sessions (PLAYER_SESSIONS) at once. The player streams the picture
 // over WebRTC, and as plain HLS video for TVs whose WebRTC cannot connect.
 //
 // This file only puts the pieces together: the adapters (internal/adapters) behind the ports
@@ -62,14 +63,12 @@ func main() {
 	}
 	defer db.Close()
 	// The settings screen's values: the first start stores the defaults (fitted to this machine's CPU).
-	settings, err := app.NewSettings(db, store.State(), cfg.Initial)
+	settings, err := app.NewSettings(db, store.PlayerSettings(), cfg.Initial)
 	if err != nil {
 		log.Fatalf("The settings: %v", err)
 	}
-	player := vlc.New(cfg.VLCHost, cfg.VLCPort, 2*time.Second)
 	movies := &tmdb.Client{API: cfg.TMDBAPI, ImageURL: cfg.TMDBImg, Key: func() string { return settings.Get().TMDBKey }}
 	music := &musicbrainz.Client{URL: cfg.MBURL, CAAURL: cfg.CAAURL, Contact: func() string { return settings.Get().MBContact }}
-	video := playerapi.New(cfg.HLSDir, cfg.PlayerInternalURL, func() string { _, admin := cfg.PlayerPasswords(); return admin })
 
 	// The libraries are chosen on the settings screen, among the folders inside MediaRoot.
 	settings.LimitFolders(cfg.MediaRoot)
@@ -86,17 +85,28 @@ func main() {
 		PIN: func() string { return settings.Get().TVDBPIN }}
 	metadata.UseExtras(fanart, &omdb.Client{API: cfg.OMDbAPI, Key: func() string { return settings.Get().OMDbKey }},
 		tvdb, &characters.Images{})
-	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
+	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), catalog, metadata)
 	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
-	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
-	playback.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
 	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
-	playback.UseDVDMenus(dvd)
+	// The player's sessions, each with its own state files, remote-control port and plain video.
+	admin := func() string { _, admin := cfg.PlayerPasswords(); return admin }
+	playbacks := make([]*app.Playback, cfg.Sessions)
+	for i := range playbacks {
+		n := i + 1
+		video := playerapi.New(filepath.Join(cfg.HLSDir, strconv.Itoa(n)), cfg.PlayerInternalURL+"/"+strconv.Itoa(n), admin)
+		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+i, 2*time.Second), store.Session(n), db.UserDiscs(),
+			store.Covers(), video, catalog, library)
+		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
+		p.UseDVDMenus(dvd)
+		playbacks[i] = p
+	}
+	sessions := app.NewPlayerSessions(playbacks...)
+	library.UsePlaying(sessions.OpenedBy)
 	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
 	var frames ports.Frames
 	if f := media.NewFrames(); f != nil {
@@ -175,7 +185,7 @@ func main() {
 		}
 	}
 
-	api := httpapi.New(cfg, catalog, library, metadata, playback, accounts, settings)
+	api := httpapi.New(cfg, catalog, library, metadata, sessions, accounts, settings)
 	api.UseTasks(tasks)
 	api.UseAvatars(avatars)
 	addr := "0.0.0.0:" + cfg.Port

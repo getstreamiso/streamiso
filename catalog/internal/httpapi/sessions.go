@@ -1,8 +1,7 @@
 package httpapi
 
 // Player sessions (app/sessions.go): /api/sessions lists them, and /api/sessions/<id>/... plays, stops, sends
-// commands and reads the state of one. The routes of before (/api/play/<disc>, /api/stop, /api/player...) are
-// the same handlers, for the session "main".
+// commands and reads the state of one. POST /api/play/<disc> plays a disc in the session it picks.
 
 import (
 	"net/http"
@@ -10,13 +9,8 @@ import (
 	"streamiso/internal/app"
 )
 
-// sessionID is the session a route names, "main" for the routes of before.
-func sessionID(r *http.Request) string {
-	if id := r.PathValue("sid"); id != "" {
-		return id
-	}
-	return app.MainSession
-}
+// sessionID is the session a route names.
+func sessionID(r *http.Request) string { return r.PathValue("sid") }
 
 // player is the playback of the session the route names; nil after answering 404 no_such_session.
 func (s *Server) player(w http.ResponseWriter, r *http.Request) *app.Playback {
@@ -69,6 +63,6 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ := s.sessions.Playback(ps.ID)
 	out := s.playerSessionView(ps)
-	out["player"] = s.playerInfo(p, r)
+	out["player"] = s.playerInfo(p, ps.ID, r)
 	writeJSON(w, 200, out)
 }
