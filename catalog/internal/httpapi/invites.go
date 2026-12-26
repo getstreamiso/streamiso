@@ -10,12 +10,9 @@ import (
 )
 
 func inviteView(inv *domain.Invite) map[string]any {
-	kinds := make([]any, len(inv.Kinds))
-	for i, k := range inv.Kinds {
-		kinds[i] = k
-	}
-	return map[string]any{"id": inv.ID, "name": inv.Name, "admin": inv.Admin, "can_edit": inv.Admin || inv.CanEdit,
-		"kinds": kinds, "by": inv.ByName, "created": inv.Created, "expires": inv.Expires}
+	return map[string]any{"id": inv.ID, "username": inv.Username, "name": inv.Name, "admin": inv.Admin,
+		"can_edit": inv.Admin || inv.CanEdit, "all_libraries": inv.Admin || inv.AllLibraries, "libraries": anyList(inv.Libraries),
+		"kids": inv.Kids, "by": inv.ByName, "created": inv.Created, "expires": inv.Expires}
 }
 
 func (s *Server) handleInvites(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +27,8 @@ func (s *Server) handleInvites(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"invites": out})
 }
 
-// handleInviteCreate makes an invitation: {"name"?, "admin"?, "can_edit"?, "kinds"?} gives it, with the token
+// handleInviteCreate makes an invitation: {"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?,
+// "libraries"?, "kids"?} gives it, with the token
 // and the path of its link, shown only now.
 func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 	payload, ok := jsonBody(w, r)
@@ -73,13 +71,14 @@ func (s *Server) handleInviteInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
-// handleInviteAccept makes the invitation's account: {"name", "password", "lang"} logs the browser in as it.
+// handleInviteAccept makes the invitation's account: {"username", "name", "password", "lang"} logs the browser in
+// as it.
 func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 	payload, ok := jsonBody(w, r)
 	if !ok {
 		return
 	}
-	u, token, err := s.accounts.AcceptInvite(r.PathValue("token"), str(payload, "name"), str(payload, "password"),
+	u, token, err := s.accounts.AcceptInvite(r.PathValue("token"), str(payload, "username"), str(payload, "name"), str(payload, "password"),
 		str(payload, "lang"), client(r, ""))
 	if err != nil {
 		answerError(w, err)

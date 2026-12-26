@@ -143,6 +143,34 @@ var migrations = []string{
 		created  INTEGER NOT NULL,
 		expires  INTEGER NOT NULL
 	) STRICT;`,
+	// 9: an account's username (a code, what it logs in with) apart from the name shown; access by library (every
+	// one, or a list of ids) instead of by kind of disc; Kids accounts. The libraries get an id each, and the
+	// invitations take the same fields.
+	`ALTER TABLE users RENAME COLUMN name TO username;
+	ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
+	UPDATE users SET display_name = username, username = lower(username);
+	ALTER TABLE users ADD COLUMN all_libraries INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE users ADD COLUMN libraries TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN kids INTEGER NOT NULL DEFAULT 0;
+	UPDATE users SET all_libraries = (admin OR kinds = 'dvd,bluray,cd');
+	ALTER TABLE users DROP COLUMN kinds;
+	UPDATE settings SET value = (SELECT json_group_array(json_set(j.value, '$.id', lower(hex(randomblob(4)))) ORDER BY j.key)
+		FROM json_each(settings.value) j) WHERE key = 'libraries';
+	DROP TABLE invites;
+	CREATE TABLE invites (
+		id            INTEGER PRIMARY KEY,
+		token         TEXT NOT NULL UNIQUE,
+		username      TEXT NOT NULL,
+		display_name  TEXT NOT NULL,
+		admin         INTEGER NOT NULL,
+		can_edit      INTEGER NOT NULL,
+		all_libraries INTEGER NOT NULL,
+		libraries     TEXT NOT NULL,
+		kids          INTEGER NOT NULL,
+		by_user       INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		created       INTEGER NOT NULL,
+		expires       INTEGER NOT NULL
+	) STRICT;`,
 }
 
 func (s *Store) migrate() error {

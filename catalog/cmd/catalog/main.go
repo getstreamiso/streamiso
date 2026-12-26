@@ -77,6 +77,7 @@ func main() {
 		return app.MetadataConfig{TMDBKey: s.TMDBKey, TMDBLanguage: s.TMDBLanguage, MBContact: s.MBContact}
 	}, movies, music, store.Metadata(), db.Library(), store.Covers(), catalog)
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), store.State(), catalog, metadata)
+	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
 	playback := app.NewPlayback(player, store.State(), db.UserDiscs(), store.Covers(), video, catalog, library)
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)

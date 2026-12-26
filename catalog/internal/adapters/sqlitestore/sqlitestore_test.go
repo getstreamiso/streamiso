@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -31,7 +32,7 @@ var testHash = sync.OnceValue(func() string { return domain.HashPassword("secret
 
 func addUser(t *testing.T, s *Store, name string, admin bool) *domain.User {
 	t.Helper()
-	u := &domain.User{Name: name, Admin: admin, Kinds: domain.AllKinds, Created: 1}
+	u := &domain.User{Username: strings.ToLower(name), Name: name, Admin: admin, AllLibraries: true, Created: 1}
 	if err := s.CreateUser(u, testHash()); err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +42,10 @@ func addUser(t *testing.T, s *Store, name string, admin bool) *domain.User {
 func TestUsersAndSessions(t *testing.T) {
 	s := open(t, files(t))
 	ana := addUser(t, s, "Ana", true)
-	if u, hash, _ := s.UserByName("ana"); u == nil || u.ID != ana.ID || !domain.PasswordMatches("secret", hash) {
-		t.Fatalf("UserByName(ana) = %v: names are found in any case, with their password", u)
+	if u, hash, _ := s.UserByUsername("ANA"); u == nil || u.ID != ana.ID || u.Name != "Ana" || !domain.PasswordMatches("secret", hash) {
+		t.Fatalf("UserByUsername(ANA) = %v: usernames are found in any case, with their password", u)
 	}
-	if err := s.CreateUser(&domain.User{Name: "ANA"}, "x"); err == nil {
+	if err := s.CreateUser(&domain.User{Username: "ANA", Name: "Another"}, "x"); err == nil {
 		t.Error("a second Ana (another case) was let in")
 	}
 	web := &domain.Session{UserID: ana.ID, Kind: domain.SessionWeb, Agent: "Firefox", Created: 1000, Seen: 1000}
@@ -256,7 +257,7 @@ func TestJellyfinUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	u := &domain.User{Name: "Carla", Kinds: domain.AllKinds, JellyfinID: "id-carla", Created: 1}
+	u := &domain.User{Username: "carla", Name: "Carla", AllLibraries: true, JellyfinID: "id-carla", Created: 1}
 	if err := s.CreateUser(u, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -266,12 +267,12 @@ func TestJellyfinUsers(t *testing.T) {
 	if got, _ := s.UserByJellyfinID(""); got != nil {
 		t.Errorf("an empty id found %+v", got)
 	}
-	other := &domain.User{Name: "Other", Kinds: domain.AllKinds, JellyfinID: "id-carla", Created: 1}
+	other := &domain.User{Username: "other", Name: "Other", AllLibraries: true, JellyfinID: "id-carla", Created: 1}
 	if err := s.CreateUser(other, ""); err == nil {
 		t.Error("two accounts linked to one Jellyfin user")
 	}
 	for _, name := range []string{"Ana", "Bia"} { // StreamISO's own accounts share the empty id
-		if err := s.CreateUser(&domain.User{Name: name, Kinds: domain.AllKinds, Created: 1}, "x"); err != nil {
+		if err := s.CreateUser(&domain.User{Username: strings.ToLower(name), Name: name, AllLibraries: true, Created: 1}, "x"); err != nil {
 			t.Fatal(err)
 		}
 	}

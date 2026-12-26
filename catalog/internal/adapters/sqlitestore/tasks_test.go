@@ -51,7 +51,7 @@ func TestBackupAndOptimize(t *testing.T) {
 		t.Fatalf("kept %v of %v", left, names)
 	}
 	copy := open(t, filepath.Join(dir, names[2]))
-	if u, _, _ := copy.UserByName("ana"); u == nil {
+	if u, _, _ := copy.UserByUsername("ana"); u == nil {
 		t.Error("the backup has no user")
 	}
 	if _, err := s.Optimize(context.Background()); err != nil {

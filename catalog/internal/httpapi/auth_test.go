@@ -76,11 +76,11 @@ func TestSetupThenLogin(t *testing.T) {
 		t.Errorf("before setup / answered %d, want a redirect to /setup", code)
 	}
 
-	code, body, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret","lang":"pt-BR"}`, "")
+	code, body, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret","lang":"pt-BR"}`, "")
 	if code != 200 || admin == "" || !strings.Contains(body, `"admin":true`) || !strings.Contains(body, `"lang":"pt-BR"`) {
 		t.Fatalf("setup: %d %s", code, body)
 	}
-	if code, _, _ := call(h, "POST", "/api/setup", `{"name":"Eve","password":"secret"}`, ""); code != 409 {
+	if code, _, _ := call(h, "POST", "/api/setup", `{"username":"Eve","name":"Eve","password":"secret"}`, ""); code != 409 {
 		t.Errorf("a second setup answered %d, want 409", code)
 	}
 
@@ -95,13 +95,13 @@ func TestSetupThenLogin(t *testing.T) {
 	}
 
 	// an ordinary user may not manage the accounts
-	if code, body, _ := call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin); code != 200 {
+	if code, body, _ := call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin); code != 200 {
 		t.Fatalf("create Bia: %d %s", code, body)
 	}
-	if code, body, _ := call(h, "POST", "/api/auth/login", `{"name":"bia","password":"wrong"}`, ""); code != 401 || !strings.Contains(body, "wrong_login") {
+	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"bia","name":"bia","password":"wrong"}`, ""); code != 401 || !strings.Contains(body, "wrong_login") {
 		t.Errorf("a wrong password: %d %s", code, body)
 	}
-	code, _, bia := call(h, "POST", "/api/auth/login", `{"name":"bia","password":"pass1"}`, "")
+	code, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","name":"bia","password":"pass1"}`, "")
 	if code != 200 || bia == "" {
 		t.Fatalf("Bia's login answered %d", code)
 	}
@@ -118,11 +118,11 @@ func TestSetupThenLogin(t *testing.T) {
 
 func TestLoginThrottle(t *testing.T) {
 	h := authServer(t, config.Config{})
-	call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	for i := 0; i < maxFailuresForTest; i++ {
-		call(h, "POST", "/api/auth/login", `{"name":"Ana","password":"nope"}`, "")
+		call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"nope"}`, "")
 	}
-	if code, body, _ := call(h, "POST", "/api/auth/login", `{"name":"Ana","password":"secret"}`, ""); code != 429 {
+	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"secret"}`, ""); code != 429 {
 		t.Errorf("after %d wrong passwords, the right one answered %d %s, want 429", maxFailuresForTest, code, body)
 	}
 }
@@ -176,8 +176,8 @@ func field(t *testing.T, body string, path ...string) any {
 
 func TestAppTokensAndDevices(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
 
 	if code, body, cors := callApp(h, "GET", "/api/info", "", "null", "", ""); code != 200 || cors != "null" || field(t, body, "product") != "StreamISO" {
 		t.Errorf("/api/info from a TV app: %d %s (CORS %q)", code, body, cors)
@@ -188,12 +188,12 @@ func TestAppTokensAndDevices(t *testing.T) {
 	}
 
 	// a TV app logs in, from the origin "null", and keeps its token
-	code, body, cors := callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	code, body, cors := callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
 	tv, _ := field(t, body, "token").(string)
 	if code != 200 || tv == "" || cors != "null" || field(t, body, "media_token") == "" || field(t, body, "user", "name") != "Bia" {
 		t.Fatalf("token login: %d %s (CORS %q)", code, body, cors)
 	}
-	if code, body, _ := callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"nope"}`, "null", "", ""); code != 401 {
+	if code, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"nope"}`, "null", "", ""); code != 401 {
 		t.Errorf("token login with a wrong password: %d %s", code, body)
 	}
 	if code, body, _ := callApp(h, "GET", "/api/me", "", "null", tv, ""); code != 200 || field(t, body, "name") != "Bia" {
@@ -218,7 +218,7 @@ func TestAppTokensAndDevices(t *testing.T) {
 	}
 
 	// Bia's devices: the TV and a browser; the admin sees them too, with her name
-	_, _, biaWeb := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+	_, _, biaWeb := call(h, "POST", "/api/auth/login", `{"username":"Bia","name":"Bia","password":"pass1"}`, "")
 	code, body, _ = callApp(h, "GET", "/api/me/devices", "", "null", tv, "")
 	if code != 200 || len(field(t, body, "devices").([]any)) != 2 {
 		t.Fatalf("Bia's devices: %d %s", code, body)
@@ -254,7 +254,7 @@ func TestAppTokensAndDevices(t *testing.T) {
 	}
 
 	// an app logs out with its token
-	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"name":"bia","password":"pass1"}`, "null", "", "")
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"pass1"}`, "null", "", "")
 	phone := field(t, body, "token").(string)
 	callApp(h, "POST", "/api/auth/logout", "", "null", phone, "")
 	if code, _, _ := callApp(h, "GET", "/api/me", "", "null", phone, ""); code != 401 {
@@ -267,9 +267,9 @@ func TestQuickConnect(t *testing.T) {
 	if code, body, _ := callApp(h, "POST", "/api/quickconnect", `{"device":"TV"}`, "null", "", ""); code != 409 || !strings.Contains(body, "setup_required") {
 		t.Errorf("Quick Connect before the setup: %d %s", code, body)
 	}
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"Bia","name":"Bia","password":"pass1"}`, "")
 
 	// the TV asks for a code, from the origin "null", without a token
 	code, body, cors := callApp(h, "POST", "/api/quickconnect", `{"device":"Bedroom TV"}`, "null", "", "")
@@ -354,9 +354,9 @@ func mustGet(t *testing.T, h http.Handler, path, cookie string) string {
 
 func TestAPIKeys(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"name":"Bia","password":"pass1"}`, admin)
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"pass1"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"Bia","name":"Bia","password":"pass1"}`, "")
 
 	if code, _, _ := call(h, "POST", "/api/keys", `{"name":"backup"}`, bia); code != 403 {
 		t.Errorf("Bia making a key answered %d", code)
@@ -400,7 +400,7 @@ func TestAPIKeys(t *testing.T) {
 func TestMediaToken(t *testing.T) {
 	s := newAuthServer(t, config.Config{})
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	media := field(t, mustGet(t, h, "/api/me", admin), "media_token").(string)
 	ok := s.needMedia(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, userOf(r).Name) })
 	get := func(target, cookie string) (int, string) {

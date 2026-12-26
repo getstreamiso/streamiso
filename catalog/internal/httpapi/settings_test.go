@@ -57,11 +57,11 @@ func fixedSettings(hosts ...string) *app.Settings {
 
 func TestSettingsRoutes(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	if code, _, _ := call(h, "POST", "/api/users", `{"name":"Bia","password":"secret"}`, admin); code != 200 {
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	if code, _, _ := call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"secret"}`, admin); code != 200 {
 		t.Fatalf("a user: %d", code)
 	}
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"secret"}`, "")
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"Bia","name":"Bia","password":"secret"}`, "")
 
 	code, body, _ := call(h, "GET", "/api/settings", "", admin)
 	if code != 200 || !strings.Contains(body, `"stream_resolution":"1024x576"`) || !strings.Contains(body, `"choices"`) {

@@ -27,6 +27,27 @@ type Library struct {
 	state    ports.PlayerState
 	catalog  *Catalog
 	metadata *Metadata
+
+	libraries func() []domain.Library // the settings' libraries, for each account's access (nil: none)
+}
+
+// UseLibraries says where the libraries are, whose ids an account's access names.
+func (l *Library) UseLibraries(f func() []domain.Library) { l.libraries = f }
+
+// Visible tells whether the user may see and play the disc: its libraries, and its age rating for a Kids account.
+func (l *Library) Visible(u *domain.User, d *domain.Disc) bool {
+	if u.Admin {
+		return true
+	}
+	var libs []domain.Library
+	if l.libraries != nil && !u.AllLibraries {
+		libs = l.libraries()
+	}
+	rating := ""
+	if u.Kids {
+		rating = compat.StrOr(l.meta.Read(d.ID)["age_rating"], "")
+	}
+	return u.CanSee(d, libs, rating)
 }
 
 func NewLibrary(lib ports.Library, meta ports.Metadata, resume ports.UserDiscs, covers ports.Covers,
@@ -328,7 +349,7 @@ func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string
 	playingPath := l.state.Read()
 	discs = make([]map[string]any, 0, cat.Len())
 	for _, d := range cat.Values() {
-		if u.CanSee(d) {
+		if l.Visible(u, d) {
 			discs = append(discs, l.DiscView(d, lib, u.ID, own))
 		}
 	}
@@ -357,7 +378,7 @@ func (l *Library) Discs(u *domain.User) (discs []map[string]any, genres []string
 	}
 	sort.SliceStable(genres, func(i, j int) bool { return compat.Casefold(genres[i]) < compat.Casefold(genres[j]) })
 	for _, d := range cat.Values() {
-		if d.State == playingPath && u.CanSee(d) {
+		if d.State == playingPath && l.Visible(u, d) {
 			playing = d.ID
 			break
 		}

@@ -51,11 +51,11 @@ type Users interface {
 	CountUsers() (int, error)
 	// CreateUser adds an account and sets its ID.
 	CreateUser(u *domain.User, passwordHash string) error
-	UserByID(id int64) (*domain.User, error)              // nil when there is none
-	UserByName(name string) (*domain.User, string, error) // and the password hash; nil when none
-	UserByJellyfinID(id string) (*domain.User, error)     // the account linked to that Jellyfin user; nil when none
-	ListUsers() ([]domain.User, error)                    // by name
-	UpdateUser(u *domain.User) error                      // name, rights, language
+	UserByID(id int64) (*domain.User, error)                  // nil when there is none
+	UserByUsername(name string) (*domain.User, string, error) // in any case, and the password hash; nil when none
+	UserByJellyfinID(id string) (*domain.User, error)         // the account linked to that Jellyfin user; nil when none
+	ListUsers() ([]domain.User, error)                        // by name
+	UpdateUser(u *domain.User) error                          // name, rights, language
 	SetPasswordHash(id int64, hash string) error
 	DeleteUser(id int64) error
 

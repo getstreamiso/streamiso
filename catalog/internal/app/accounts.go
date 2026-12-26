@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,14 +90,14 @@ func (a *Accounts) SetupNeeded() bool {
 }
 
 // Setup makes the first account, an administrator, and logs it in. It fails once there is an account.
-func (a *Accounts) Setup(name, password, lang string, c Client) (*domain.User, string, error) {
+func (a *Accounts) Setup(username, name, password, lang string, c Client) (*domain.User, string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !a.SetupNeeded() {
 		return nil, "", fail(409, "setup_done", "StreamISO is already set up")
 	}
-	u := &domain.User{Admin: true, CanEdit: true, Kinds: domain.AllKinds, Lang: domain.CleanLang(lang)}
-	if err := a.create(u, name, password); err != nil {
+	u := &domain.User{Admin: true, CanEdit: true, AllLibraries: true, Lang: domain.CleanLang(lang)}
+	if err := a.create(u, username, name, password); err != nil {
 		return nil, "", err
 	}
 	log.Printf("Set up: %q is the administrator", u.Name)
@@ -104,20 +105,26 @@ func (a *Accounts) Setup(name, password, lang string, c Client) (*domain.User, s
 	return u, token, err
 }
 
-func (a *Accounts) create(u *domain.User, name, password string) error {
-	hash, err := a.newAccount(u, name, password)
+func (a *Accounts) create(u *domain.User, username, name, password string) error {
+	hash, err := a.newAccount(u, username, name, password)
 	if err != nil {
 		return err
 	}
 	return a.users.CreateUser(u, hash)
 }
 
-// newAccount checks the name and password of an account about to be made, and sets its name and creation time:
-// it gives the password's hash.
-func (a *Accounts) newAccount(u *domain.User, name, password string) (string, error) {
+// newAccount checks the username, name and password of an account about to be made, and sets its names and
+// creation time: it gives the password's hash. With no name, the username is shown.
+func (a *Accounts) newAccount(u *domain.User, username, name, password string) (string, error) {
 	var err error
-	if u.Name, err = a.freeName(name); err != nil {
+	if u.Username, err = a.freeUsername(username); err != nil {
 		return "", err
+	}
+	if strings.TrimSpace(name) == "" {
+		name = u.Username
+	}
+	if u.Name, err = domain.CheckDisplayName(name); err != nil {
+		return "", asFailure(err)
 	}
 	if err := domain.CheckPassword(password); err != nil {
 		return "", asFailure(err)
@@ -126,16 +133,16 @@ func (a *Accounts) newAccount(u *domain.User, name, password string) (string, er
 	return domain.HashPassword(password), nil
 }
 
-// freeName is the name, trimmed, if it can be an account's and no account has it.
-func (a *Accounts) freeName(name string) (string, error) {
-	n, err := domain.CheckUserName(name)
+// freeUsername is the username, cleaned, if it can be an account's and no account has it.
+func (a *Accounts) freeUsername(name string) (string, error) {
+	n, err := domain.CleanUsername(name)
 	if err != nil {
 		return "", asFailure(err)
 	}
-	if other, _, err := a.users.UserByName(n); err != nil {
+	if other, _, err := a.users.UserByUsername(n); err != nil {
 		return "", err
 	} else if other != nil {
-		return "", fail(409, "user_exists", "There is already a user with that name")
+		return "", fail(409, "user_exists", "There is already a user with that username")
 	}
 	return n, nil
 }
@@ -152,7 +159,7 @@ func (a *Accounts) newSession(uid int64, kind string, c Client) (string, *domain
 	return token, ss, a.users.CreateSession(hash, ss)
 }
 
-// Login checks a name and password and opens a session of that kind (a browser's or an app's). The client's
+// Login checks a username and password and opens a session of that kind (a browser's or an app's). The client's
 // address counts the wrong passwords.
 func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, string, error) {
 	from := c.Addr
@@ -162,7 +169,7 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	if a.throttled(from) {
 		return nil, "", fail(429, "too_many_attempts", "Too many wrong passwords: try again in a few minutes")
 	}
-	u, hash, err := a.users.UserByName(name)
+	u, hash, err := a.users.UserByUsername(strings.ToLower(strings.TrimSpace(name)))
 	if err != nil {
 		return nil, "", err
 	}
@@ -296,18 +303,13 @@ func (a *Accounts) CreateKey(by *domain.User, name string) (*domain.Session, str
 
 // ---------------------------------------------------------------------------------- one's own profile
 
-// UpdateProfile changes one's own name and language (a nil leaves it).
+// UpdateProfile changes one's own name shown and language (a nil leaves it).
 func (a *Accounts) UpdateProfile(u *domain.User, name, lang *string) (*domain.User, error) {
 	changed := *u
 	if name != nil {
-		n, err := domain.CheckUserName(*name)
+		n, err := domain.CheckDisplayName(*name)
 		if err != nil {
 			return nil, asFailure(err)
-		}
-		if other, _, err := a.users.UserByName(n); err != nil {
-			return nil, err
-		} else if other != nil && other.ID != u.ID {
-			return nil, fail(409, "user_exists", "There is already a user with that name")
 		}
 		changed.Name = n
 	}
@@ -325,7 +327,7 @@ func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken strin
 	if u.JellyfinID != "" {
 		return jellyfinPassword()
 	}
-	_, hash, err := a.users.UserByName(u.Name)
+	_, hash, err := a.users.UserByUsername(u.Username)
 	if err != nil {
 		return err
 	}
@@ -349,37 +351,58 @@ func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken strin
 
 // UserChange is what an administrator sets on an account; nil fields stay as they are.
 type UserChange struct {
-	Name     *string
-	Password *string
-	Admin    *bool
-	CanEdit  *bool
-	Kinds    *[]string
+	Username     *string
+	Name         *string
+	Password     *string
+	Admin        *bool
+	CanEdit      *bool
+	AllLibraries *bool
+	Libraries    *[]string // library ids
+	Kids         *bool
 }
 
 func (a *Accounts) List() ([]domain.User, error) { return a.users.ListUsers() }
 
-// Create makes an account; with no rights given, an ordinary user who sees every kind of disc.
+// Create makes an account; with no rights given, an ordinary user who sees every library.
 func (a *Accounts) Create(c UserChange) (*domain.User, error) {
-	if c.Name == nil || c.Password == nil {
-		return nil, fail(400, "bad_user_name", "Give a name and a password")
+	if c.Username == nil || c.Password == nil {
+		return nil, fail(400, "bad_username", "Give a username and a password")
 	}
-	u := &domain.User{Kinds: domain.AllKinds}
-	apply(u, c)
-	if err := a.create(u, *c.Name, *c.Password); err != nil {
+	u := &domain.User{AllLibraries: true}
+	a.apply(u, c)
+	name := ""
+	if c.Name != nil {
+		name = *c.Name
+	}
+	if err := a.create(u, *c.Username, name, *c.Password); err != nil {
 		return nil, err
 	}
 	return u, nil
 }
 
-func apply(u *domain.User, c UserChange) {
+// apply sets the rights of the change. An administrator sees everything, so is never a Kids account.
+func (a *Accounts) apply(u *domain.User, c UserChange) {
 	if c.Admin != nil {
 		u.Admin = *c.Admin
 	}
 	if c.CanEdit != nil {
 		u.CanEdit = *c.CanEdit
 	}
-	if c.Kinds != nil {
-		u.Kinds = domain.CleanKinds(*c.Kinds)
+	if c.AllLibraries != nil {
+		u.AllLibraries = *c.AllLibraries
+	}
+	if c.Libraries != nil {
+		var libs []domain.Library
+		if a.settings != nil {
+			libs = a.settings().Libraries
+		}
+		u.Libraries = domain.CleanLibraryIDs(*c.Libraries, libs)
+	}
+	if c.Kids != nil {
+		u.Kids = *c.Kids
+	}
+	if u.Admin {
+		u.Kids = false
 	}
 }
 
@@ -398,12 +421,24 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 	if c.Password != nil && u.JellyfinID != "" {
 		return nil, jellyfinPassword()
 	}
+	if c.Username != nil {
+		n, err := domain.CleanUsername(*c.Username)
+		if err != nil {
+			return nil, asFailure(err)
+		}
+		if n != u.Username {
+			if n, err = a.freeUsername(n); err != nil {
+				return nil, err
+			}
+			u.Username = n
+		}
+	}
 	if c.Name != nil {
 		if u, err = a.UpdateProfile(u, c.Name, nil); err != nil {
 			return nil, err
 		}
 	}
-	apply(u, c)
+	a.apply(u, c)
 	if err := a.users.UpdateUser(u); err != nil {
 		return nil, err
 	}

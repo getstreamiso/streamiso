@@ -66,10 +66,10 @@ func TestJellyfinLogin(t *testing.T) {
 	srv := httptest.NewServer(jf)
 	defer srv.Close()
 	h := authServer(t, config.Config{})
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 
 	// off by default
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"name":"Carla","password":"jf-pass"}`, ""); code != 401 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Carla","name":"Carla","password":"jf-pass"}`, ""); code != 401 {
 		t.Errorf("a Jellyfin login before it is allowed answered %d", code)
 	}
 
@@ -91,14 +91,14 @@ func TestJellyfinLogin(t *testing.T) {
 	}
 
 	// Carla, a Jellyfin administrator, logs in: an account is made for her, an administrator here too
-	code, body, carla := call(h, "POST", "/api/auth/login", `{"name":"carla","password":"jf-pass"}`, "")
+	code, body, carla := call(h, "POST", "/api/auth/login", `{"username":"carla","name":"carla","password":"jf-pass"}`, "")
 	if code != 200 || field(t, body, "name") != "Carla" || field(t, body, "jellyfin") != true || field(t, body, "admin") != true {
 		t.Fatalf("Carla's first Jellyfin login: %d %s", code, body)
 	}
 	if jf.logins != 1 || jf.logouts != 1 {
 		t.Errorf("Jellyfin sessions opened %d, closed %d: each must be closed", jf.logins, jf.logouts)
 	}
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"name":"Carla","password":"wrong"}`, ""); code != 401 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Carla","name":"Carla","password":"wrong"}`, ""); code != 401 {
 		t.Errorf("Carla with a wrong password answered %d", code)
 	}
 	// her password is Jellyfin's
@@ -108,7 +108,7 @@ func TestJellyfinLogin(t *testing.T) {
 
 	// the same account next time, also as an app; and no longer an administrator once Jellyfin says so
 	jf.users["Carla"] = fakeJellyfinUser{"jf-pass", "id-carla", false}
-	code, body, _ = callApp(h, "POST", "/api/auth/token", `{"name":"Carla","password":"jf-pass","device":"TV"}`, "null", "", "")
+	code, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"Carla","name":"Carla","password":"jf-pass","device":"TV"}`, "null", "", "")
 	if code != 200 || field(t, body, "user", "admin") != false {
 		t.Errorf("Carla's app login after Jellyfin took her rights: %d %s", code, body)
 	}
@@ -118,15 +118,15 @@ func TestJellyfinLogin(t *testing.T) {
 	}
 
 	// Davi, not an administrator in Jellyfin, is not one here
-	if code, body, _ := call(h, "POST", "/api/auth/login", `{"name":"Davi","password":"jf-davi"}`, ""); code != 200 || field(t, body, "admin") != false {
+	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"Davi","name":"Davi","password":"jf-davi"}`, ""); code != 200 || field(t, body, "admin") != false {
 		t.Errorf("Davi's first login: %d %s", code, body)
 	}
 
 	// StreamISO's own account keeps its name: Jellyfin's Ana cannot log in as it
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"name":"Ana","password":"other"}`, ""); code != 401 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"other"}`, ""); code != 401 {
 		t.Errorf("Jellyfin's Ana logged in as StreamISO's Ana: %d", code)
 	}
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"name":"Ana","password":"secret"}`, ""); code != 200 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"secret"}`, ""); code != 200 {
 		t.Errorf("StreamISO's Ana with her own password answered %d", code)
 	}
 
@@ -150,13 +150,13 @@ func TestJellyfinLogin(t *testing.T) {
 
 	// once turned off, Jellyfin's users cannot log in
 	call(h, "PUT", "/api/settings", `{"jellyfin_login":false}`, admin)
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"name":"Carla","password":"jf-pass"}`, ""); code != 401 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Carla","name":"Carla","password":"jf-pass"}`, ""); code != 401 {
 		t.Errorf("Carla's login with Jellyfin login off answered %d", code)
 	}
 
 	// a server that does not answer
 	call(h, "PUT", "/api/settings", `{"jellyfin_url":"http://127.0.0.1:1","jellyfin_login":true}`, admin)
-	if code, body, _ := call(h, "POST", "/api/auth/login", `{"name":"Davi","password":"jf-davi"}`, ""); code != 502 || !strings.Contains(body, "jellyfin_unreachable") {
+	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"Davi","name":"Davi","password":"jf-davi"}`, ""); code != 502 || !strings.Contains(body, "jellyfin_unreachable") {
 		t.Errorf("Jellyfin away: %d %s", code, body)
 	}
 }

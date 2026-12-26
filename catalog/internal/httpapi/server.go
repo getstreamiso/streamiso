@@ -179,7 +179,7 @@ func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 // disc is the disc the path names, if the user may see it; nil means the 404 was already sent.
 func (s *Server) disc(w http.ResponseWriter, r *http.Request) *domain.Disc {
 	d := s.catalog.Disc(r.PathValue("id"))
-	if u := userOf(r); d != nil && u != nil && !u.CanSee(d) {
+	if u := userOf(r); d != nil && u != nil && !s.library.Visible(u, d) {
 		d = nil
 	}
 	if d == nil {

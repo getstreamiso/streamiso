@@ -43,7 +43,7 @@ func TestAvatars(t *testing.T) {
 	}
 
 	// A user's choice stays when its title no longer has it; the rest of the title goes.
-	u := &domain.User{Name: "ann", Kinds: domain.AllKinds}
+	u := &domain.User{Username: "ann", Name: "Ann", AllLibraries: true}
 	if err := s.CreateUser(u, "x"); err != nil {
 		t.Fatal(err)
 	}

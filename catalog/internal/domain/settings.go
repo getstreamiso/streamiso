@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
@@ -57,6 +59,7 @@ type Settings struct {
 
 // Library is folders of one kind of disc, under a name the administrator gives it.
 type Library struct {
+	ID      string   `json:"id"` // made by the server, kept when the library is renamed: what an account's access names
 	Name    string   `json:"name"`
 	Kind    string   `json:"kind"`    // LibraryVideo or LibraryMusic
 	Folders []string `json:"folders"` // as the catalog sees them: absolute, under the media root
@@ -351,6 +354,15 @@ func webAddress(a string) bool {
 		u.RawQuery == "" && u.Fragment == "" && len(a) <= 500
 }
 
+var libraryID = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
+// newLibraryID is a new library's id: 8 random hexadecimal digits.
+func newLibraryID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 func badLibrary(code, msg, name string) *ValueError {
 	return &ValueError{Code: code, Msg: "libraries: " + msg, Params: map[string]any{"field": "libraries", "library": name}}
 }
@@ -364,8 +376,13 @@ func (s *Settings) cleanLibraries() error {
 		return badLibrary("bad_library", "too many libraries", "")
 	}
 	names := map[string]bool{}
+	ids := map[string]bool{}
 	for i := range s.Libraries {
 		l := &s.Libraries[i]
+		if !libraryID.MatchString(l.ID) || ids[l.ID] {
+			l.ID = newLibraryID()
+		}
+		ids[l.ID] = true
 		l.Name = strings.Join(strings.Fields(l.Name), " ")
 		l.Kind = strings.ToLower(strings.TrimSpace(l.Kind))
 		l.Icon = strings.ToLower(strings.TrimSpace(l.Icon))

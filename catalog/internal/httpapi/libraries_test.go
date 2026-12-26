@@ -33,9 +33,9 @@ func TestFolderBrowser(t *testing.T) {
 	srv := newAuthServer(t, config.Config{MediaRoot: root})
 	srv.settings.LimitFolders(root)
 	h := srv.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"name":"Bia","password":"secret"}`, admin)
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"name":"Bia","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"secret"}`, admin)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"Bia","name":"Bia","password":"secret"}`, "")
 
 	if code, _, _ := call(h, "GET", "/api/folders", "", bia); code != 403 {
 		t.Errorf("a user who is not an administrator browsed the folders: %d", code)
@@ -80,7 +80,7 @@ func TestLibrariesSettings(t *testing.T) {
 	srv := newAuthServer(t, config.Config{MediaRoot: root})
 	srv.settings.LimitFolders(root)
 	h := srv.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 
 	if _, body, _ := call(h, "GET", "/api/settings", "", admin); !strings.Contains(body, `"libraries":[]`) ||
 		!strings.Contains(body, `"library_kind":["video","music"]`) || !strings.Contains(body, `"library_icon":["movie",`) {

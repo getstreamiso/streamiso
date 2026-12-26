@@ -28,9 +28,12 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 			folders = append(folders, f)
 		}
 	}
-	libraries := []map[string]string{}
+	u := userOf(r)
+	libraries := []map[string]string{} // the ones the user sees, each a tab
 	for _, l := range set.Libraries {
-		libraries = append(libraries, map[string]string{"name": l.Name, "kind": l.Kind, "icon": l.Icon})
+		if u.Admin || u.AllLibraries || slices.Contains(u.Libraries, l.ID) {
+			libraries = append(libraries, map[string]string{"id": l.ID, "name": l.Name, "kind": l.Kind, "icon": l.Icon})
+		}
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"libraries": libraries,
@@ -115,7 +118,7 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 // handlePerson is a person's page: their details from TMDB, and the discs they are in that the user may see.
 func (s *Server) handlePerson(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
-	p, err := s.library.Person(r.PathValue("id"), u.CanSee)
+	p, err := s.library.Person(r.PathValue("id"), func(d *domain.Disc) bool { return s.library.Visible(u, d) })
 	if err != nil {
 		answerError(w, err)
 		return
