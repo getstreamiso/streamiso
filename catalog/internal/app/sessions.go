@@ -51,6 +51,7 @@ type playerSession struct {
 	playback *Playback
 	opener   *Opener
 	viewers  map[int64]*Viewer // by login (see loginKey)
+	group    group             // who may control it, and its chat (syncplay.go)
 }
 
 type PlayerSessions struct {
@@ -74,7 +75,8 @@ func (s *PlayerSessions) sessions() ([]*playerSession, int) {
 	defer s.mu.Unlock()
 	for len(s.list) < n {
 		id := len(s.list) + 1
-		s.list = append(s.list, &playerSession{id: strconv.Itoa(id), playback: s.newOne(id), viewers: map[int64]*Viewer{}})
+		s.list = append(s.list, &playerSession{id: strconv.Itoa(id), playback: s.newOne(id), viewers: map[int64]*Viewer{},
+			group: newGroup()})
 	}
 	return slices.Clone(s.list), n
 }
@@ -178,6 +180,9 @@ func (s *PlayerSessions) Play(id string, d *domain.Disc, resume bool, start *Sta
 		return nil, err
 	}
 	s.mu.Lock()
+	if ps.opener == nil || ps.opener.UserID != u.ID {
+		ps.group.reset() // someone else's disc: the session starts over for its group
+	}
 	ps.opener = &Opener{UserID: u.ID, UserName: u.Name, At: time.Now(), login: loginKey(u, ss)}
 	s.mu.Unlock()
 	out["session"] = id
@@ -196,6 +201,7 @@ func (s *PlayerSessions) Stop(id string) error {
 	}
 	s.mu.Lock()
 	ps.opener = nil
+	ps.group.reset()
 	s.mu.Unlock()
 	return nil
 }

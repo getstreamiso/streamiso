@@ -71,7 +71,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 **Library**
 - A bar on top with a tab for your **Favorites** and one for each library, a search across all of them, and your user button (account, settings, refresh, log out)
 - Poster grid per library, with "Continue watching" first, then "Up next" (the next disc of each series begun), and a sort button (title, year, recently added, series). The eye button next to it hides the discs marked watched (a search still finds them)
-- "Watching now" above the tab: the discs open in the player, with who watches them
+- "Watching now" above the tab: the discs open in the player, with who watches them. Click one to join it
 - Each disc's options in one menu (**⋮**): play or continue, start over, mark watched, add to favorites, edit metadata
 - Automatic covers, synopses, years and genres: **TMDB** for DVDs (free API key), **MusicBrainz + Cover Art Archive** for CDs (no key)
 - Smart matching for long file names (falls back to shorter names, down to the series name), plus **Search online as** in the editor: it lists what TMDB or MusicBrainz finds, and asks before replacing the details with the one you pick
@@ -97,6 +97,12 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Remembers where you stopped, for DVDs and CDs (track and time). Discs in progress are listed first, under **Continue watching**, with a progress bar on the poster: click to continue, **↺** to start over, **✕** to remove it from the list (it then starts over)
 - A DVD played to its end is marked watched, and the next disc of its season opens by itself at its first episode (Video quality > Play the next disc by itself)
 - Playback speed from 0.5× to 2× (the player's speed button), the sound stretched to it
+
+**Watching together**
+- Everyone in a session sees the same picture at the same moment: a session is one stream. Its player page is the invitation (**Copy the invitation link** in the player's people button, or a click in "Watching now"), for anyone with an account
+- The people button lists who is watching, and has a chat and reactions (❤️ 😂 😮 😢 👏 🔥) that float over the picture for everyone; on the TVs, messages and reactions show over the picture and the color keys send reactions
+- Whoever opened the disc (and the administrators) choose who controls it: everyone watching (the default), or the people they tick. The others see who controls it, and their controls are out of reach
+- Leaving a session you joined leaves it playing for the others
 
 **Setup**
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
@@ -208,6 +214,7 @@ for that disc. The player refuses any path outside `/media/` or containing `/../
 | `POST /api/sessions/<n>/command` | Control the player: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
 | `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
 | `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
+| `GET /api/sessions/<n>/group`, `POST /api/sessions/<n>/chat`, `PUT /api/sessions/<n>/control` | Watching together: who watches and controls a session, its chat and reactions, and who may control it |
 | `POST /api/sessions/<n>/hls`, `GET /api/sessions/<n>/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
@@ -740,12 +747,11 @@ apps with the web page's library tabs and disc page, one address per server in e
 (IMDb, Rotten Tomatoes, Metacritic), the logos and backdrops of fanart.tv, and TVDB's series details and episodes
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
-itself, and the playback speed.
+itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
+also on the TVs).
 
 **Sessions and watching together**
 
-- SyncPlay, as in Jellyfin: watch a session together as a group, with an invite link, who is watching, who may
-  control it, reactions and chat, and the TVs (HLS) kept in step with the browsers
 - Optional: several versions of the video at once (e.g. 480p, 360p, 240p), each viewer getting what its connection
   can take. 50 to 80% more CPU for a DVD, so only if watching with people outside the home becomes common
 - Control a TV from the phone: pick a session and use the phone as its remote

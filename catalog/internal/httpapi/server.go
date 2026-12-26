@@ -293,6 +293,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.handlePlayerCmd))
 	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.handleStreamHLS))
 	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.handleHLSFile))
+	// watching together (syncplay.go)
+	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.handleGroup))
+	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.handleChat))
+	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.handleControl))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
