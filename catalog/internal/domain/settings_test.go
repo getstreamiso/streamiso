@@ -48,20 +48,22 @@ func TestSettingsClean(t *testing.T) {
 	}
 
 	for field, change := range map[string]func(*Settings){
-		"tmdb_language":     func(s *Settings) { s.TMDBLanguage = "portuguese" },
-		"stream_resolution": func(s *Settings) { s.StreamResolution = "1280" },
-		"bluray_resolution": func(s *Settings) { s.BlurayResolution = "1921x1080" },
-		"stream_fps":        func(s *Settings) { s.StreamFPS = 0 },
-		"stream_bitrate":    func(s *Settings) { s.StreamBitrate = 100 },
-		"h264_profile":      func(s *Settings) { s.H264Profile = "extended" },
-		"deinterlace":       func(s *Settings) { s.Deinterlace = "magic" },
-		"dvd_menu_language": func(s *Settings) { s.DVDMenuLanguage = "pt-BR" },
-		"tmdb_key":          func(s *Settings) { s.TMDBKey = "a b" },
-		"tvdb_key":          func(s *Settings) { s.TVDBKey = "a/b" },
-		"tvdb_pin":          func(s *Settings) { s.TVDBPIN = "12 34" },
-		"fanart_key":        func(s *Settings) { s.FanartKey = "k?x=1" },
-		"omdb_key":          func(s *Settings) { s.OMDbKey = "k&x" },
-		"server_name":       func(s *Settings) { s.ServerName = strings.Repeat("é", MaxServerName+1) },
+		"tmdb_language":      func(s *Settings) { s.TMDBLanguage = "portuguese" },
+		"stream_resolution":  func(s *Settings) { s.StreamResolution = "1280" },
+		"bluray_resolution":  func(s *Settings) { s.BlurayResolution = "1921x1080" },
+		"stream_fps":         func(s *Settings) { s.StreamFPS = 0 },
+		"stream_bitrate":     func(s *Settings) { s.StreamBitrate = 100 },
+		"h264_profile":       func(s *Settings) { s.H264Profile = "extended" },
+		"deinterlace":        func(s *Settings) { s.Deinterlace = "magic" },
+		"dvd_menu_language":  func(s *Settings) { s.DVDMenuLanguage = "pt-BR" },
+		"tmdb_key":           func(s *Settings) { s.TMDBKey = "a b" },
+		"tvdb_key":           func(s *Settings) { s.TVDBKey = "a/b" },
+		"tvdb_pin":           func(s *Settings) { s.TVDBPIN = "12 34" },
+		"fanart_key":         func(s *Settings) { s.FanartKey = "k?x=1" },
+		"omdb_key":           func(s *Settings) { s.OMDbKey = "k&x" },
+		"tvdb_episode_order": func(s *Settings) { s.TVDBEpisodeOrder = "absolute" },
+		"source_order":       func(s *Settings) { s.SourceOrder.Logos = []string{"tvdb"} },
+		"server_name":        func(s *Settings) { s.ServerName = strings.Repeat("é", MaxServerName+1) },
 	} {
 		s := DefaultSettings()
 		change(&s)

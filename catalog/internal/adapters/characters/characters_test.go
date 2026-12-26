@@ -194,3 +194,57 @@ func TestFanartArt(t *testing.T) {
 		t.Errorf("none: %v %v %v", l, b, err)
 	}
 }
+
+func TestTVDBSeriesAndSeasons(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path+"?"+r.URL.RawQuery)
+		switch r.URL.Path {
+		case "/login":
+			w.Write([]byte(`{"data": {"token": "tok"}}`))
+		case "/series/78874/extended":
+			w.Write([]byte(`{"data": {"averageRuntime": 44}}`))
+		case "/series/78874/translations/pt":
+			w.Write([]byte(`{"data": {"overview": "  Uma nave de contrabandistas.  "}}`))
+		case "/series/1/translations/eng":
+			w.Write([]byte(`{"data": {"overview": "Only in English."}}`))
+		case "/series/1/extended":
+			w.Write([]byte(`{"data": {}}`))
+		case "/series/78874/episodes/dvd/pt":
+			w.Write([]byte(`{"data": {"episodes": [
+				{"number": 1, "seasonNumber": 1, "name": "Serenity", "overview": "O piloto.", "runtime": 86},
+				{"number": 2, "seasonNumber": 1, "name": null, "overview": null},
+				{"number": 1, "seasonNumber": 0, "name": "Special"}]}}`))
+		case "/series/78874/episodes/dvd/eng":
+			w.Write([]byte(`{"data": {"episodes": [{"number": 1, "seasonNumber": 1, "name": "Serenity", "overview": "The pilot."},
+				{"number": 2, "seasonNumber": 1, "name": "The Train Job", "overview": "A heist."}]}}`))
+		case "/series/78874/episodes/default/pt":
+			w.Write([]byte(`{"data": {"episodes": [{"number": 1, "seasonNumber": 1, "name": "O Roubo do Trem", "overview": "Um assalto."}]}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	tv := &TVDB{API: srv.URL, Key: func() string { return "k" }, PIN: func() string { return "" }}
+	info, err := tv.Series("78874", "pt-BR")
+	if err != nil || info == nil || info.Overview != "Uma nave de contrabandistas." || !info.InLanguage || info.Runtime != 44 {
+		t.Fatalf("pt-BR is TVDB's pt: %+v %v", info, err)
+	}
+	if info, err := tv.Series("1", "pt-BR"); err != nil || info.Overview != "Only in English." || info.InLanguage {
+		t.Errorf("English when there is no translation: %+v %v", info, err)
+	}
+	eps, err := tv.Season("78874", 1, "dvd", "pt-BR")
+	if err != nil || len(eps) != 2 || eps[0] != (ports.SeasonEpisode{N: 1, Name: "Serenity", Overview: "O piloto.", Runtime: 86}) ||
+		eps[1].Name != "The Train Job" || eps[1].Overview != "A heist." {
+		t.Fatalf("the DVD order, English where untranslated: %+v %v", eps, err)
+	}
+	if eps, _ := tv.Season("78874", 1, "aired", "pt-BR"); len(eps) != 1 || eps[0].Name != "O Roubo do Trem" {
+		t.Errorf("as aired: %+v", eps)
+	}
+	if eps, err := tv.Season("../x", 1, "dvd", "en-US"); eps != nil || err != nil {
+		t.Errorf("not an id: %v %v", eps, err)
+	}
+	if eps, err := tv.Season("78874", 1, "absolute", "en-US"); eps != nil || err != nil {
+		t.Errorf("not an order: %v %v", eps, err)
+	}
+}

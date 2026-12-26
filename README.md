@@ -238,6 +238,10 @@ updates), with each one's last run and next time; each can run now, and its time
 |---|---|---|
 | [TMDB](https://www.themoviedb.org) | DVD covers, synopses, genres | Free API key (on the [settings screen](#settings-screen)) |
 | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | CD album data and covers | None (MusicBrainz asks for a contact, also on the settings screen) |
+| [TheTVDB](https://thetvdb.com) | A series' synopsis and episodes (also in the DVD order), cartoon characters for the avatars | API key (and a subscriber's PIN for a key that needs one) |
+| [fanart.tv](https://fanart.tv) | Logos and backdrops, cartoon characters for the avatars | Free API key |
+| [OMDb](https://www.omdbapi.com) | IMDb, Rotten Tomatoes and Metacritic ratings | Free API key (1,000 requests a day) |
+| [AniList](https://anilist.co) | Anime characters for the avatars | None |
 
 Running StreamISO needs only Docker: the catalog image is built with Go and Node, and holds neither.
 
@@ -317,18 +321,33 @@ The catalog and the player talk with passwords the player makes the first time i
 The rest is set in the browser, by an administrator: the account page (the button with your initial, top right),
 **Settings**. Each option there says what it does.
 
-**Covers and details**
+**Data sources**
 
 | Setting | Default | What it does |
 |---|---|---|
 | TMDB API key | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
 | Language of titles and synopses | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
 | Contact for MusicBrainz | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
-| TVDB API key and PIN | empty | The characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
+| TVDB API key and PIN | empty | A series' synopsis and episodes, and the characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
+| Order of TVDB's episodes | As aired on TV | Or as on the DVDs, which box sets often follow when it differs (Firefly, for one) |
 | fanart.tv API key | empty | The character art of cartoon series, for the avatars, and sharper logos (and the backdrops TMDB lacks) on the disc page |
 | OMDb API key | empty | The IMDb, Rotten Tomatoes and Metacritic ratings on the disc page ([a free key](https://www.omdbapi.com/apikey.aspx) allows 1,000 requests a day) |
 
-After a fanart.tv or OMDb key is set or changed, the details already found are fetched again in the background, with it.
+**Order of the sources.** As in Jellyfin's libraries, each kind of data has its list of sources, in the order they
+are asked: the first checked source that has a value gives it, the next ones fill in what it lacks, and an unchecked
+one is not asked. TMDB always finds the films and series (the other sources are asked by the ids it gives), so it
+stays in the first list.
+
+| Kind of data | Sources, in the default order |
+|---|---|
+| A series' synopsis and runtime | TMDB, TVDB (a synopsis in the TMDB language beats one in English, whatever the order) |
+| A season's episodes | TMDB, TVDB |
+| Logos | fanart.tv, TMDB |
+| Backdrops | TMDB, fanart.tv |
+| Avatars of cartoons | AniList (anime only), TVDB, fanart.tv |
+
+After a key, the TVDB order or the order of the sources changes, the details already found are fetched again in the
+background.
 
 **Accounts.** Each account logs in with a username, a code of 3 to 32 letters and digits with no spaces, accents
 or symbols, and shows a name of any kind. It sees every library (the ones made later too) or the ones chosen for it.
@@ -421,7 +440,7 @@ Covers fill their space, cropped at the edges if they are not 2:3. To show a cov
 
 To use another poster than the one picked automatically, open the editor (✎) and click **Choose online poster**. It shows the posters TMDB has for the matched title (a season's own posters first) and, below, the other titles the search finds; type another name in its search box to look further. Picking a poster from another title also takes that title's synopsis, genres and year. For a season or a film on several discs, the poster can go to all of its discs at once. A cover you uploaded, or an image next to the ISO, is still shown first.
 
-If a disc gets no cover or the wrong one, open the editor (**Edit metadata** in its ⋮ menu), type the name of the series, film or album in **Search online as** and click **Search** (or leave it empty to search for the disc's own name). It needs a TMDB API key for DVDs and a contact for MusicBrainz for CDs (Settings › Covers and details); without them it is off, and the editor says what to set. The results are listed with their posters and synopses; nothing changes until you pick one and confirm. Then its title, year, genres, synopsis and (unless you untick it) cover replace the current ones, your edits of those fields included; the sort title, season and disc number stay, and the background lookups leave a match picked this way alone. Add the year in parentheses to pick between titles with the same name, e.g. `Will & Grace (2017)` for the revival instead of the 1998 series (for a series, the year it first aired). A season works there too: `Will & Grace (2017) S01` gets the poster of the revival's first season. Long file names such as `Show Name Special Episode Title` are also retried automatically with shorter names (down to the series name), and a result must contain every word of a shortened name to be accepted.
+If a disc gets no cover or the wrong one, open the editor (**Edit metadata** in its ⋮ menu), type the name of the series, film or album in **Search online as** and click **Search** (or leave it empty to search for the disc's own name). It needs a TMDB API key for DVDs and a contact for MusicBrainz for CDs (Settings › Data sources); without them it is off, and the editor says what to set. The results are listed with their posters and synopses; nothing changes until you pick one and confirm. Then its title, year, genres, synopsis and (unless you untick it) cover replace the current ones, your edits of those fields included; the sort title, season and disc number stay, and the background lookups leave a match picked this way alone. Add the year in parentheses to pick between titles with the same name, e.g. `Will & Grace (2017)` for the revival instead of the 1998 series (for a series, the year it first aired). A season works there too: `Will & Grace (2017) S01` gets the poster of the revival's first season. Long file names such as `Show Name Special Episode Title` are also retried automatically with shorter names (down to the series name), and a result must contain every word of a shortened name to be accepted.
 
 Audio CD covers are shown square. The Cover Art Archive often has art only for a specific release of an album, so when the album itself has none, the releases inside it are tried too.
 
@@ -712,12 +731,9 @@ database, the first-run setup, accounts with logins, Jellyfin logins and Quick C
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
 app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, the TV
-apps with the web page's library tabs and disc page, one address per server in every app, and the ratings of OMDb
-(IMDb, Rotten Tomatoes, Metacritic) and the logos and backdrops of fanart.tv.
-
-**Metadata**
-
-- TVDB as a source of details, for the series TMDB lacks or knows less of
+apps with the web page's library tabs and disc page, one address per server in every app, the ratings of OMDb
+(IMDb, Rotten Tomatoes, Metacritic), the logos and backdrops of fanart.tv, and TVDB's series details and episodes
+(also in the DVD order), with the data sources' order set on their own settings screen.
 
 **Sessions and watching together**
 
