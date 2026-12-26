@@ -669,6 +669,7 @@ func (m *Metadata) otherSources(meta map[string]any) {
 	if !slices.Contains(o.Episodes, "tmdb") && meta["episodes_from"] == "tmdb" {
 		meta["episodes"] = nil // TMDB's episodes are left out
 	}
+	delete(meta, "details_from_tvdb")
 	tvdb := compat.Str(meta["tvdb_id"])
 	if meta["tmdb_kind"] != "tv" || tvdb == "" || !m.seriesReady() {
 		return
@@ -685,9 +686,11 @@ func (m *Metadata) otherSources(meta map[string]any) {
 			if info.Overview != "" && (!tmdbHas || (info.InLanguage && !tmdbInLang) ||
 				(tvdbFirst && (info.InLanguage || !tmdbInLang))) {
 				meta["overview"] = info.Overview
+				meta["details_from_tvdb"] = true
 			}
 			if info.Runtime > 0 && (meta["runtime"] == nil || tvdbFirst) {
 				meta["runtime"] = info.Runtime
+				meta["details_from_tvdb"] = true
 			}
 		}
 	}

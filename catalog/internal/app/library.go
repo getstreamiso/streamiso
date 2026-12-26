@@ -271,6 +271,16 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 	}
 }
 
+// credits are the data sources the disc page has to name, as their terms ask, by the data it shows from them:
+// "tvdb" for a series' synopsis, runtime or episodes.
+func credits(meta map[string]any) []string {
+	out := []string{}
+	if compat.Truthy(meta["details_from_tvdb"]) || meta["episodes_from"] == "tvdb" {
+		out = append(out, "tvdb")
+	}
+	return out
+}
+
 // View is DiscView with the library read now.
 func (l *Library) View(d *domain.Disc, uid int64) map[string]any {
 	return l.DiscView(d, l.lib.Load(), uid, l.own(uid))
@@ -295,11 +305,13 @@ func (l *Library) ThumbsStatus() map[string]any {
 // and, for a series, its episodes.
 func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	out := l.View(d, uid)
+	meta := l.meta.Read(d.ID)
 	if d.Kind == "cd" {
 		out["tracks"] = cdTracksView(d)
 	} else {
-		out["people"] = peopleView(l.meta.Read(d.ID))
+		out["people"] = peopleView(meta)
 	}
+	out["credits"] = credits(meta)
 	if layout := l.dvdLayout(d); layout != nil {
 		titles := make([]any, 0, len(layout.Titles))
 		for i, t := range layout.Titles {

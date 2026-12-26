@@ -100,6 +100,7 @@ func main() {
 		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+n-1, 2*time.Second), store.Session(n), db.UserDiscs(),
 			store.Covers(), video, catalog, library)
 		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
+		p.UseAutoNext(func() bool { return settings.Get().AutoplayNext })
 		p.UseDVDMenus(dvd)
 		return p
 	})
