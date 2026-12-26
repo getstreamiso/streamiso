@@ -753,12 +753,9 @@ also on the TVs).
 
 **Sessions and watching together**
 
-- Optional: several versions of the video at once (e.g. 480p, 360p, 240p), each viewer getting what its connection
-  can take. 50 to 80% more CPU for a DVD, so only if watching with people outside the home becomes common
 - Control a TV from the phone: pick a session and use the phone as its remote
 - Statistics: what was watched, when and by whom
-- Chromecast: a receiver of its own that opens the player page (a US$ 5 registration with Google)
-- DLNA: the HLS stream, with no menus (DLNA cannot send the arrows)
+- DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
 
 **Home page and library**
 
@@ -798,7 +795,7 @@ also on the TVs).
 - tvOS: costlier, since the Apple TV has no WebView: a native WebRTC library and screens of its own in Swift
 - Plugins: what they cover (metadata, actions, screens) decided when it is their turn
 
-**Not planned:** parental control, LDAP and SSO, tags and studios as filters, books and photos, NFO files, trickplay,
+**Not planned:** Chromecast, several qualities of the video at once, parental control, LDAP and SSO, tags and studios as filters, books and photos, NFO files, trickplay,
 subtitle downloads, external subtitles, offline viewing, notifications and webhooks, HTTPS of its own, Roku, Kodi,
 Live TV.
 
