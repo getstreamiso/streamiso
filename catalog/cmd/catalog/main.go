@@ -29,6 +29,7 @@ import (
 	"streamiso/internal/adapters/characters"
 	"streamiso/internal/adapters/discovery"
 	"streamiso/internal/adapters/fsstore"
+	"streamiso/internal/adapters/fswatch"
 	"streamiso/internal/adapters/jellyfin"
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
@@ -149,6 +150,17 @@ func main() {
 	go thumbs.Run()
 	tasks.Start(context.Background())
 	go catalog.Get(false) // the first scan now, so the thumbnails start without waiting for a visit
+	// A file added, moved or deleted in a library: the scan task runs once the folders are still for a moment,
+	// besides its schedule (not for a network share's changes made elsewhere: see fswatch).
+	libraryFolders := func(s domain.Settings) []string {
+		return append(s.Folders(domain.LibraryVideo), s.Folders(domain.LibraryMusic)...)
+	}
+	watcher, err := fswatch.New(func() { _ = tasks.Run(app.TaskScan) }, fswatch.Quiet)
+	if err != nil {
+		log.Printf("New files are found by the scheduled scan only: %v", err)
+	} else {
+		go watcher.Set(libraryFolders(settings.Get()))
+	}
 	settings.OnChange(func(old, cur domain.Settings) {
 		// Another TMDB key or language: look the discs up again (details in the new language).
 		if old.TMDBKey != cur.TMDBKey || old.TMDBLanguage != cur.TMDBLanguage || old.MBContact != cur.MBContact {
@@ -162,6 +174,9 @@ func main() {
 		// Other folders: scan them now, not at the next automatic rescan.
 		if !domain.SameFolders(old, cur) {
 			go catalog.Get(true)
+			if watcher != nil {
+				go watcher.Set(libraryFolders(cur))
+			}
 		}
 	})
 

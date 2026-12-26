@@ -470,6 +470,19 @@ folder browser lists what is inside `/media` (the `x-discs` folder of `docker-co
 are scanned as soon as you save. A folder outside it cannot be chosen: to use another disk, point `x-discs` at a
 folder that holds both, or at the disk itself, and run `docker compose up -d`.
 
+### New files
+
+A disc copied, moved or deleted in a library's folder shows up (or goes) by itself: once the folders stay still
+for 5 seconds after the change, the scan task runs (Account > Settings > Scheduled tasks shows it). A file is
+seen once its copy ends; hidden files (a copy or rsync in progress, `.name.partial`) are not. Besides this, the
+folders are scanned every 30 seconds while someone uses StreamISO, and by the scan task's schedule.
+
+This uses Linux's inotify, which sees only the changes made through the machine that runs Docker: a disc copied
+straight into the folder of a Linux server or NAS is seen; one copied from another computer into a network share
+(SMB, NFS) mounted there is not, nor, with Docker Desktop on Windows or macOS, one copied into the folder from
+Windows or macOS. Those wait for the next scan (30 seconds once someone opens the library). A library with very
+many folders may need a higher `fs.inotify.max_user_watches` on the host: the log says so.
+
 ### Titles
 
 The title comes from the file name. If the name is generic (`VIDEO_TS.iso`, `dvd.iso`, `disc1.iso`), StreamISO uses
@@ -792,16 +805,12 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, and "Because you watched".
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", and the scan as soon as a file is added.
 
 **Sessions and watching together**
 
 - Statistics: what was watched, when and by whom
 - DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
-
-**Home page and library**
-
-- Scan as soon as a file is added (inotify), besides the scheduled scan
 
 **Playback**
 
