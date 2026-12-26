@@ -528,6 +528,16 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 - **Back arrow** (top left) stops the disc and returns to the library; the browser's Back button does the same.
 - With the page itself focused (not the video): Space or K play/pause, arrows seek and change volume, M mute, F fullscreen.
 
+## Playlists
+
+Each user keeps their own playlists, which nobody else sees: whole discs, a DVD's episodes or extras (from one of
+their chapters, if you like), a CD's tracks, from any disc, played one after the other. Add to one from the disc
+page (**Add to playlist** on the disc, or the **+** of a title, episode, chapter or track), and find them in the
+library's **Playlists** tab, where they play from any item, and are renamed, reordered and emptied. Within a disc the
+player jumps to the next item; another disc opens in its place and starts by itself. The player shows the playlist
+and its item, with buttons for the previous and next ones. A disc that leaves the library stays in the playlist,
+greyed out, and is skipped. The TV apps list and play them too.
+
 ## Starting and resuming
 
 Discs open paused. Audio CDs start by themselves as soon as the browser's audio is connected (or after 8 seconds at most). DVDs show a big **play button**: clicking it starts the disc, allows sound in the browser and hands the keyboard focus to the video, so the arrow keys and Enter of a remote go to the DVD menu.
@@ -753,7 +763,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), and the phone as a remote.
+also on the TVs), the phone as a remote, and playlists.
 
 **Sessions and watching together**
 
@@ -763,8 +773,7 @@ also on the TVs), and the phone as a remote.
 **Home page and library**
 
 - More home sections: by genre
-- Playlists and collections, as in Jellyfin: add discs, titles and episodes to a playlist, played one after the
-  other (CDs above all), or to a collection, manual or TMDB's (e.g. "Harry Potter"), shown in the library as one card
+- Collections, as in Jellyfin: manual or TMDB's (e.g. "Harry Potter"), shown in the library as one card
 - Browse by letter (A to Z)
 - "Because you watched...": by genre and cast, with no outside service
 - Scan as soon as a file is added (inotify), besides the scheduled scan

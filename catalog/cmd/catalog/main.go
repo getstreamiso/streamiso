@@ -186,6 +186,7 @@ func main() {
 	api := httpapi.New(cfg, catalog, library, metadata, sessions, accounts, settings)
 	api.UseTasks(tasks)
 	api.UseAvatars(avatars)
+	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port
 	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}
