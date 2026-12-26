@@ -390,7 +390,8 @@ size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x4
 | Bit rate | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
 | Largest picture for Blu-rays | by CPU | The catalog sets it when a Blu-ray opens, and goes back to the other size for any other disc, through the player's admin calls. The first start picks `1920x1080` with 8 CPU threads or more, `1280x720` with 4, else the size of the other discs. `1280x720` costs far less CPU |
 | Bit rate above 720 lines | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
-| Encoder threads | 4, or fewer CPU threads | Threads of the video encoder (x264) |
+| Encoder threads | 4, or fewer CPU threads | Threads of the video encoder (x264), split between the discs playing |
+| Discs at once | 2 | How many discs may play at the same time, each in a session of its own with its own player and encoder (1 to 8). More takes effect at once; fewer leaves the discs playing past the new number until they are stopped |
 | Frames between keyframes | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
 | H.264 profile | constrained baseline | Constrained baseline is what every WebRTC client takes. Main or high compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
@@ -720,7 +721,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Port 8081 (the player) is reachable by anyone on the network, and asks for the player's password, which the
   player makes at random the first time and the catalog puts in the stream page's address.
-- Two discs at once unless `PLAYER_SESSIONS` in the compose file says otherwise (both services read it). The server
+- Two discs at once unless the settings say otherwise (Video quality > Discs at once, up to 8). The server
   encodes video live, so CPU use grows with resolution and with each disc playing: the encoder threads of the settings
   are split between the discs playing.
 

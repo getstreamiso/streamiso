@@ -1,13 +1,15 @@
 package app
 
 // Player sessions: a disc playing on one of the player's sessions, with who opened it and who is watching. The
-// player plays a disc in each of its sessions ("1", "2"...: PLAYER_SESSIONS of them), always there, idle when
-// nothing is open. Playing a disc picks the session (Pick): the one the same login opened, else an idle one.
+// player plays a disc in each of its sessions ("1", "2"...: as many as the settings' player_sessions), always
+// there, idle when nothing is open. Playing a disc picks the session (Pick): the one the same login opened, else
+// an idle one. Fewer sessions in the settings leave the ones past them playing until they are stopped.
 //
 // Who watches is who asks for the session's state: the pages and apps that show a disc poll it about once a
 // second. A login that asked in the last ViewerTimeout counts as watching.
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -54,16 +56,27 @@ type playerSession struct {
 type PlayerSessions struct {
 	mu      sync.Mutex
 	picking sync.Mutex // Start: one pick at a time
-	list    []*playerSession
+	count   func() int
+	newOne  func(n int) *Playback
+	list    []*playerSession // made as the settings ask for more, never fewer
 }
 
-// NewPlayerSessions is the sessions of the player, one for each playback, numbered from 1.
-func NewPlayerSessions(playbacks ...*Playback) *PlayerSessions {
-	s := &PlayerSessions{}
-	for i, p := range playbacks {
-		s.list = append(s.list, &playerSession{id: strconv.Itoa(i + 1), playback: p, viewers: map[int64]*Viewer{}})
+// NewPlayerSessions is the sessions of the player: count is how many the settings offer, and newOne makes the
+// playback of session n (from 1) the first time it is offered.
+func NewPlayerSessions(count func() int, newOne func(n int) *Playback) *PlayerSessions {
+	return &PlayerSessions{count: count, newOne: newOne}
+}
+
+// sessions is every session made, after making the ones the settings offer now, and how many they offer.
+func (s *PlayerSessions) sessions() ([]*playerSession, int) {
+	n := min(max(s.count(), 1), domain.MaxPlayerSessions)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for len(s.list) < n {
+		id := len(s.list) + 1
+		s.list = append(s.list, &playerSession{id: strconv.Itoa(id), playback: s.newOne(id), viewers: map[int64]*Viewer{}})
 	}
-	return s
+	return slices.Clone(s.list), n
 }
 
 // loginKey is what tells logins apart: the login's id, or -(user id) for a media token.
@@ -75,7 +88,8 @@ func loginKey(u *domain.User, ss *domain.Session) int64 {
 }
 
 func (s *PlayerSessions) find(id string) (*playerSession, error) {
-	for _, ps := range s.list {
+	list, _ := s.sessions()
+	for _, ps := range list {
 		if ps.id == id {
 			return ps, nil
 		}
@@ -92,10 +106,14 @@ func (s *PlayerSessions) Playback(id string) (*Playback, error) {
 	return ps.playback, nil
 }
 
-// List is every session.
+// List is every session the settings offer, and any past them still playing a disc.
 func (s *PlayerSessions) List() []PlayerSession {
-	out := make([]PlayerSession, 0, len(s.list))
-	for _, ps := range s.list {
+	list, n := s.sessions()
+	out := make([]PlayerSession, 0, len(list))
+	for i, ps := range list {
+		if i >= n && !ps.playback.IsOpen() {
+			continue
+		}
 		one, _ := s.Get(ps.id)
 		out = append(out, *one)
 	}
@@ -131,14 +149,15 @@ func (s *PlayerSessions) Get(id string) (*PlayerSession, error) {
 // playing), else the first idle one, else a 409 no_free_session.
 func (s *PlayerSessions) Pick(u *domain.User, ss *domain.Session) (string, error) {
 	key := loginKey(u, ss)
+	list, n := s.sessions()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, ps := range s.list {
+	for _, ps := range list {
 		if ps.opener != nil && ps.opener.login == key && ps.playback.IsOpen() {
 			return ps.id, nil
 		}
 	}
-	for _, ps := range s.list {
+	for _, ps := range list[:n] {
 		if !ps.playback.IsOpen() {
 			return ps.id, nil
 		}

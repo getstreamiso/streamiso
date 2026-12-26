@@ -39,8 +39,9 @@ type Settings struct {
 	StreamBitrate    int    `json:"stream_bitrate"` // kbit/s, pictures up to 720 lines
 	BlurayBitrate    int    `json:"bluray_bitrate"` // kbit/s, taller pictures
 	EncoderThreads   int    `json:"encoder_threads"`
-	StreamKeyint     int    `json:"stream_keyint"` // frames between keyframes; 0 is one a second
-	H264Profile      string `json:"h264_profile"`  // baseline (WebRTC's constrained baseline), main or high
+	StreamKeyint     int    `json:"stream_keyint"`   // frames between keyframes; 0 is one a second
+	H264Profile      string `json:"h264_profile"`    // baseline (WebRTC's constrained baseline), main or high
+	PlayerSessions   int    `json:"player_sessions"` // how many discs may play at once, each in a session of its own
 
 	// DVDs
 	Deinterlace         string `json:"deinterlace"`
@@ -146,9 +147,12 @@ var (
 	resolutionLimits  = [2][2]int{{160, 7680}, {120, 4320}}
 	settingNumberLims = map[string][2]int{
 		"stream_fps": {10, 60}, "stream_bitrate": {300, 100000}, "bluray_bitrate": {300, 100000},
-		"encoder_threads": {1, 64}, "stream_keyint": {0, 600},
+		"encoder_threads": {1, 64}, "stream_keyint": {0, 600}, "player_sessions": {1, MaxPlayerSessions},
 	}
 )
+
+// MaxPlayerSessions is the most discs the player plays at once.
+const MaxPlayerSessions = 8
 
 // DefaultServerName is the server's name until the settings give it another.
 const DefaultServerName = "StreamISO"
@@ -164,6 +168,7 @@ func DefaultSettings() Settings {
 		StreamBitrate:    4000,
 		BlurayBitrate:    8000,
 		EncoderThreads:   4,
+		PlayerSessions:   2,
 		H264Profile:      "baseline",
 		Deinterlace:      "yadif",
 		ServerName:       DefaultServerName,
@@ -219,13 +224,14 @@ func (s Settings) Screens() (disc, bluray [2]int) {
 	return disc, bluray
 }
 
-// ForPlayer is what the player reads from state/settings.json when it opens a disc.
+// ForPlayer is what the player reads from state/settings.json: the sessions at once, and the rest when it opens a
+// disc.
 func (s Settings) ForPlayer() map[string]any {
 	return map[string]any{
 		"fps": s.StreamFPS, "bitrate": s.StreamBitrate, "bluray_bitrate": s.BlurayBitrate,
 		"threads": s.EncoderThreads, "keyint": s.StreamKeyint, "profile": s.H264Profile,
 		"deinterlace": s.Deinterlace, "menu_language": s.DVDMenuLanguage, "audio_language": s.DVDAudioLanguage,
-		"subtitle_language": s.DVDSubtitleLanguage,
+		"subtitle_language": s.DVDSubtitleLanguage, "sessions": s.PlayerSessions,
 	}
 }
 
@@ -326,7 +332,7 @@ func (s *Settings) Clean() error {
 		field string
 		v     int
 	}{{"stream_fps", s.StreamFPS}, {"stream_bitrate", s.StreamBitrate}, {"bluray_bitrate", s.BlurayBitrate},
-		{"encoder_threads", s.EncoderThreads}, {"stream_keyint", s.StreamKeyint}} {
+		{"encoder_threads", s.EncoderThreads}, {"stream_keyint", s.StreamKeyint}, {"player_sessions", s.PlayerSessions}} {
 		if field, v, lim := n.field, n.v, settingNumberLims[n.field]; v < lim[0] || v > lim[1] {
 			return &ValueError{Code: "out_of_range", Msg: fmt.Sprintf("%s: use a value between %d and %d", field, lim[0], lim[1]),
 				Params: map[string]any{"field": field, "min": lim[0], "max": lim[1]}}
