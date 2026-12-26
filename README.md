@@ -708,13 +708,11 @@ What is left, by phase, to come close to Jellyfin. Each phase builds on the ones
 database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
-app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars and the invitations.
+app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, and the TV
+apps with the web page's library tabs and disc page.
 
 **Accounts and apps**
 
-- The TV apps (Samsung, LG) and the Android app with the web page's experience: the libraries apart, in tabs, instead
-  of every disc at once, and choosing a disc opens its page, with the details, chapters, extras, episodes and cast,
-  as on the web
 - One address per server in every app: no second (Tailscale) address. The app asks for the server the first time it
   starts, and it is changed in the app's settings
 
