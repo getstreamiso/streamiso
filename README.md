@@ -538,6 +538,12 @@ player jumps to the next item; another disc opens in its place and starts by its
 and its item, with buttons for the previous and next ones. A disc that leaves the library stays in the playlist,
 greyed out, and is skipped. The TV apps list and play them too.
 
+## Browsing by letter
+
+Sorted by title, a library with a dozen cards or more has an A to Z bar (above the cards on the web page, right of
+them on the TVs): a letter goes to the first DVD or CD under it, its accents left out ("Édith" under E, "1917" under
+#); a letter with no card is dimmed.
+
 ## Collections
 
 The films of a collection show in the library as one card ("Harry Potter · 2001–2011 · Collection") that opens them
@@ -771,7 +777,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists and collections.
+also on the TVs), the phone as a remote, playlists, collections, and browsing by letter.
 
 **Sessions and watching together**
 
@@ -781,7 +787,6 @@ also on the TVs), the phone as a remote, playlists and collections.
 **Home page and library**
 
 - More home sections: by genre
-- Browse by letter (A to Z)
 - "Because you watched...": by genre and cast, with no outside service
 - Scan as soon as a file is added (inotify), besides the scheduled scan
 
