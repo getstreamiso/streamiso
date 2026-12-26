@@ -99,7 +99,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Playback speed from 0.5× to 2× (the player's speed button), the sound stretched to it
 
 **Watching together**
-- Off until whoever opened the disc turns it on: the player's people button (**Watch together**), or the TV bar's button
+- Off until whoever opened the disc turns it on: the player's people button (**Watch together**), or the TV bar's button. **Watch together** on a disc's page opens it with watching together already on
 - Everyone in a session sees the same picture at the same moment: a session is one stream. Its player page is the invitation (**Copy the invitation link** in the player's people button, or a click in "Watching now"), for anyone with an account
 - The people button lists who is watching, and has a chat and reactions (❤️ 😂 😮 😢 👏 🔥) that float over the picture for everyone; on the TVs, messages and reactions show over the picture and the color keys send reactions
 - Whoever opened the disc (and the administrators) choose who controls it: everyone watching (the default), or the people they tick. The others see who controls it, and their controls are out of reach

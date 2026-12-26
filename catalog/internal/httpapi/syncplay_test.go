@@ -142,4 +142,13 @@ func TestWatchingTogether(t *testing.T) {
 		field(t, body, "control", "everyone") != true || field(t, body, "together") != false {
 		t.Errorf("after stopping: %s", body)
 	}
+
+	// Watch together on a disc's page: the disc opens with watching together on
+	if code, body, _ := call(h, "POST", "/api/play/d1", `{"together":true}`, ana); code != 200 ||
+		field(t, body, "session") != "1" || field(t, body, "together") != true {
+		t.Fatalf("playing together: %d %s", code, body)
+	}
+	if body = group(bia, "0"); field(t, body, "together") != true || field(t, body, "can_control") != true {
+		t.Errorf("the group, opened together: %s", body)
+	}
 }
