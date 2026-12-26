@@ -694,6 +694,9 @@ Audio CD (one continuous stream split into tracks):
 `track` is a zero-based index, `time` and `length` are relative to that track, `abs` is the position in the
 whole disc.
 
+While a playlist plays (see [Playlists](#playlists)), every kind adds `playlist`: its `id` and `name`, the item
+playing (`index` in what plays, `pos` in the playlist, both from 0) and `count`, how many items it plays.
+
 Reading the status also saves the resume position for the disc, so a client that polls is what makes "continue
 where you stopped" work.
 
@@ -718,6 +721,7 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 | `menu` | none, or an id from `status.menus` | That menu. None is a DVD's main menu (`title` too; any other id: `400 unknown_menu`), and a Blu-ray's pop-up menu |
 | `return` | none | DVD: the menu of what is playing (the Root menu of its title set), as the Menu key of a DVD remote. The disc decides which menu: often the one the film or extra was started from |
 | `nav` | `up`, `down`, `left`, `right`, `activate` | Move in a DVD menu (VLC remote interface). Useful when the video has no keyboard focus |
+| `playlist_next`, `playlist_prev` | none | The next or previous item of the playlist playing. `409`: `no_playlist`, `playlist_edge` (none there), `playlist_busy` (moving to another one) |
 
 ### `POST /api/sessions/<id>/stop`
 
@@ -739,6 +743,62 @@ or keeps it if it runs, and answers once two segments are ready, usually in abou
 The plain video's playlist (`index.m3u8`) and its segments (`seg00042.ts`). Each request counts as watching: once no
 file has been fetched for 30 seconds, the server stops the plain video. Like the covers, they need the cookie or a
 media token (`?t=`); a playlist asked with one names its segments with it.
+
+## Playlists
+
+A user's own lists of things to play one after the other, from any disc: whole discs, DVD titles (an episode, an
+extra), a title from one of its chapters, CD tracks. Nobody else sees them, not even an administrator: someone else's
+playlist answers `404 no_such_playlist`. Up to 200 playlists of 500 items each; a name has 1 to 100 characters.
+
+An item is `{"disc": "<id>", "title": n, "chapter": n, "track": n}`, the numbers left out or 0 when not used:
+
+| Item | Plays |
+|---|---|
+| `{"disc"}` | The whole disc, as the next disc of a season opens: a DVD from its first episode or its film, to its end |
+| `{"disc", "title"}` | A DVD's title (from 1), to its end |
+| `{"disc", "title", "chapter"}` | That title from its chapter (from 1), to the title's end |
+| `{"disc", "track"}` | A CD's track (from 1), alone |
+
+An item added must name a disc the user sees, and a title, chapter or track it has (`400`: `no_such_disc`,
+`no_such_title`, `bad_playlist_item`). A disc that leaves the library stays in the playlist, shown `missing`, and
+is left out of what plays.
+
+### `GET /api/playlists`
+
+`{"playlists": [...]}`, the latest changed first, each `{"id", "name", "count", "created", "updated", "covers"}`:
+`covers` are up to four of its discs' covers.
+
+### `POST /api/playlists`
+
+Body: `{"name": "...", "items": [...]}` (`items` optional). `201` with the playlist, as `GET` gives it.
+
+### `GET /api/playlists/<id>`
+
+The playlist with its `items`. Each adds what it is: `missing`, and unless missing `disc_title`, `kind`, `format`,
+`cover`, `duration` (seconds, for a title or track), `episode` and `name` (an episode's number and name, a track's
+name; `null` when unknown).
+
+### `PUT /api/playlists/<id>`
+
+Body: `{"name"?, "items"?}`: renames it, and replaces its items (how a page reorders or removes them; an item it
+had stays even while its disc is missing). Answers the playlist.
+
+### `POST /api/playlists/<id>/items`
+
+Body: an item. Adds it at the end; answers the playlist.
+
+### `DELETE /api/playlists/<id>`
+
+Deletes it. `{"ok": true}`.
+
+### `POST /api/playlists/<id>/play`
+
+Body: `{"from": n}` (optional: the item to start at, from 0) and `{"together": true}` as for `play`. Plays the
+playlist in the session the login gets, as `POST /api/play/<disc>` does, and answers as it does, with `playlist` as
+the status gives it. The first item opens paused, for the page to start it; each next one plays by itself: in the
+same disc the player jumps to it, another disc opens in its place (the status's `disc` changes). After the last item
+the disc stays where it is. Playing a disc by hand, or stopping, ends the playlist. `409 playlist_empty` when
+nothing in it can be played, `400 no_such_item` for a `from` past its end.
 
 ## Watching together
 

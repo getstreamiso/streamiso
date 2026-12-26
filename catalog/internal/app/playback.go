@@ -66,6 +66,10 @@ type Playback struct {
 	}
 	autoNext  func() bool
 	autoStart atomic.Bool
+
+	// The playlist playing (queue.go), or nil.
+	qMu   sync.Mutex
+	queue *Queue
 }
 
 // UseAutoNext says whether the next disc plays by itself when a DVD ends (the settings' autoplay_next).
@@ -113,6 +117,9 @@ func (p *Playback) finished(d *domain.Disc) {
 		log.Printf("WARNING: Marking '%s' watched failed: %v", d.Rel, err)
 	}
 	p.resume.SetResume(uid, d.FP, nil)
+	if p.endOfDisc(d) { // a playlist plays: its next item, not the season's next disc
+		return
+	}
 	if p.autoNext == nil || !p.autoNext() {
 		return
 	}
@@ -126,7 +133,7 @@ func (p *Playback) finished(d *domain.Disc) {
 			start = &StartAt{Title: n}
 		}
 	}
-	if _, err := p.Play(next, true, start, uid); err != nil {
+	if _, err := p.play(next, true, start, uid); err != nil {
 		log.Printf("WARNING: Playing the next disc, '%s', failed: %v", next.Rel, err)
 		return
 	}
@@ -511,9 +518,13 @@ func (p *Playback) startAt(d *domain.Disc, at *StartAt) (chapter, seconds int64,
 }
 
 // Play opens a disc for a user: at a DVD's title and chapter when start is given, else from where they left it if
-// resume is asked (else it starts over).
+// resume is asked (else it starts over). A playlist playing stops there.
 func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) (map[string]any, error) {
-	p.autoStart.Store(false)
+	p.clearQueue()
+	return p.play(d, resume, start, uid)
+}
+
+func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64) (map[string]any, error) {
 	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
 	if d.Format == "bluray" {
@@ -534,6 +545,12 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 	} else if len(entry) > 0 {
 		p.resume.SetResume(uid, d.FP, nil) // started over on purpose
 	}
+	return p.open(d, res, uid)
+}
+
+// open opens a disc for a user, paused, to jump to res (nil: its start) before it plays.
+func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64) (map[string]any, error) {
+	p.autoStart.Store(false)
 	p.owner.Store(uid)
 	p.pendMu.Lock()
 	p.pending.set, p.pending.State, p.pending.Wait, p.pending.Resume = true, d.State, true, res
@@ -551,6 +568,7 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 
 // Stop closes the disc, and the plain video if it runs.
 func (p *Playback) Stop() error {
+	p.clearQueue()
 	if err := p.state.Write(""); err != nil {
 		return err
 	}
@@ -625,15 +643,6 @@ func (p *Playback) Status() (map[string]any, error) {
 		if err == nil && d != nil && (st["state"] == "playing" || st["state"] == "paused") {
 			p.rememberPosition(d, st["time"], st["length"], st["title"])
 		}
-		if err == nil && d != nil && st["state"] == "paused" && p.autoStart.Load() {
-			// the next disc, opened by itself: it starts as soon as it is ready, as the page would start it
-			if wait, _, ok := p.pendingFor(d); ok && wait {
-				p.autoStart.Store(false)
-				if err := p.startPlayback(d); err != nil {
-					log.Printf("WARNING: Starting '%s' failed: %v", d.Rel, err)
-				}
-			}
-		}
 		if err == nil && d != nil {
 			p.watchEnd(d, st)
 		}
@@ -649,7 +658,20 @@ func (p *Playback) Status() (map[string]any, error) {
 		}
 		return nil, err
 	}
+	if d != nil && st["state"] == "paused" && p.autoStart.Load() {
+		// the next disc, opened by itself: it starts as soon as it is ready, as the page would start it
+		if wait, _, ok := p.pendingFor(d); ok && wait {
+			p.autoStart.Store(false)
+			if err := p.startPlayback(d); err != nil {
+				log.Printf("WARNING: Starting '%s' failed: %v", d.Rel, err)
+			}
+		}
+	}
 	if d != nil {
+		p.watchQueue(d, st)
+		if q := p.queueView(); q != nil {
+			st["playlist"] = q
+		}
 		st["disc"] = d.ID // a page shows another disc's state only after it reloads (the next disc opened by itself)
 	}
 	return st, nil
@@ -674,6 +696,10 @@ func (p *Playback) Command(payload map[string]any) error {
 			return nil
 		case "start":
 			return p.startPlayback(d)
+		case "playlist_next":
+			return p.skip(1)
+		case "playlist_prev":
+			return p.skip(-1)
 		case "nav":
 			return p.player.Nav(compat.Str(compat.GetOr(payload, "value", "")))
 		}

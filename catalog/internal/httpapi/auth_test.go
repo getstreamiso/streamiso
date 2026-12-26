@@ -25,6 +25,13 @@ func authServer(t *testing.T, cfg config.Config) http.Handler {
 
 func newAuthServer(t *testing.T, cfg config.Config) *Server {
 	t.Helper()
+	s, _ := newAuthServerDB(t, cfg)
+	return s
+}
+
+// newAuthServerDB is newAuthServer, with the store its accounts are in.
+func newAuthServerDB(t *testing.T, cfg config.Config) (*Server, *sqlitestore.Store) {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := sqlitestore.Open(filepath.Join(dir, "s.db"))
 	if err != nil {
@@ -37,7 +44,7 @@ func newAuthServer(t *testing.T, cfg config.Config) *Server {
 	}
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)
-	return &Server{cfg: cfg, accounts: accounts, settings: settings}
+	return &Server{cfg: cfg, accounts: accounts, settings: settings}, db
 }
 
 // call sends a request as a page of the server would (same origin), with the cookie if given; it gives the

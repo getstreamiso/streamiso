@@ -23,15 +23,16 @@ import (
 )
 
 type Server struct {
-	cfg      config.Config
-	catalog  *app.Catalog
-	library  *app.Library
-	metadata *app.Metadata
-	sessions *app.PlayerSessions
-	accounts *app.Accounts
-	settings *app.Settings
-	tasks    *app.Scheduler
-	avatars  *app.Avatars
+	cfg       config.Config
+	catalog   *app.Catalog
+	library   *app.Library
+	metadata  *app.Metadata
+	sessions  *app.PlayerSessions
+	accounts  *app.Accounts
+	settings  *app.Settings
+	tasks     *app.Scheduler
+	avatars   *app.Avatars
+	playlists *app.Playlists
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
@@ -200,7 +201,8 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /{$}", s.page("index.html"))
 	// the library's pages, each at its own address (web/src/library/Library.tsx reads it)
-	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}"} {
+	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}",
+		"/playlists", "/playlist/{id}"} {
 		mux.HandleFunc("GET "+p, s.page("index.html"))
 	}
 	mux.HandleFunc("GET /account", s.page("account.html"))
@@ -285,6 +287,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/disc/{id}/cover", s.need(editor, s.handleCoverDelete))
 	// playback: the player sessions (sessions.go); POST /api/play/<disc> picks the session
 	mux.HandleFunc("POST /api/play/{id}", s.need(anyone, s.handlePlay))
+	mux.HandleFunc("GET /api/playlists", s.need(anyone, s.handlePlaylists))
+	mux.HandleFunc("POST /api/playlists", s.need(anyone, s.handlePlaylistCreate))
+	mux.HandleFunc("GET /api/playlists/{pid}", s.need(anyone, s.handlePlaylist))
+	mux.HandleFunc("PUT /api/playlists/{pid}", s.need(anyone, s.handlePlaylistChange))
+	mux.HandleFunc("DELETE /api/playlists/{pid}", s.need(anyone, s.handlePlaylistChange))
+	mux.HandleFunc("POST /api/playlists/{pid}/items", s.need(anyone, s.handlePlaylistChange))
+	mux.HandleFunc("POST /api/playlists/{pid}/play", s.need(anyone, s.handlePlaylistPlay))
 	mux.HandleFunc("GET /api/sessions", s.need(anyone, s.handleSessions))
 	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.handleSession))
 	mux.HandleFunc("POST /api/sessions/{sid}/play/{id}", s.need(anyone, s.handlePlay))

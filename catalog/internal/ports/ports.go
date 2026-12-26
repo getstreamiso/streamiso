@@ -45,6 +45,15 @@ type UserDiscs interface {
 	SetLangs(uid int64, fp string, langs domain.DiscLangs) error
 }
 
+// Playlists holds the users' playlists (see domain.Playlist).
+type Playlists interface {
+	Playlists(uid int64) ([]domain.Playlist, error) // newest change first
+	Playlist(id int64) (*domain.Playlist, error)    // nil: none
+	CountPlaylists(uid int64) (int, error)
+	SavePlaylist(p *domain.Playlist) error // a new one (ID 0) gets its id; its items replace the ones kept
+	DeletePlaylist(id int64) (bool, error) // false: there was none
+}
+
 // Users holds the accounts and their login sessions. A session is found by the hash of its token
 // (domain.TokenHash); the token itself is never stored.
 type Users interface {

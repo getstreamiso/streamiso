@@ -173,11 +173,17 @@ func (s *PlayerSessions) Pick(u *domain.User, ss *domain.Session) (string, error
 // names the session, and the player page's address for it.
 func (s *PlayerSessions) Play(id string, d *domain.Disc, resume bool, start *StartAt, u *domain.User,
 	ss *domain.Session) (map[string]any, error) {
+	return s.playIn(id, u, ss, func(p *Playback) (map[string]any, error) { return p.Play(d, resume, start, u.ID) })
+}
+
+// playIn opens something in a session for a user's login: they are its opener now.
+func (s *PlayerSessions) playIn(id string, u *domain.User, ss *domain.Session,
+	open func(p *Playback) (map[string]any, error)) (map[string]any, error) {
 	ps, err := s.find(id)
 	if err != nil {
 		return nil, err
 	}
-	out, err := ps.playback.Play(d, resume, start, u.ID)
+	out, err := open(ps.playback)
 	if err != nil {
 		return nil, err
 	}
@@ -256,4 +262,15 @@ func (s *PlayerSessions) Start(d *domain.Disc, resume bool, start *StartAt, u *d
 		return nil, err
 	}
 	return s.Play(id, d, resume, start, u, ss)
+}
+
+// PlayQueue plays a playlist (see Playback.PlayQueue) in the session Pick gives the login.
+func (s *PlayerSessions) PlayQueue(q *Queue, u *domain.User, ss *domain.Session) (map[string]any, error) {
+	s.picking.Lock()
+	defer s.picking.Unlock()
+	id, err := s.Pick(u, ss)
+	if err != nil {
+		return nil, err
+	}
+	return s.playIn(id, u, ss, func(p *Playback) (map[string]any, error) { return p.PlayQueue(q, u.ID) })
 }

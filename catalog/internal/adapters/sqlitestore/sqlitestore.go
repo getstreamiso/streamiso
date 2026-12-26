@@ -171,6 +171,24 @@ var migrations = []string{
 		created       INTEGER NOT NULL,
 		expires       INTEGER NOT NULL
 	) STRICT;`,
+	// 10: the users' playlists (domain.Playlist) and what each plays, in order
+	`CREATE TABLE playlists (
+		id      INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		name    TEXT NOT NULL,
+		created INTEGER NOT NULL,
+		updated INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX playlists_user ON playlists (user_id);
+	CREATE TABLE playlist_items (
+		playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+		pos         INTEGER NOT NULL,
+		disc        TEXT NOT NULL,
+		title       INTEGER NOT NULL,
+		chapter     INTEGER NOT NULL,
+		track       INTEGER NOT NULL,
+		PRIMARY KEY (playlist_id, pos)
+	) STRICT;`,
 }
 
 func (s *Store) migrate() error {

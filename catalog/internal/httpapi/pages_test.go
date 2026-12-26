@@ -18,7 +18,7 @@ func TestLibraryAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newAuthServer(t, config.Config{StaticDir: dir}).Handler()
-	paths := []string{"/favorites", "/library/Filmes", "/library/S%C3%A9ries", "/disc/a101541fb350", "/genre/Drama", "/person/1158", "/library/Filmes?q=heat"}
+	paths := []string{"/favorites", "/library/Filmes", "/library/S%C3%A9ries", "/disc/a101541fb350", "/genre/Drama", "/person/1158", "/library/Filmes?q=heat", "/playlists", "/playlist/3"}
 	for _, p := range paths {
 		if code, _, _ := call(h, "GET", p, "", ""); code != 302 {
 			t.Errorf("%s before the setup: %d", p, code)
