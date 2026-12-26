@@ -611,9 +611,10 @@ Any browser works, but these apps add what a browser tab cannot (the remote's ke
 Each app logs in with a StreamISO account and keeps its login, so nobody types a key. On a TV, **Quick Connect**
 saves typing the password with the remote: the TV shows a 6-digit code, and someone already logged in types it on
 the account page, on a phone or a computer; the TV is then logged in to that account. The account page lists the
-logged-in devices (browsers and apps), and logs any of them out; an administrator sees everyone's. Each app also takes
-a second address for the same server, such as its [Tailscale](#watching-from-another-network-tailscale) address,
-used when the first one does not answer, or always if you choose it.
+logged-in devices (browsers and apps), and logs any of them out; an administrator sees everyone's. Each app asks for the server the first time it
+starts (it searches the network, or takes an address), and keeps one address per server, changed in the app's
+servers screen (**Edit**). A device that uses [Tailscale](#watching-from-another-network-tailscale) keeps the
+server's Tailscale address.
 
 For scripts and integrations (Home Assistant, a backup), an administrator makes an **API key** on the account page;
 see [`docs/API.md`](docs/API.md#accounts).
@@ -645,13 +646,12 @@ alone.
    ```
 
 5. On the remote device, open `http://<tailscale-ip>:8080`. The player link follows the address you opened.
-6. In the [apps](#apps), keep the home address as the first one and type the Tailscale address
-   (`100.101.102.103:8080`) as the **second address**. With **Automatic**, the app tries the home address and moves
-   to the Tailscale one when it does not answer, so the same settings work at home and away. A TV that stays at home
-   does not need it.
+6. In the [apps](#apps), on a device that leaves home, type the Tailscale address (`100.101.102.103:8080`) as the
+   server's address (**Edit**). With Tailscale on, it answers at home and away, so the app needs no other. A TV that
+   stays at home keeps the home address.
 
-The phone or TV needs the Tailscale app turned on while away. A device with Tailscale on can also use the Tailscale
-address at home; it then goes through the VPN, which works but may be slower than the home network.
+The phone or TV needs the Tailscale app turned on. At home, Tailscale usually finds the direct path on the home
+network; `tailscale status` shows it as `direct`.
 
 Away from home, the server's upload speed is the limit: a Blu-ray uses the bit rate above 720 lines (8000 kbit/s by
 default) and a DVD the other one (4000). Lower them on the [settings screen](#settings-screen) if the picture stalls. `tailscale status` shows whether the connection is
@@ -709,12 +709,7 @@ database, the first-run setup, accounts with logins, Jellyfin logins and Quick C
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
 app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, and the TV
-apps with the web page's library tabs and disc page.
-
-**Accounts and apps**
-
-- One address per server in every app: no second (Tailscale) address. The app asks for the server the first time it
-  starts, and it is changed in the app's settings
+apps with the web page's library tabs and disc page, and one address per server in every app.
 
 **Metadata**
 
