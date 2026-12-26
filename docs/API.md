@@ -194,6 +194,7 @@ The settings live in the database, and change only from the settings screen or t
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
 | `encoder_threads`, `stream_keyint` | Encoder threads (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
 | `player_sessions` | How many sessions the player offers (1 to 8), each playing one disc; the encoder threads are split between the sessions playing |
+| `autoplay_next` | `true` (the default): a DVD played to its end is marked watched for whoever opened it, and the next disc of its season (else the next season's first, or a film's next disc) opens in the same session, at its first episode (or where it was left) |
 | `h264_profile` | One of `choices.h264_profile` |
 | `deinterlace` | One of `choices.deinterlace` (`off` for none) |
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
@@ -443,6 +444,9 @@ A DVD or Blu-ray adds `people`, from TMDB's credits: the directors (a film) or c
 the cast, as `[{id, name, role, kind, photo}]`. `kind` is `director`, `creator` or `cast` (`role` is the character);
 `photo` is `/api/person/<id>/photo`, or `null`.
 
+`credits` lists the data sources whose terms ask to be named where their data shows: `"tvdb"` when the page shows
+a series' synopsis, runtime or episodes from TheTVDB (with its logo and a link to thetvdb.com). Empty otherwise.
+
 A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an image that cannot be read):
 
 ```json
@@ -646,9 +650,14 @@ DVD:
   "volume": 80,
   "chapter": 4, "title": 1,
   "audio": [ { "id": 1, "name": "English" } ],
-  "subtitles": [ { "id": -1, "name": "Disable" }, { "id": 2, "name": "English" } ]
+  "subtitles": [ { "id": -1, "name": "Disable" }, { "id": 2, "name": "English" } ],
+  "rate": 100,
+  "disc": "3f9a1c07d2e4"
 }
 ```
+
+`rate` is the playback speed in percent (100 is normal; absent for a CD). `disc` is the disc open (every kind): when
+it changes, the next disc opened by itself (the settings' `autoplay_next`), and a page shows it after reloading.
 
 `state` is VLC's own: `playing`, `paused`, `stopped`, `idle`, and so on. The subtitle entry with id `-1` means
 "off".
@@ -685,6 +694,7 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 | `track_next`, `track_prev` | none | CD only, same as above |
 | `track` | zero-based index | CD only: play that track |
 | `volume` | 0-100 | Volume |
+| `rate` | 50-200 | Playback speed, in percent of the normal one; the sound is stretched to it, keeping its pitch. Back to 100 with the next disc |
 | `audio` | id from `status.audio` | DVD audio track |
 | `subtitle` | id from `status.subtitles`, `-1` to hide | DVD subtitles |
 | `menu` | none, or an id from `status.menus` | That menu. None is a DVD's main menu (`title` too; any other id: `400 unknown_menu`), and a Blu-ray's pop-up menu |

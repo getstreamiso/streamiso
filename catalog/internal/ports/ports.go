@@ -281,6 +281,7 @@ type Player interface {
 	Pause() error
 	SeekTo(seconds int64) error
 	SetVolume(percent int64) error
+	SetRate(percent int64) error // the playback speed: 100 is normal (domain.MinRate to MaxRate)
 	NextChapter() error
 	PrevChapter() error
 	SetAudio(id int64) error

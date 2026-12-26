@@ -70,7 +70,8 @@ The server does the work that an old DVD player would do, and any screen with a 
 
 **Library**
 - A bar on top with a tab for your **Favorites** and one for each library, a search across all of them, and your user button (account, settings, refresh, log out)
-- Poster grid per library, with "Continue watching" first and a sort button (title, year, recently added, series)
+- Poster grid per library, with "Continue watching" first, then "Up next" (the next disc of each series begun), and a sort button (title, year, recently added, series). The eye button next to it hides the discs marked watched (a search still finds them)
+- "Watching now" above the tab: the discs open in the player, with who watches them
 - Each disc's options in one menu (**⋮**): play or continue, start over, mark watched, add to favorites, edit metadata
 - Automatic covers, synopses, years and genres: **TMDB** for DVDs (free API key), **MusicBrainz + Cover Art Archive** for CDs (no key)
 - Smart matching for long file names (falls back to shorter names, down to the series name), plus **Search online as** in the editor: it lists what TMDB or MusicBrainz finds, and asks before replacing the details with the one you pick
@@ -94,6 +95,8 @@ The server does the work that an old DVD player would do, and any screen with a 
 
 **Resume**
 - Remembers where you stopped, for DVDs and CDs (track and time). Discs in progress are listed first, under **Continue watching**, with a progress bar on the poster: click to continue, **↺** to start over, **✕** to remove it from the list (it then starts over)
+- A DVD played to its end is marked watched, and the next disc of its season opens by itself at its first episode (Video quality > Play the next disc by itself)
+- Playback speed from 0.5× to 2× (the player's speed button), the sound stretched to it
 
 **Setup**
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
@@ -392,6 +395,7 @@ size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x4
 | Bit rate above 720 lines | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
 | Encoder threads | 4, or fewer CPU threads | Threads of the video encoder (x264), split between the discs playing |
 | Sessions | 2 | How many sessions the player offers, each playing one disc with its own player and encoder (1 to 8). More takes effect at once; fewer leaves the sessions playing past the new number until they are stopped |
+| Play the next disc by itself | on | When a DVD is played to its end, it is marked watched and the next disc of its season (or of the film) opens in the same session, at its first episode |
 | Frames between keyframes | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
 | H.264 profile | constrained baseline | Constrained baseline is what every WebRTC client takes. Main or high compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
@@ -734,8 +738,9 @@ disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs,
 app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, the TV
 apps with the web page's library tabs and disc page, one address per server in every app, the ratings of OMDb
 (IMDb, Rotten Tomatoes, Metacritic), the logos and backdrops of fanart.tv, and TVDB's series details and episodes
-(also in the DVD order), with the data sources' order set on their own settings screen, and several discs at once,
-each in a session of its own.
+(also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
+each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
+itself, and the playback speed.
 
 **Sessions and watching together**
 
@@ -743,7 +748,6 @@ each in a session of its own.
   control it, reactions and chat, and the TVs (HLS) kept in step with the browsers
 - Optional: several versions of the video at once (e.g. 480p, 360p, 240p), each viewer getting what its connection
   can take. 50 to 80% more CPU for a DVD, so only if watching with people outside the home becomes common
-- Who is watching now, on the dashboard and the home page
 - Control a TV from the phone: pick a session and use the phone as its remote
 - Statistics: what was watched, when and by whom
 - Chromecast: a receiver of its own that opens the player page (a US$ 5 registration with Google)
@@ -751,7 +755,7 @@ each in a session of its own.
 
 **Home page and library**
 
-- More home sections: next episode, by genre
+- More home sections: by genre
 - Playlists and collections, as in Jellyfin: add discs, titles and episodes to a playlist, played one after the
   other (CDs above all), or to a collection, manual or TMDB's (e.g. "Harry Potter"), shown in the library as one card
 - Browse by letter (A to Z)
@@ -760,9 +764,7 @@ each in a session of its own.
 
 **Playback**
 
-- Play the next episode or disc by itself
 - Quality per user or device, on the settings screen
-- Playback speed: libVLC changes it and the sound follows
 - Skip the opening and the credits: for series by comparing the episodes' sound, as Jellyfin's Intro Skipper plugin;
   for films by the chapters
 - Quality that follows the network: when the browser reports lost packets, the player restarts its encoder at a

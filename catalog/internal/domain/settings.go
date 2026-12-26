@@ -42,6 +42,7 @@ type Settings struct {
 	StreamKeyint     int    `json:"stream_keyint"`   // frames between keyframes; 0 is one a second
 	H264Profile      string `json:"h264_profile"`    // baseline (WebRTC's constrained baseline), main or high
 	PlayerSessions   int    `json:"player_sessions"` // how many discs may play at once, each in a session of its own
+	AutoplayNext     bool   `json:"autoplay_next"`   // when a DVD ends, the next disc of its season plays by itself
 
 	// DVDs
 	Deinterlace         string `json:"deinterlace"`
@@ -151,6 +152,12 @@ var (
 	}
 )
 
+// MinRate and MaxRate are the slowest and fastest playback speeds, in percent of the normal one.
+const (
+	MinRate = 50
+	MaxRate = 200
+)
+
 // MaxPlayerSessions is the most discs the player plays at once.
 const MaxPlayerSessions = 8
 
@@ -169,6 +176,7 @@ func DefaultSettings() Settings {
 		BlurayBitrate:    8000,
 		EncoderThreads:   4,
 		PlayerSessions:   2,
+		AutoplayNext:     true,
 		H264Profile:      "baseline",
 		Deinterlace:      "yadif",
 		ServerName:       DefaultServerName,

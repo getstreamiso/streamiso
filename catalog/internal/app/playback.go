@@ -54,6 +54,83 @@ type Playback struct {
 		Wait   bool
 		Resume *resumeAt
 	}
+
+	// The end of a DVD (see watchEnd): the titles that end the disc open, and the one that was near its end at
+	// the last poll. autoNext says whether the next disc then plays by itself; autoStart, that the disc just
+	// opened plays without waiting for a page to start it.
+	endMu sync.Mutex
+	end   struct {
+		state string
+		parts map[int64]bool
+		near  int64
+	}
+	autoNext  func() bool
+	autoStart atomic.Bool
+}
+
+// UseAutoNext says whether the next disc plays by itself when a DVD ends (the settings' autoplay_next).
+func (p *Playback) UseAutoNext(on func() bool) { p.autoNext = on }
+
+// watchEnd follows a DVD to its end, from the status polls: once the title that ends the disc was near its end
+// and then gives way (the disc goes back to its menu, or stops), the disc counts as watched by whoever opened it,
+// and the next disc of the season opens in its place (see Library.NextDisc).
+func (p *Playback) watchEnd(d *domain.Disc, st map[string]any) {
+	if !isDVD(d) {
+		return
+	}
+	if wait, _, ok := p.pendingFor(d); ok && wait {
+		return
+	}
+	p.endMu.Lock()
+	if p.end.state != d.State {
+		p.end.state, p.end.parts, p.end.near = d.State, p.library.LastPart(d), 0
+	}
+	title := compat.Int(compat.GetOr(st, "title", int64(0)))
+	at, _ := compat.ToFloat(st["time"])
+	length, _ := compat.ToFloat(st["length"])
+	running := st["state"] == "playing" || st["state"] == "paused"
+	near := running && p.end.parts[title] && length >= 300 && at >= length-math.Max(30, length*0.02)
+	was := p.end.near
+	finished := was != 0 && !near && (!running || title != was)
+	if near {
+		p.end.near = title
+	} else if finished || (running && title == was) {
+		p.end.near = 0 // ended, or taken back from the end
+	}
+	p.endMu.Unlock()
+	if finished {
+		p.finished(d)
+	}
+}
+
+// finished is a DVD played to its end: watched, and the next disc opened if the settings say so.
+func (p *Playback) finished(d *domain.Disc) {
+	uid := p.owner.Load()
+	if uid == 0 {
+		return
+	}
+	if err := p.resume.SetWatched(uid, d.FP, true); err != nil {
+		log.Printf("WARNING: Marking '%s' watched failed: %v", d.Rel, err)
+	}
+	p.resume.SetResume(uid, d.FP, nil)
+	if p.autoNext == nil || !p.autoNext() {
+		return
+	}
+	next := p.library.NextDisc(d)
+	if next == nil {
+		return
+	}
+	var start *StartAt // where it was left, else its first episode (or its film), past the menu
+	if len(p.resume.Resume(uid, next.FP)) == 0 {
+		if n := p.library.FirstPart(next); n > 0 {
+			start = &StartAt{Title: n}
+		}
+	}
+	if _, err := p.Play(next, true, start, uid); err != nil {
+		log.Printf("WARNING: Playing the next disc, '%s', failed: %v", next.Rel, err)
+		return
+	}
+	p.autoStart.Store(true)
 }
 
 func NewPlayback(player ports.Player, state ports.PlayerState, resume ports.UserDiscs, covers ports.Covers,
@@ -436,6 +513,7 @@ func (p *Playback) startAt(d *domain.Disc, at *StartAt) (chapter, seconds int64,
 // Play opens a disc for a user: at a DVD's title and chapter when start is given, else from where they left it if
 // resume is asked (else it starts over).
 func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) (map[string]any, error) {
+	p.autoStart.Store(false)
 	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
 	if d.Format == "bluray" {
@@ -547,6 +625,18 @@ func (p *Playback) Status() (map[string]any, error) {
 		if err == nil && d != nil && (st["state"] == "playing" || st["state"] == "paused") {
 			p.rememberPosition(d, st["time"], st["length"], st["title"])
 		}
+		if err == nil && d != nil && st["state"] == "paused" && p.autoStart.Load() {
+			// the next disc, opened by itself: it starts as soon as it is ready, as the page would start it
+			if wait, _, ok := p.pendingFor(d); ok && wait {
+				p.autoStart.Store(false)
+				if err := p.startPlayback(d); err != nil {
+					log.Printf("WARNING: Starting '%s' failed: %v", d.Rel, err)
+				}
+			}
+		}
+		if err == nil && d != nil {
+			p.watchEnd(d, st)
+		}
 		if err == nil && d != nil && d.Format == "bluray" {
 			p.nameBlurayTracks(d, st)
 			st["menus"] = domain.BlurayMenus
@@ -558,6 +648,9 @@ func (p *Playback) Status() (map[string]any, error) {
 			return map[string]any{"state": "offline"}, nil
 		}
 		return nil, err
+	}
+	if d != nil {
+		st["disc"] = d.ID // a page shows another disc's state only after it reloads (the next disc opened by itself)
 	}
 	return st, nil
 }
@@ -607,6 +700,8 @@ func (p *Playback) Command(payload map[string]any) error {
 			return p.player.PrevChapter()
 		case "volume":
 			return number(0, 100, p.player.SetVolume)
+		case "rate":
+			return number(domain.MinRate, domain.MaxRate, p.player.SetRate)
 		case "audio", "subtitle":
 			set := p.player.SetAudio
 			lo := int64(0)

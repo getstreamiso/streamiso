@@ -8,6 +8,7 @@ package vlc
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net"
 	"regexp"
 	"strconv"
@@ -95,6 +96,17 @@ func rcInt(text string) any {
 	return n
 }
 
+// rcRate is the speed the rc's "rate" gives (1.5), in percent (150); 100 when it gives none.
+func rcRate(text string) int64 {
+	m := rateRE.FindString(text)
+	if f, err := strconv.ParseFloat(m, 64); err == nil && f > 0 {
+		return int64(math.Round(f * 100))
+	}
+	return 100
+}
+
+var rateRE = regexp.MustCompile(`\d+(\.\d+)?`)
+
 func rcTracks(text string) []map[string]any {
 	out := []map[string]any{}
 	for _, line := range compat.SplitLines(text) {
@@ -126,7 +138,7 @@ func rcStateVolume(reply string) (string, any) {
 }
 
 func (v *Client) Status() (map[string]any, error) {
-	r, err := v.run("status", "get_time", "get_length", "atrack", "strack", "chapter", "title")
+	r, err := v.run("status", "get_time", "get_length", "atrack", "strack", "chapter", "title", "rate")
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +158,7 @@ func (v *Client) Status() (map[string]any, error) {
 		"title":     rcInt(r[6]),
 		"audio":     audio,
 		"subtitles": rcTracks(r[4]),
+		"rate":      rcRate(r[7]),
 	}, nil
 }
 
@@ -233,6 +246,11 @@ func (v *Client) SetVolume(percent int64) error {
 		percent = 100
 	}
 	return v.do(fmt.Sprintf("volume %d", compat.Round(float64(percent)*volume100/100)))
+}
+
+// SetRate sets the playback speed, in percent of the normal one.
+func (v *Client) SetRate(percent int64) error {
+	return v.do(fmt.Sprintf("rate %.2f", float64(percent)/100))
 }
 
 func (v *Client) NextChapter() error { return v.do("chapter_n") }
