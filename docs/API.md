@@ -613,6 +613,9 @@ A DVD image can open at a title, and a chapter of it, instead: `{"title": 2}` or
 (both from 1, as in `GET /api/disc/<id>`; `resume` is then ignored). A title or chapter the disc does not have, or
 a Blu-ray or CD, answers 400 `no_such_title`.
 
+`{"together": true}` (with any of the above) opens the disc with watching together on (below), as
+`PUT /api/sessions/<id>/together` would right after; the answer then also has `"together": true`.
+
 ```json
 { "session": "1", "player_url": "/player?session=1", "title": "Disc title", "kind": "dvd", "format": null }
 ```

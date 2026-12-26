@@ -429,6 +429,15 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	// {"together": true}: watching together on from the start (Watch together on the disc's page)
+	if payload != nil && compat.Truthy(payload["together"]) {
+		sid, _ := out["session"].(string)
+		if err := s.sessions.SetTogether(sid, userOf(r), true); err != nil {
+			answerError(w, err)
+			return
+		}
+		out["together"] = true
+	}
 	writeJSON(w, 200, out)
 }
 
