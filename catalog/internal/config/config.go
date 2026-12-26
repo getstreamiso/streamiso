@@ -31,7 +31,8 @@ type Config struct {
 	GitHubAPI         string // where the "check for updates" task asks for the newest release
 	AniListAPI        string // the avatars of anime
 	TVDBAPI, TVDBArt  string // the avatars of series: TVDB's API and where its pictures are
-	FanartAPI         string // the avatars of series: fanart.tv's character art
+	FanartAPI         string // fanart.tv: the avatars of series (character art), and the logos and backdrops
+	OMDbAPI           string // the IMDb, Rotten Tomatoes and Metacritic ratings
 	Port, StaticDir   string
 	PublicPort        int // the port apps reach the catalog by, for discovery
 	DiscoveryPort     int // the UDP port that answers apps looking for servers; 0 for none
@@ -88,6 +89,7 @@ func Load() (Config, error) {
 	c.TVDBAPI = strings.TrimRight(env("TVDB_URL", "https://api4.thetvdb.com/v4"), "/")
 	c.TVDBArt = strings.TrimRight(env("TVDB_ARTWORK_URL", "https://artworks.thetvdb.com"), "/")
 	c.FanartAPI = strings.TrimRight(env("FANART_URL", "https://webservice.fanart.tv/v3"), "/")
+	c.OMDbAPI = strings.TrimRight(env("OMDB_URL", "https://www.omdbapi.com"), "/")
 	c.Port = env("PORT", "8080")
 	c.StaticDir = env("STATIC_DIR", "static")
 	if c.PublicPort, err = strconv.Atoi(env("PUBLIC_PORT", c.Port)); err != nil {

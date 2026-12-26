@@ -146,3 +146,51 @@ func TestImages(t *testing.T) {
 		t.Error("a file taken")
 	}
 }
+
+func TestFanartArt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("api_key") != "fk" {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/movies/679":
+			w.Write([]byte(`{"name": "Aliens", "tmdb_id": "679",
+				"movielogo": [{"url": "https://assets.fanart.tv/old.png", "lang": "en", "likes": "9"}],
+				"hdmovielogo": [{"url": "https://assets.fanart.tv/hd1.png", "lang": "en", "likes": "1"},
+					{"url": "https://assets.fanart.tv/hd2.png", "lang": "pt", "likes": "5"}],
+				"moviebackground": [{"url": "https://assets.fanart.tv/bg.jpg", "lang": "00", "likes": "2"},
+					{"url": "not an address", "lang": "", "likes": "8"}]}`))
+		case "/tv/71663":
+			w.Write([]byte(`{"name": "The Simpsons", "hdtvlogo": [{"url": "https://assets.fanart.tv/s.png", "lang": "en", "likes": "3"}],
+				"showbackground": [{"url": "https://assets.fanart.tv/sbg.jpg", "lang": "", "likes": "1"}]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	f := &Fanart{API: srv.URL, Key: func() string { return "fk" }}
+	logos, backs, err := f.Art(ports.TitleRef{Kind: "movie", TMDBID: "679"})
+	urls := func(l []ports.ArtImage) (s []string) {
+		for _, a := range l {
+			s = append(s, a.URL+"|"+a.Lang)
+		}
+		return s
+	}
+	if err != nil || strings.Join(urls(logos), ",") != "https://assets.fanart.tv/hd2.png|pt,https://assets.fanart.tv/hd1.png|en,https://assets.fanart.tv/old.png|en" {
+		t.Fatalf("a film's logos, HD first and the most liked first: %v %v", urls(logos), err)
+	}
+	if strings.Join(urls(backs), ",") != "https://assets.fanart.tv/bg.jpg|" {
+		t.Errorf("a film's backdrops: %v", urls(backs))
+	}
+	logos, backs, err = f.Art(ports.TitleRef{Kind: "tv", TMDBID: "456", TVDBID: "71663"})
+	if err != nil || len(logos) != 1 || len(backs) != 1 {
+		t.Errorf("a series, by its TVDB id: %v %v %v", logos, backs, err)
+	}
+	if l, b, err := f.Art(ports.TitleRef{Kind: "tv", TMDBID: "456"}); l != nil || b != nil || err != nil {
+		t.Errorf("a series without its TVDB id: %v %v %v", l, b, err)
+	}
+	if l, b, err := f.Art(ports.TitleRef{Kind: "movie", TMDBID: "1"}); l != nil || b != nil || err != nil {
+		t.Errorf("none: %v %v %v", l, b, err)
+	}
+}

@@ -247,6 +247,9 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 		"season":      season,
 		"disc":        disc,
 		"rating":      meta["rating"],
+		// IMDb's, Rotten Tomatoes' and Metacritic's, with an OMDb key; null without
+		"ratings": meta["ratings"],
+		"imdb_id": meta["imdb_id"],
 		// the disc page's extras (see Metadata.tmdbDetails)
 		"backdrop":     l.artURL(d, "backdrop"),
 		"logo":         l.artURL(d, "logo"),

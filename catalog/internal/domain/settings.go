@@ -20,9 +20,10 @@ type Settings struct {
 	TMDBKey      string `json:"tmdb_key"`      // DVDs and Blu-rays are only looked up with one
 	TMDBLanguage string `json:"tmdb_language"` // the language of titles, synopses and genres, such as pt-BR
 	MBContact    string `json:"musicbrainz_contact"`
+	OMDbKey      string `json:"omdb_key"` // the IMDb, Rotten Tomatoes and Metacritic ratings on the disc page
 
 	// The avatars of cartoons: TVDB's characters (a key, and a subscriber's PIN for a key of that kind), fanart.tv's
-	// character art (a key)
+	// character art (a key). fanart.tv also gives the disc page's logos and backdrops.
 	TVDBKey   string `json:"tvdb_key"`
 	TVDBPIN   string `json:"tvdb_pin"`
 	FanartKey string `json:"fanart_key"`
@@ -244,6 +245,7 @@ func (s *Settings) Clean() error {
 	s.TVDBKey = strings.TrimSpace(s.TVDBKey)
 	s.TVDBPIN = strings.TrimSpace(s.TVDBPIN)
 	s.FanartKey = strings.TrimSpace(s.FanartKey)
+	s.OMDbKey = strings.TrimSpace(s.OMDbKey)
 	s.StreamResolution = strings.ToLower(strings.ReplaceAll(s.StreamResolution, " ", ""))
 	s.BlurayResolution = strings.ToLower(strings.ReplaceAll(s.BlurayResolution, " ", ""))
 	s.H264Profile = strings.ToLower(strings.TrimSpace(s.H264Profile))
@@ -289,6 +291,8 @@ func (s *Settings) Clean() error {
 		return badSetting("tvdb_pin", "not a TVDB PIN")
 	case !apiKey(s.FanartKey):
 		return badSetting("fanart_key", "not a fanart.tv key")
+	case !apiKey(s.OMDbKey):
+		return badSetting("omdb_key", "not an OMDb key")
 	case utf8.RuneCountInString(s.ServerName) > MaxServerName:
 		return badSetting("server_name", "too long")
 	}

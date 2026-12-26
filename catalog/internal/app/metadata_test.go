@@ -336,3 +336,96 @@ func TestTheDiscPageExtras(t *testing.T) {
 		t.Errorf("art left behind: %v", covers.art)
 	}
 }
+
+type fakeArt struct {
+	logos, backdrops []ports.ArtImage
+	asked            []ports.TitleRef
+}
+
+func (f *fakeArt) Ready() bool { return true }
+func (f *fakeArt) Art(t ports.TitleRef) ([]ports.ArtImage, []ports.ArtImage, error) {
+	f.asked = append(f.asked, t)
+	return f.logos, f.backdrops, nil
+}
+
+type fakeRatings struct {
+	ready bool
+	asked []string
+}
+
+func (f *fakeRatings) Ready() bool { return f.ready }
+func (f *fakeRatings) Ratings(id string) (*ports.Ratings, error) {
+	f.asked = append(f.asked, id)
+	return &ports.Ratings{IMDb: "8.4", IMDbVotes: "800,000", RottenTomatoes: "97%", Metacritic: "84"}, nil
+}
+
+func TestFanartAndOMDbExtras(t *testing.T) {
+	tmdb := &fakeTMDB{answers: map[string]string{
+		"/search/movie": `{"results": [{"id": 679, "title": "Aliens", "release_date": "1986-07-18", "poster_path": "/b.jpg"}]}`,
+		"/search/tv":    `{"results": []}`,
+		"/movie/679": `{"id": 679, "title": "Aliens", "imdb_id": "tt0090605", "genres": [], "backdrop_path": "/bd.jpg",
+			"images": {"logos": [{"file_path": "/en.png", "iso_639_1": "en"}]}}`,
+		"/genre/movie/list": `{"genres": []}`,
+		"/genre/tv/list":    `{"genres": []}`,
+	}}
+	meta := &memMeta{m: map[string]map[string]any{}}
+	covers := &memCovers{downloaded: map[string][]byte{}}
+	cfg := func() MetadataConfig { return MetadataConfig{TMDBKey: "k", TMDBLanguage: "pt-BR"} }
+	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "Aliens"}
+	cat := NewCatalog(discsScanner{d})
+	cat.Get(true)
+	m := NewMetadata(cfg, tmdb, &fakeMusic{}, meta, &memLib{lib: map[string]any{}}, covers, cat)
+	art := &fakeArt{
+		logos: []ports.ArtImage{{URL: "https://f/fr.png", Lang: "fr"}, {URL: "https://f/en.png", Lang: "en"},
+			{URL: "https://f/pt.png", Lang: "pt"}, {URL: "https://f/pt2.png", Lang: "pt"}},
+		backdrops: []ports.ArtImage{{URL: "https://f/bg-en.jpg", Lang: "en"}, {URL: "https://f/bg.jpg"}},
+	}
+	ratings := &fakeRatings{}
+	images := &fakeImages{}
+	m.UseExtras(art, ratings, images)
+
+	m.EnrichAll()
+	s := meta.Read("d1")
+	if s["imdb_id"] != "tt0090605" || s["ratings"] != nil || s["extra_sources"] != "fanart" {
+		t.Errorf("without an OMDb key: %v", s)
+	}
+	if s["fanart_logo"] != "https://f/pt.png" || s["fanart_backdrop"] != "https://f/bg.jpg" {
+		t.Errorf("the logo in the language (the most liked), the backdrop without words: %v %v", s["fanart_logo"], s["fanart_backdrop"])
+	}
+	if len(art.asked) == 0 || art.asked[0].Kind != "movie" || art.asked[0].TMDBID != "679" {
+		t.Errorf("fanart.tv asked for %v", art.asked)
+	}
+	// the logo from fanart.tv, the backdrop from TMDB
+	if strings.Join(images.fetched, ",") != "https://f/pt.png" || string(covers.art["d1.logo"]) != "\x89PNG\r\n\x1a\n art" {
+		t.Errorf("fanart.tv pictures: %v", images.fetched)
+	}
+	if !strings.Contains(strings.Join(tmdb.images, ","), "/bd.jpg@w1280") || strings.Contains(strings.Join(tmdb.images, ","), "/en.png") {
+		t.Errorf("TMDB pictures: %v", tmdb.images)
+	}
+
+	// an OMDb key set later: the details are fetched again, with the ratings
+	ratings.ready = true
+	m.EnrichAll()
+	s = meta.Read("d1")
+	r, _ := s["ratings"].(map[string]any)
+	if r["imdb"] != "8.4" || r["rotten_tomatoes"] != "97%" || r["metacritic"] != "84" || s["extra_sources"] != "fanart+omdb" {
+		t.Errorf("with the ratings: %v", s)
+	}
+	if strings.Join(ratings.asked, ",") != "tt0090605" {
+		t.Errorf("OMDb asked for %v", ratings.asked)
+	}
+	// nothing new: not asked again
+	m.EnrichAll()
+	if len(ratings.asked) != 1 {
+		t.Errorf("asked again: %v", ratings.asked)
+	}
+
+	// a backdrop only fanart.tv has
+	tmdb.answers["/movie/679"] = `{"id": 679, "title": "Aliens", "genres": []}`
+	meta.m["d1"]["details_v"] = 0
+	images.fetched = nil
+	m.EnrichAll()
+	if got := strings.Join(images.fetched, ","); got != "https://f/bg.jpg,https://f/pt.png" && got != "https://f/pt.png,https://f/bg.jpg" {
+		t.Errorf("fanart.tv's backdrop when TMDB has none: %v", got)
+	}
+}

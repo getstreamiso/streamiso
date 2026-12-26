@@ -162,7 +162,31 @@ type CharacterSource interface {
 	Characters(t TitleRef) ([]Character, error)
 }
 
-// Images downloads a picture from an address a CharacterSource gave.
+// ArtImage is a picture of a title on fanart.tv: its address, its language ("" for none) and how many liked it.
+type ArtImage struct {
+	URL, Lang string
+	Likes     int
+}
+
+// ArtSource finds a title's logos and backdrops (fanart.tv), the most liked first. Ready is false without a key.
+type ArtSource interface {
+	Ready() bool
+	Art(t TitleRef) (logos, backdrops []ArtImage, err error)
+}
+
+// Ratings are a title's ratings as OMDb gives them, "" for each it does not have: IMDb's ("7.8", of 10, with its
+// votes, "1,234"), Rotten Tomatoes' ("94%") and Metacritic's ("74", of 100).
+type Ratings struct {
+	IMDb, IMDbVotes, RottenTomatoes, Metacritic string
+}
+
+// RatingSource finds a title's ratings by its IMDb id (OMDb); nil when it has none. Ready is false without a key.
+type RatingSource interface {
+	Ready() bool
+	Ratings(imdbID string) (*Ratings, error)
+}
+
+// Images downloads a picture from an address a CharacterSource or an ArtSource gave.
 type Images interface {
 	Fetch(url string) ([]byte, error)
 }

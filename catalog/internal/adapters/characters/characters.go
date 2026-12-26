@@ -1,6 +1,7 @@
 // Package characters finds the main characters of a film or series, with their pictures, for the avatars' gallery
 // (ports.CharacterSource): AniList for anime (no key), TVDB for series (a key, and a subscriber's PIN for a key of
-// that kind), and fanart.tv's character art for series (a key). It also downloads the pictures (ports.Images).
+// that kind), and fanart.tv's character art for series (a key). fanart.tv also gives the disc page's logos and
+// backdrops (ports.ArtSource). It also downloads the pictures (ports.Images).
 package characters
 
 import (
@@ -325,4 +326,57 @@ func (im *Images) Fetch(rawURL string) ([]byte, error) {
 		return nil, errors.New("not a picture: " + rawURL)
 	}
 	return data, nil
+}
+
+// Art gives a film's or a series' logos and backdrops on fanart.tv (a film by its TMDB id, a series by its TVDB
+// id), the HD logos before the others and the most liked first within each.
+func (f *Fanart) Art(ref ports.TitleRef) (logos, backdrops []ports.ArtImage, err error) {
+	path, logoKeys, backKeys := "/movies/"+url.PathEscape(ref.TMDBID), []string{"hdmovielogo", "movielogo"}, []string{"moviebackground"}
+	if ref.Kind == "tv" {
+		if ref.TVDBID == "" {
+			return nil, nil, nil
+		}
+		path, logoKeys, backKeys = "/tv/"+url.PathEscape(ref.TVDBID), []string{"hdtvlogo", "clearlogo"}, []string{"showbackground"}
+	} else if ref.TMDBID == "" {
+		return nil, nil, nil
+	}
+	data, err := httpx.Get(f.API+path+"?api_key="+url.QueryEscape(f.Key()), headers(), timeout, 4<<20)
+	if notFound(err) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	// The answer also has strings (the name, the ids): only the lists asked for are read.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, nil, err
+	}
+	pick := func(keys []string) []ports.ArtImage {
+		var out []ports.ArtImage
+		for _, k := range keys {
+			var list []struct {
+				URL   string `json:"url"`
+				Lang  string `json:"lang"`
+				Likes string `json:"likes"`
+			}
+			_ = json.Unmarshal(raw[k], &list) // missing or not a list: none
+			var group []ports.ArtImage
+			for _, a := range list {
+				if !strings.HasPrefix(a.URL, "https://") && !strings.HasPrefix(a.URL, "http://") {
+					continue
+				}
+				likes, _ := strconv.Atoi(a.Likes)
+				lang := strings.ToLower(a.Lang)
+				if lang == "00" {
+					lang = ""
+				}
+				group = append(group, ports.ArtImage{URL: a.URL, Lang: lang, Likes: likes})
+			}
+			sort.SliceStable(group, func(i, j int) bool { return group[i].Likes > group[j].Likes })
+			out = append(out, group...)
+		}
+		return out
+	}
+	return pick(logoKeys), pick(backKeys), nil
 }
