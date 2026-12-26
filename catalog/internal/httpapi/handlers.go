@@ -175,6 +175,7 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 		if err := s.library.SetWatched(d, u.ID, compat.Truthy(payload["watched"])); err != nil {
 			panic(err)
 		}
+		s.recordWatched(r, d, compat.Truthy(payload["watched"]))
 		writeJSON(w, 200, s.library.View(d, u.ID))
 		return
 	}
@@ -183,6 +184,7 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityEdit, d, "")
 	writeJSON(w, 200, view)
 }
 
@@ -200,6 +202,7 @@ func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityEpisodes, d, "")
 	writeJSON(w, 200, s.detail(d, r))
 }
 
@@ -216,6 +219,7 @@ func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 	if err := s.library.SetWatched(d, userOf(r).ID, watched); err != nil {
 		panic(err)
 	}
+	s.recordWatched(r, d, watched)
 	writeJSON(w, 200, map[string]any{"watched": watched})
 }
 
@@ -271,6 +275,7 @@ func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityCover, d, "upload")
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -280,6 +285,7 @@ func (s *Server) handleCoverDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.library.DeleteCover(d)
+	s.record(r, domain.ActivityCover, d, "removed")
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -332,6 +338,7 @@ func (s *Server) handleMatch(w http.ResponseWriter, r *http.Request) {
 	if err := s.library.ForgetDetails(d); err != nil {
 		panic(err)
 	}
+	s.record(r, domain.ActivityMatch, d, "")
 	writeJSON(w, 200, map[string]any{"cover": got, "disc": s.library.View(d, userOf(r).ID)})
 }
 
@@ -388,6 +395,7 @@ func (s *Server) handlePosterSet(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityCover, d, "poster")
 	writeJSON(w, 200, map[string]any{"disc": s.library.View(d, userOf(r).ID), "covered": s.library.Covered(d)})
 }
 
@@ -438,6 +446,7 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 		}
 		out["together"] = true
 	}
+	s.record(r, domain.ActivityPlay, d, "")
 	writeJSON(w, 200, out)
 }
 

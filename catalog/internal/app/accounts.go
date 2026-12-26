@@ -38,6 +38,7 @@ type Accounts struct {
 	qcMu         sync.Mutex
 	quickConnect map[string]*quickConnect // by secret (quickconnect.go)
 
+	activity *ActivityLog           // the logins, and the wrong passwords
 	jellyfin ports.Jellyfin         // nil: no login with Jellyfin accounts (jellyfin.go)
 	settings func() domain.Settings // where the Jellyfin settings are
 }
@@ -156,7 +157,26 @@ func (a *Accounts) newSession(uid int64, kind string, c Client) (string, *domain
 	t := now()
 	ss := &domain.Session{UserID: uid, Kind: kind, Name: domain.CleanDeviceName(c.Name), Agent: agent, Addr: c.Addr,
 		Created: t, Seen: t}
-	return token, ss, a.users.CreateSession(hash, ss)
+	if err := a.users.CreateSession(hash, ss); err != nil {
+		return "", nil, err
+	}
+	if kind != domain.SessionKey && a.activity != nil { // a key is made by its own line (key_created)
+		if u, _ := a.users.UserByID(uid); u != nil {
+			a.activity.Record(u, domain.ActivityLogin, nil, kind, c)
+		}
+	}
+	return token, ss, nil
+}
+
+// UseActivity gives the accounts the activity log.
+func (a *Accounts) UseActivity(l *ActivityLog) { a.activity = l }
+
+// UserName is the name a user shows ("" for none).
+func (a *Accounts) UserName(id int64) string {
+	if u, _ := a.users.UserByID(id); u != nil {
+		return userName(u)
+	}
+	return ""
 }
 
 // Login checks a username and password and opens a session of that kind (a browser's or an app's). The client's
@@ -188,6 +208,11 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	}
 	if u == nil {
 		a.failed(from)
+		tried := strings.TrimSpace(name)
+		if len(tried) > 64 {
+			tried = tried[:64]
+		}
+		a.activity.Record(&domain.User{Username: tried}, domain.ActivityLoginFailed, nil, kind, c)
 		return nil, "", fail(401, "wrong_login", "Wrong name or password")
 	}
 	token, _, err := a.newSession(u.ID, kind, c)

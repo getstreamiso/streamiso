@@ -44,6 +44,7 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityInviteCreated, nil, inv.Name)
 	out := inviteView(inv)
 	out["token"] = token
 	out["path"] = "/invite/" + token
@@ -56,6 +57,7 @@ func (s *Server) handleInviteDelete(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityInviteDeleted, nil, "")
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 

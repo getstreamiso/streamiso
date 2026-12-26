@@ -31,6 +31,7 @@ type Server struct {
 	accounts  *app.Accounts
 	settings  *app.Settings
 	tasks     *app.Scheduler
+	activity  *app.ActivityLog
 	avatars   *app.Avatars
 	playlists *app.Playlists
 }
@@ -259,6 +260,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.need(administrator, s.handleSettingsUpdate))
 	mux.HandleFunc("POST /api/settings/jellyfin/test", s.need(administrator, s.handleJellyfinTest))
 	mux.HandleFunc("GET /api/folders", s.need(administrator, s.handleFolders))
+	mux.HandleFunc("GET /api/activity", s.need(administrator, s.handleActivity))
 	mux.HandleFunc("GET /api/tasks", s.need(administrator, s.handleTasks))
 	mux.HandleFunc("POST /api/tasks/{task}/run", s.need(administrator, s.handleTaskRun))
 	mux.HandleFunc("POST /api/tasks/{task}/cancel", s.need(administrator, s.handleTaskCancel))

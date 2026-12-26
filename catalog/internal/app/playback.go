@@ -25,13 +25,14 @@ type resumeAt struct {
 }
 
 type Playback struct {
-	player  ports.Player
-	state   ports.PlayerState
-	resume  ports.UserDiscs
-	covers  ports.Covers
-	video   ports.PlainVideo
-	catalog *Catalog
-	library *Library
+	activity *ActivityLog
+	player   ports.Player
+	state    ports.PlayerState
+	resume   ports.UserDiscs
+	covers   ports.Covers
+	video    ports.PlainVideo
+	catalog  *Catalog
+	library  *Library
 
 	// The screen the player draws on: a Blu-ray gets its own size, the other discs the usual one (the video
 	// quality settings, read when a disc opens).
@@ -75,6 +76,9 @@ type Playback struct {
 // UseAutoNext says whether the next disc plays by itself when a DVD ends (the settings' autoplay_next).
 func (p *Playback) UseAutoNext(on func() bool) { p.autoNext = on }
 
+// UseActivity gives the playback the activity log (the discs played to their end).
+func (p *Playback) UseActivity(l *ActivityLog) { p.activity = l }
+
 // watchEnd follows a DVD to its end, from the status polls: once the title that ends the disc was near its end
 // and then gives way (the disc goes back to its menu, or stops), the disc counts as watched by whoever opened it,
 // and the next disc of the season opens in its place (see Library.NextDisc).
@@ -116,6 +120,7 @@ func (p *Playback) finished(d *domain.Disc) {
 	if err := p.resume.SetWatched(uid, d.FP, true); err != nil {
 		log.Printf("WARNING: Marking '%s' watched failed: %v", d.Rel, err)
 	}
+	p.activity.RecordFor(uid, domain.ActivityFinished, d, "")
 	p.resume.SetResume(uid, d.FP, nil)
 	if p.endOfDisc(d) { // a playlist plays: its next item, not the season's next disc
 		return

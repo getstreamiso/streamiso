@@ -229,8 +229,15 @@ are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL
 
 **Scheduled tasks.** Settings > Scheduled tasks lists the work the server does on its own (scan the libraries,
 refresh the metadata, make the chapter thumbnails, make the avatars' gallery, clean up images, back up and optimize the database, check for
-updates), with each one's last run and next time; each can run now, and its times can be changed
+updates, clean up the activity log), with each one's last run and next time; each can run now, and its times can be changed
 ([API](docs/API.md#scheduled-tasks)). The database's backups go to `DATA_DIR/backups` (the newest 7).
+
+**Activity log.** Settings > Activity lists, newest first, who logged in (and the wrong passwords, with the name
+tried), played a disc or a playlist, watched a DVD to its end, marked a disc watched or not, edited a disc's
+details, cover, match or episodes, and what the administrators changed (the settings, the users, the invitations,
+the API keys, the devices logged out, the tasks run), each with the time and the client's address. It filters by
+user and by kind, and keeps 90 days unless set otherwise there (1 to 3650): the daily task **Clean up the
+activity log** deletes the older lines ([API](docs/API.md#activity-log)).
 
 ## Dependencies
 
@@ -806,7 +813,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", and the scan as soon as a file is added.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, and the activity log.
 
 **Sessions and watching together**
 
@@ -824,7 +831,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 **Administration**
 
 - Dashboard: the server's state, the sessions, the scans, the errors
-- Activity log: who logged in, watched or edited what
 - The catalog's and the player's logs on screen
 - Restore a backup from the screen
 - More automated tests (playback, the VLC client)

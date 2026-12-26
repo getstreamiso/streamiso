@@ -191,6 +191,20 @@ var migrations = []string{
 	) STRICT;`,
 	// 11: when the user last played the disc (Unix nanoseconds; 0: never), for "Because you watched..."
 	`ALTER TABLE user_discs ADD COLUMN played INTEGER NOT NULL DEFAULT 0;`,
+	// 12: the activity log (domain.Activity); user_id stays when the account goes, with the name it had
+	`CREATE TABLE activity (
+		id      INTEGER PRIMARY KEY,
+		at      INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		user    TEXT NOT NULL,
+		kind    TEXT NOT NULL,
+		disc    TEXT NOT NULL,
+		title   TEXT NOT NULL,
+		detail  TEXT NOT NULL,
+		device  TEXT NOT NULL,
+		addr    TEXT NOT NULL
+	) STRICT;
+	CREATE INDEX activity_at ON activity (at);`,
 }
 
 func (s *Store) migrate() error {

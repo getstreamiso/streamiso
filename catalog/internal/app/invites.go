@@ -98,6 +98,7 @@ func (a *Accounts) AcceptInvite(token, username, name, password, lang string, c 
 		return nil, "", badInvite()
 	}
 	log.Printf("%q made an account with %q's invitation", u.Name, inv.ByName)
+	a.activity.Record(u, domain.ActivityInviteAccepted, nil, inv.ByName, c)
 	session, _, err := a.newSession(u.ID, domain.SessionWeb, c)
 	return u, session, err
 }

@@ -222,6 +222,7 @@ Work the server does on its own, as Jellyfin's scheduled tasks (administrators o
 | `backup` | Copies the database to `DATA_DIR/backups`, keeping the newest 7 | daily at 03:00 |
 | `optimize` | `ANALYZE` and `VACUUM` of the database | every 168 hours |
 | `updates` | Asks GitHub for the newest release | at start, every 24 hours |
+| `activity` | Deletes the activity log's lines older than the settings' `activity_days` | every 24 hours |
 
 A trigger is `{"kind": "interval", "hours": 1..720}` (from the end of the last run; a task never run waits from
 the server's start), `{"kind": "daily", "at": "HH:MM"}` (the server's time; a time missed while the server
@@ -247,9 +248,30 @@ An unknown id is `404 unknown_task`. Each task:
 `last` is null for a task never run; its `result` is `ok`, `failed` (with `error`) or `cancelled`, and its
 `details` are the task's own: `scan` `{discs, dvds, unreadable}`, `metadata` `{refreshed, found, photos,
 failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file, kept}`, `optimize`
-`{bytes}`, `updates` `{current, latest, newer, url}`; or `{skipped}` when there was nothing it could do
+`{bytes}`, `updates` `{current, latest, newer, url}`, `activity` `{deleted, days}`; or `{skipped}` when there was nothing it could do
 (`no_tmdb_key`, `no_ffmpeg`, `libraries_unavailable`, `no_discs`). A running task has `progress` (0 to
 100) and `started`; `next` (Unix seconds, 0 for none) is when its triggers run it next.
+
+### Activity log
+
+`GET /api/activity` (administrators only) reads the activity log, newest first: `?limit=` lines (at most 200,
+the default), `?before=<id>` for the lines older than one, `?user=<id>` and `?kind=` to filter (an unknown
+kind is `400 bad_kind`).
+
+```json
+{ "lines": [ { "id": 42, "at": 1798325000, "user_id": 2, "user": "Bia", "kind": "play", "disc": "3dca5f54c298",
+  "title": "Heat", "detail": "", "device": "", "addr": "192.168.1.20" } ],
+  "more": true, "kinds": ["login", "login_failed", "play", "..."] }
+```
+
+`user` is the name at the time (for `login_failed`, the name tried, with `user_id` 0); `title` is the disc's
+title now, or the one it had while it is no longer in a library. The kinds: `login` (`detail`: `web` or
+`app`, with the app's `device`), `login_failed`, `play` (no `disc` for a playlist), `finished` (a DVD played
+to its end), `watched`, `unwatched`, `edit`, `match`, `episodes`, `cover` (`detail`: `poster`, `upload` or
+`removed`), `settings`, `user_created`, `user_changed`, `user_deleted` (`detail`: the account's name),
+`invite_created`, `invite_deleted`, `invite_accepted` (`detail`: who invited), `key_created` (`detail`: its
+name), `key_deleted`, `device_removed` and `task_run` (`detail`: the task's id). The settings'
+`activity_days` (1 to 3650, 90 by default) is how long a line is kept.
 
 ## Who may call the API
 

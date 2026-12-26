@@ -43,6 +43,7 @@ type Settings struct {
 	H264Profile      string `json:"h264_profile"`    // baseline (WebRTC's constrained baseline), main or high
 	PlayerSessions   int    `json:"player_sessions"` // how many discs may play at once, each in a session of its own
 	AutoplayNext     bool   `json:"autoplay_next"`   // when a DVD ends, the next disc of its season plays by itself
+	ActivityDays     int    `json:"activity_days"`   // how long the activity log keeps a line
 
 	// DVDs
 	Deinterlace         string `json:"deinterlace"`
@@ -149,6 +150,7 @@ var (
 	settingNumberLims = map[string][2]int{
 		"stream_fps": {10, 60}, "stream_bitrate": {300, 100000}, "bluray_bitrate": {300, 100000},
 		"encoder_threads": {1, 64}, "stream_keyint": {0, 600}, "player_sessions": {1, MaxPlayerSessions},
+		"activity_days": {1, 3650},
 	}
 )
 
@@ -177,6 +179,7 @@ func DefaultSettings() Settings {
 		EncoderThreads:   4,
 		PlayerSessions:   2,
 		AutoplayNext:     true,
+		ActivityDays:     90,
 		H264Profile:      "baseline",
 		Deinterlace:      "yadif",
 		ServerName:       DefaultServerName,
@@ -340,7 +343,8 @@ func (s *Settings) Clean() error {
 		field string
 		v     int
 	}{{"stream_fps", s.StreamFPS}, {"stream_bitrate", s.StreamBitrate}, {"bluray_bitrate", s.BlurayBitrate},
-		{"encoder_threads", s.EncoderThreads}, {"stream_keyint", s.StreamKeyint}, {"player_sessions", s.PlayerSessions}} {
+		{"encoder_threads", s.EncoderThreads}, {"stream_keyint", s.StreamKeyint}, {"player_sessions", s.PlayerSessions},
+		{"activity_days", s.ActivityDays}} {
 		if field, v, lim := n.field, n.v, settingNumberLims[n.field]; v < lim[0] || v > lim[1] {
 			return &ValueError{Code: "out_of_range", Msg: fmt.Sprintf("%s: use a value between %d and %d", field, lim[0], lim[1]),
 				Params: map[string]any{"field": field, "min": lim[0], "max": lim[1]}}
