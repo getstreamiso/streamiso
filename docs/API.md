@@ -183,7 +183,8 @@ The settings live in the database, and change only from the settings screen or t
 |---|---|
 | `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
 | `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: the characters of cartoon series, for the avatars |
-| `fanart_key` | fanart.tv API key: the character art of cartoon series, for the avatars |
+| `fanart_key` | fanart.tv API key: the character art of cartoon series, for the avatars, and the disc page's logos and backdrops |
+| `omdb_key` | OMDb API key: the disc page's IMDb, Rotten Tomatoes and Metacritic ratings |
 | `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups). MusicBrainz refuses most searches without one, so "Search as" for CDs needs it |
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
 | `stream_fps` | Frames per second, 10 to 60 |
@@ -411,7 +412,9 @@ A disc:
 | `season`, `disc` | Grouping fields: discs with the same series name and season form one season. The user's edits, else what the title, file name or volume label says (`S02 D1`, `Disc 2`), also in `auto.season` / `auto.disc`. `title` then holds the name alone: "Friends S02 D1" comes as "Friends", season 2, disc 1 |
 | `tmdb_series` | TMDB id of the TV series the disc was matched to, or `null`. Discs of a season are grouped by it when set, so same-named series (a revival) stay apart |
 | `rating` | TMDB rating when known |
-| `backdrop`, `logo` | Addresses of the TMDB backdrop and logo of the disc's match (`/api/disc/<id>/art/backdrop?v=…`), or `null`. The logo is in the TMDB language, else English, else without text |
+| `ratings` | With an OMDb key: `{ "imdb": "8.4", "imdb_votes": "800,000", "rotten_tomatoes": "97%", "metacritic": "84" }` (`""` for each OMDb does not have), or `null` |
+| `imdb_id` | The match's IMDb id (`tt0090605`), or `null` |
+| `backdrop`, `logo` | Addresses of the backdrop and logo of the disc's match (`/api/disc/<id>/art/backdrop?v=…`), or `null`. The logo comes from fanart.tv when it has a key and one, else from TMDB; the backdrop from TMDB, else fanart.tv. The logo is in the TMDB language, else English, else without text |
 | `trailer` | YouTube key of the match's trailer (an official one in the TMDB language first), or `null` |
 | `age_rating` | Age rating in the country of the TMDB language (`pt-BR`: Brazil), else the United States, or `null` |
 | `runtime` | Minutes: a film's length, a series' episodes', or `null` |

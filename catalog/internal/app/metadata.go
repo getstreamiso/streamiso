@@ -1,7 +1,8 @@
 package app
 
 // Metadata: covers and details from TMDB for DVDs (needs a key) and from MusicBrainz for CDs, the genre
-// names in the TMDB language, and the lookups of new discs in the background.
+// names in the TMDB language, and the lookups of new discs in the background. With their keys, fanart.tv gives
+// the disc page's logos and backdrops, and OMDb its IMDb, Rotten Tomatoes and Metacritic ratings.
 
 import (
 	"context"
@@ -38,6 +39,10 @@ type Metadata struct {
 	covers  ports.Covers
 	catalog *Catalog
 
+	art     ports.ArtSource    // nil, or not Ready: TMDB's logos and backdrops alone
+	ratings ports.RatingSource // nil, or not Ready: no ratings but TMDB's
+	images  ports.Images       // downloads fanart.tv's pictures
+
 	genreMu    sync.Mutex
 	genreCache map[string]map[string]string
 
@@ -52,6 +57,24 @@ func NewMetadata(cfg func() MetadataConfig, movies ports.MovieDB, music ports.Mu
 	lib ports.Library, covers ports.Covers, catalog *Catalog) *Metadata {
 	return &Metadata{cfg: cfg, movies: movies, music: music, meta: meta, lib: lib, covers: covers, catalog: catalog,
 		genreCache: map[string]map[string]string{}, genreAliasDB: map[string]string{}, enrichSem: make(chan struct{}, 1)}
+}
+
+// UseExtras adds fanart.tv's logos and backdrops and OMDb's ratings to the details. Details fetched with other
+// sources ready are fetched again in the background (see EnrichAll), so a key set later reaches every disc.
+func (m *Metadata) UseExtras(art ports.ArtSource, ratings ports.RatingSource, images ports.Images) {
+	m.art, m.ratings, m.images = art, ratings, images
+}
+
+// extraSources names the extra sources ready now ("fanart+omdb"), as the details keep it.
+func (m *Metadata) extraSources() string {
+	var on []string
+	if m.art != nil && m.art.Ready() {
+		on = append(on, "fanart")
+	}
+	if m.ratings != nil && m.ratings.Ready() {
+		on = append(on, "omdb")
+	}
+	return strings.Join(on, "+")
 }
 
 // Forget drops what was fetched in the old TMDB language (the genre names), when the settings change it.
@@ -499,11 +522,12 @@ func (m *Metadata) tmdbPosters(kind string, id any, season any) ([]any, error) {
 }
 
 // detailsVersion marks the details that hold the disc page's extras (backdrop, logo, trailer, age rating, runtime,
-// tagline): older ones are fetched again in the background.
-const detailsVersion = 4
+// tagline, the IMDb id and the other sources' ratings and pictures): older ones are fetched again in the background.
+const detailsVersion = 5
 
 // extraKeys are the details tmdbDetails adds to what a search finds.
-var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "people", "details_v"}
+var extraKeys = []string{"backdrop_path", "logo_path", "trailer", "age_rating", "runtime", "tagline", "people", "details_v",
+	"imdb_id", "ratings", "fanart_logo", "fanart_backdrop", "extra_sources"}
 
 // tmdbDetails gives the details lookupDVD keeps, for a film or series picked by hand, with the disc page's
 // extras: its backdrop, its logo and trailer in the TMDB language (or English), its age rating in the country of
@@ -515,7 +539,7 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 	if kind == "tv" {
 		ratings, credits = "content_ratings", "aggregate_credits"
 	}
-	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(l), [2]string{"append_to_response", "images,videos," + ratings + "," + credits},
+	r, err := m.movies.Get("/"+kind+"/"+compat.Str(id), lang(l), [2]string{"append_to_response", "images,videos,external_ids," + ratings + "," + credits},
 		[2]string{"include_image_language", langs}, [2]string{"include_video_language", langs})
 	if err != nil {
 		return nil, err
@@ -531,7 +555,7 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 			genres = append(genres, gm["name"])
 		}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"tmdb_kind":     kind,
 		"tmdb_id":       id,
 		"overview":      ov,
@@ -549,7 +573,67 @@ func (m *Metadata) tmdbDetails(kind string, id any) (map[string]any, error) {
 		"tagline":       compat.FirstTruthy("", r["tagline"]),
 		"people":        tmdbPeople(r, kind),
 		"details_v":     detailsVersion,
-	}, nil
+	}
+	m.addExtras(out, kind, id, r, l)
+	return out, nil
+}
+
+// addExtras adds to a title's details its IMDb id, its ratings on OMDb, and its logo and backdrop on fanart.tv
+// (each with its key). A source that fails is only logged: the details are worth keeping without it, and the
+// next refresh asks again.
+func (m *Metadata) addExtras(out map[string]any, kind string, id any, r map[string]any, l string) {
+	ext, _ := r["external_ids"].(map[string]any)
+	imdb := compat.Str(compat.FirstTruthy("", r["imdb_id"], ext["imdb_id"]))
+	out["imdb_id"] = nil
+	if imdb != "" {
+		out["imdb_id"] = imdb
+	}
+	out["ratings"], out["fanart_logo"], out["fanart_backdrop"] = nil, nil, nil
+	out["extra_sources"] = m.extraSources()
+	title := compat.Str(out["tmdb_title"])
+	if m.ratings != nil && m.ratings.Ready() && imdb != "" {
+		rt, err := m.ratings.Ratings(imdb)
+		if err != nil {
+			log.Printf("WARNING: The ratings of '%s' on OMDb failed: %v", title, err)
+		} else if rt != nil {
+			out["ratings"] = map[string]any{"imdb": rt.IMDb, "imdb_votes": rt.IMDbVotes,
+				"rotten_tomatoes": rt.RottenTomatoes, "metacritic": rt.Metacritic}
+		}
+	}
+	if m.art != nil && m.art.Ready() {
+		ref := ports.TitleRef{Kind: kind, TMDBID: compat.Str(id), TVDBID: numKey(ext["tvdb_id"])}
+		logos, backdrops, err := m.art.Art(ref)
+		if err != nil {
+			log.Printf("WARNING: The logo and backdrop of '%s' on fanart.tv failed: %v", title, err)
+			return
+		}
+		rank := langRank(l)
+		// A logo is in a language (the TMDB language's, else English, else none); a backdrop is best without words.
+		if a := bestArt(logos, func(lang string) int { return rank(lang) }); a != "" {
+			out["fanart_logo"] = a
+		}
+		backRank := func(lang string) int {
+			if lang == "" {
+				return -1
+			}
+			return rank(lang)
+		}
+		if a := bestArt(backdrops, backRank); a != "" {
+			out["fanart_backdrop"] = a
+		}
+	}
+}
+
+// bestArt is the address of the best ranked picture (by language, then the order given: the most liked first),
+// "" when none has a language rank under 3.
+func bestArt(list []ports.ArtImage, rank func(lang string) int) string {
+	best, at := "", 3
+	for _, a := range list {
+		if r := rank(a.Lang); r < at {
+			best, at = a.URL, r
+		}
+	}
+	return best
 }
 
 // tmdbEpisodes are a season's episodes as the disc page shows them: their number, name, synopsis and runtime
@@ -677,18 +761,44 @@ func tmdbRuntime(r map[string]any, kind string) any {
 	return compat.FirstTruthy(nil, r["runtime"])
 }
 
-// saveArt downloads the backdrop and logo of the disc's match, and removes those it no longer has. A failure is
-// only logged: the details are worth keeping without them.
+// saveArt downloads the backdrop and logo of the disc's match, and removes those it no longer has: the logo from
+// fanart.tv (sharper) before TMDB's, the backdrop from TMDB before fanart.tv's. A failure is only logged: the
+// details are worth keeping without them.
 func (m *Metadata) saveArt(d *domain.Disc, meta map[string]any) {
-	for _, a := range []struct{ name, key, size string }{{"backdrop", "backdrop_path", "w1280"}, {"logo", "logo_path", "w500"}} {
-		p := compat.Str(compat.FirstTruthy("", meta[a.key]))
-		if p == "" {
+	for _, a := range []struct {
+		name, key, size, fanart string
+		fanartFirst             bool
+	}{{"backdrop", "backdrop_path", "w1280", "fanart_backdrop", false}, {"logo", "logo_path", "w500", "fanart_logo", true}} {
+		tmdbPath := compat.Str(compat.FirstTruthy("", meta[a.key]))
+		fanartURL := ""
+		if m.images != nil {
+			fanartURL = compat.Str(compat.FirstTruthy("", meta[a.fanart]))
+		}
+		var tries []func() ([]byte, error)
+		fromTMDB := func() ([]byte, error) { return m.movies.Image(tmdbPath, a.size) }
+		fromFanart := func() ([]byte, error) { return m.images.Fetch(fanartURL) }
+		if fanartURL != "" && a.fanartFirst {
+			tries = append(tries, fromFanart)
+		}
+		if tmdbPath != "" {
+			tries = append(tries, fromTMDB)
+		}
+		if fanartURL != "" && !a.fanartFirst {
+			tries = append(tries, fromFanart)
+		}
+		if len(tries) == 0 {
 			_ = m.covers.SaveArt(d.ID, a.name, nil)
 			continue
 		}
-		data, err := m.movies.Image(p, a.size)
-		if err == nil {
-			err = m.covers.SaveArt(d.ID, a.name, data)
+		var err error
+		for _, try := range tries {
+			var data []byte
+			if data, err = try(); err == nil {
+				err = m.covers.SaveArt(d.ID, a.name, data)
+			}
+			if err == nil {
+				break
+			}
 		}
 		if err != nil {
 			log.Printf("WARNING: The %s of '%s' failed: %v", a.name, d.Title, err)
@@ -1065,7 +1175,8 @@ func (m *Metadata) EnrichAll() {
 			if skip {
 				// Details fetched in another language (or before the language was kept), or before the
 				// disc page's extras, are fetched again in the TMDB language, keeping the match and the poster.
-				stale := !compat.Equal(old["language"], m.cfg().TMDBLanguage) || compat.Int(old["details_v"]) != detailsVersion
+				stale := !compat.Equal(old["language"], m.cfg().TMDBLanguage) || compat.Int(old["details_v"]) != detailsVersion ||
+					compat.Str(old["extra_sources"]) != m.extraSources()
 				if !isCD && compat.Truthy(old["tmdb_id"]) && stale {
 					if err := m.refreshDetails(d, old); err != nil {
 						log.Printf("WARNING: Details failed for '%s': %v", d.Title, err)

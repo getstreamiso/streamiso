@@ -60,6 +60,7 @@ func TestSettingsClean(t *testing.T) {
 		"tvdb_key":          func(s *Settings) { s.TVDBKey = "a/b" },
 		"tvdb_pin":          func(s *Settings) { s.TVDBPIN = "12 34" },
 		"fanart_key":        func(s *Settings) { s.FanartKey = "k?x=1" },
+		"omdb_key":          func(s *Settings) { s.OMDbKey = "k&x" },
 		"server_name":       func(s *Settings) { s.ServerName = strings.Repeat("é", MaxServerName+1) },
 	} {
 		s := DefaultSettings()

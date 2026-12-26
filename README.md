@@ -325,7 +325,10 @@ The rest is set in the browser, by an administrator: the account page (the butto
 | Language of titles and synopses | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
 | Contact for MusicBrainz | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
 | TVDB API key and PIN | empty | The characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
-| fanart.tv API key | empty | The character art of cartoon series, for the avatars |
+| fanart.tv API key | empty | The character art of cartoon series, for the avatars, and sharper logos (and the backdrops TMDB lacks) on the disc page |
+| OMDb API key | empty | The IMDb, Rotten Tomatoes and Metacritic ratings on the disc page ([a free key](https://www.omdbapi.com/apikey.aspx) allows 1,000 requests a day) |
+
+After a fanart.tv or OMDb key is set or changed, the details already found are fetched again in the background, with it.
 
 **Accounts.** Each account logs in with a username, a code of 3 to 32 letters and digits with no spaces, accents
 or symbols, and shows a name of any kind. It sees every library (the ones made later too) or the ones chosen for it.
@@ -708,12 +711,13 @@ What is left, by phase, to come close to Jellyfin. Each phase builds on the ones
 database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
 disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
-app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, and the TV
-apps with the web page's library tabs and disc page, and one address per server in every app.
+app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, the TV
+apps with the web page's library tabs and disc page, one address per server in every app, and the ratings of OMDb
+(IMDb, Rotten Tomatoes, Metacritic) and the logos and backdrops of fanart.tv.
 
 **Metadata**
 
-- More sources: TVDB, OMDb (the IMDb rating) and fanart.tv (better logos and backdrops)
+- TVDB as a source of details, for the series TMDB lacks or knows less of
 
 **Sessions and watching together**
 
@@ -833,6 +837,7 @@ source and runs it as a separate program for the chapters' thumbnails.
 - This product uses the [TMDB](https://www.themoviedb.org) API but is not endorsed or certified by TMDB.
 - Avatars of cartoon characters: Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding missing information or [subscribing](https://thetvdb.com/subscribe). Character art from [fanart.tv](https://fanart.tv).
 - Anime characters from [AniList](https://anilist.co).
-- Each source is credited again under the avatar gallery, when the gallery shows its pictures. TheTVDB and fanart.tv need a key of the server's own admin; StreamISO ships none.
+- Logos and backdrops from [fanart.tv](https://fanart.tv); ratings from the [OMDb API](https://www.omdbapi.com).
+- Each source is credited again under the avatar gallery, when the gallery shows its pictures. TheTVDB, fanart.tv and OMDb need a key of the server's own admin; StreamISO ships none.
 
 "StreamISO" is not affiliated with Stremio.
