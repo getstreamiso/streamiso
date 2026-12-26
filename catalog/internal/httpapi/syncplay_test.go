@@ -151,4 +151,25 @@ func TestWatchingTogether(t *testing.T) {
 	if body = group(bia, "0"); field(t, body, "together") != true || field(t, body, "can_control") != true {
 		t.Errorf("the group, opened together: %s", body)
 	}
+
+	// a remote control (?remote=1) reads the session without being one of its viewers
+	call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2"}`, ana)
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","password":"pass2","device":"Phone"}`, "null", "", "")
+	cris := field(t, body, "token").(string)
+	viewer := func() bool {
+		_, body, _ := call(h, "GET", "/api/sessions", "", ana)
+		return strings.Contains(body, `"Cris"`)
+	}
+	for _, path := range []string{"/api/sessions/1/status?remote=1", "/api/sessions/1/group?after=0&remote=1"} {
+		if code, body := as(cris, "GET", path, ""); code != 200 {
+			t.Fatalf("%s: %d %s", path, code, body)
+		}
+	}
+	if viewer() {
+		t.Error("a remote control is listed among the viewers")
+	}
+	as(cris, "GET", "/api/sessions/1/status", "")
+	if !viewer() {
+		t.Error("the status without ?remote=1 counts as watching")
+	}
 }

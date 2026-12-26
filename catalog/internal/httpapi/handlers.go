@@ -495,7 +495,8 @@ func (s *Server) playerInfo(p *app.Playback, sid string, r *http.Request) map[st
 	return out
 }
 
-// handlePlayerStatus is the state of the player; asking for it counts as watching the session.
+// handlePlayerStatus is the state of the player; asking for it counts as watching the session, unless the page
+// asking is a remote control (?remote=1).
 func (s *Server) handlePlayerStatus(w http.ResponseWriter, r *http.Request) {
 	p := s.player(w, r)
 	if p == nil {
@@ -505,8 +506,16 @@ func (s *Server) handlePlayerStatus(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		panic(err)
 	}
-	s.sessions.Watching(sessionID(r), userOf(r), sessionOf(r))
+	if !remoteControl(r) {
+		s.sessions.Watching(sessionID(r), userOf(r), sessionOf(r))
+	}
 	writeJSON(w, 200, st)
+}
+
+// remoteControl says a request comes from a remote control (the player page's ?remote=1 view on a phone): it
+// controls the session without watching it, so it is not listed among its viewers.
+func remoteControl(r *http.Request) bool {
+	return r.URL.Query().Get("remote") == "1"
 }
 
 func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {

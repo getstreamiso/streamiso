@@ -105,6 +105,10 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Whoever opened the disc (and the administrators) choose who controls it: everyone watching (the default), or the people they tick. The others see who controls it, and their controls are out of reach
 - Leaving a session you joined leaves it playing for the others
 
+**Phone remote**
+- The phone as the remote of a disc playing elsewhere (a TV, a computer): the remote button beside a disc in "Watching now", or the QR code in the TV bar's people button. Play and pause, chapters and seeking, the arrows, OK and menus of a disc, the volume, the audio and subtitle tracks, a CD's tracks, and Stop
+- It drives the session without watching it (it is not listed among the viewers); whoever may not control the session sees who does
+
 **Setup**
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
 - Libraries chosen in the app, as in Jellyfin: a name, a kind (DVDs and Blu-rays, or audio CDs) and folders picked in a folder browser
@@ -749,11 +753,10 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs).
+also on the TVs), and the phone as a remote.
 
 **Sessions and watching together**
 
-- Control a TV from the phone: pick a session and use the phone as its remote
 - Statistics: what was watched, when and by whom
 - DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
 

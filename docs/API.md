@@ -568,12 +568,12 @@ the one it names.
 | `GET /api/sessions` | `{"sessions": [...]}` (below) |
 | `GET /api/sessions/<id>` | One session, with `player`: what is open, as [below](#get-apisessionsid) |
 | `POST /api/sessions/<id>/play/<disc>` | Opens a disc in it (below) |
-| `GET /api/sessions/<id>/status` | The player's state (below); asking counts as watching |
+| `GET /api/sessions/<id>/status` | The player's state (below); asking counts as watching, except with `?remote=1` (a remote control, below) |
 | `POST /api/sessions/<id>/command` | A player command (below) |
 | `POST /api/sessions/<id>/stop` | Closes the disc |
 | `POST /api/sessions/<id>/hls` | Starts the plain video (below) |
 | `GET /api/sessions/<id>/hls/<file>` | The plain video's files (below) |
-| `GET /api/sessions/<id>/group` | Who watches it, who may control it, and its chat ([Watching together](#watching-together)); asking counts as watching |
+| `GET /api/sessions/<id>/group` | Who watches it, who may control it, and its chat ([Watching together](#watching-together)); asking counts as watching, except with `remote=1` |
 | `POST /api/sessions/<id>/chat` | A chat message or a reaction |
 | `PUT /api/sessions/<id>/together` | Watching together on or off |
 | `PUT /api/sessions/<id>/control` | Who may control it |
@@ -655,6 +655,9 @@ reached at (or set the settings' `player_url`). It contains the player password;
 
 Poll it about once a second. VLC takes a few seconds to start after `play`, during which you get
 `{"state": "offline"}`. With nothing open: `{"state": "idle"}`.
+
+Asking counts the user as watching the session (its `viewers`). A remote control, which drives a session shown
+elsewhere (the web page's phone remote, `/player?session=<id>&remote=1`), asks with `?remote=1` and is not counted.
 
 DVD:
 

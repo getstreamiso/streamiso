@@ -38,7 +38,7 @@ func chatView(m app.ChatMessage) map[string]any {
 }
 
 // handleGroup is a session as GET /api/sessions/<id> gives it, with who may control it, whether the caller may,
-// and the messages after ?after=<id>. Asking for it counts as watching the session.
+// and the messages after ?after=<id>. Asking for it counts as watching the session, unless ?remote=1.
 func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	sid, u := sessionID(r), userOf(r)
@@ -47,7 +47,9 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
-	s.sessions.Watching(sid, u, sessionOf(r))
+	if !remoteControl(r) {
+		s.sessions.Watching(sid, u, sessionOf(r))
+	}
 	ps, err := s.sessions.Get(sid)
 	if err != nil {
 		answerError(w, err)
