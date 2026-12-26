@@ -38,6 +38,7 @@ type UserDiscs interface {
 	Resume(uid int64, fp string) map[string]any
 	SetResume(uid int64, fp string, entry map[string]any) // nil forgets it
 	Watched(uid int64) map[string]bool                    // the discs the user watched (or listened to)
+	Played(uid int64) map[string]int64                    // when the user last played each disc they played (ns)
 	SetWatched(uid int64, fp string, watched bool) error
 	Favorites(uid int64) map[string]bool // the user's favorite discs
 	SetFavorite(uid int64, fp string, favorite bool) error

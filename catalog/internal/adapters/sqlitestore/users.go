@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 
 	"streamiso/internal/compat"
 	"streamiso/internal/domain"
@@ -222,6 +223,7 @@ type userDisc struct {
 	watched, favorite bool
 	resume            map[string]any
 	langs             domain.DiscLangs
+	played            int64
 }
 
 func (s *Store) dropUserDiscCache() {
@@ -239,7 +241,7 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 		return m
 	}
 	m := map[string]*userDisc{}
-	rows, err := d.db.Query("SELECT fp, watched, favorite, resume, langs FROM user_discs WHERE user_id = ?", uid)
+	rows, err := d.db.Query("SELECT fp, watched, favorite, resume, langs, played FROM user_discs WHERE user_id = ?", uid)
 	if err != nil {
 		log.Printf("WARNING: Could not read a user's discs: %v", err)
 		return m // not cached: read again next time
@@ -250,11 +252,12 @@ func (d *UserDiscs) userLocked(uid int64) map[string]*userDisc {
 		var watched, favorite bool
 		var resume sql.NullString
 		var langs string
-		if err := rows.Scan(&fp, &watched, &favorite, &resume, &langs); err != nil {
+		var played int64
+		if err := rows.Scan(&fp, &watched, &favorite, &resume, &langs, &played); err != nil {
 			log.Printf("WARNING: Could not read a user's discs: %v", err)
 			return m
 		}
-		e := &userDisc{watched: watched, favorite: favorite}
+		e := &userDisc{watched: watched, favorite: favorite, played: played}
 		if resume.Valid {
 			if v, err := compat.DecodeJSON([]byte(resume.String)); err == nil {
 				e.resume, _ = v.(map[string]any)
@@ -287,11 +290,16 @@ func (d *UserDiscs) SetResume(uid int64, fp string, entry map[string]any) {
 		return
 	}
 	var data any
+	var played int64 // a position saved is a disc played now; one forgotten keeps when it was
+	if e != nil {
+		played = e.played
+	}
 	if entry != nil {
 		data = string(compat.MarshalJSON(entry, ""))
+		played = time.Now().UnixNano()
 	}
-	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, resume) VALUES (?, ?, ?)
-		ON CONFLICT (user_id, fp) DO UPDATE SET resume = excluded.resume`, uid, fp, data)
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, resume, played) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET resume = excluded.resume, played = excluded.played`, uid, fp, data, played)
 	if err != nil {
 		log.Printf("WARNING: Could not save the resume position: %v", err)
 		return
@@ -301,6 +309,7 @@ func (d *UserDiscs) SetResume(uid int64, fp string, entry map[string]any) {
 		m[fp] = e
 	}
 	e.resume = entry
+	e.played = played
 }
 
 func (d *UserDiscs) Langs(uid int64, fp string) domain.DiscLangs {
@@ -351,6 +360,18 @@ func (d *UserDiscs) Watched(uid int64) map[string]bool {
 	return out
 }
 
+func (d *UserDiscs) Played(uid int64) map[string]int64 {
+	d.udMu.Lock()
+	defer d.udMu.Unlock()
+	out := map[string]int64{}
+	for fp, e := range d.userLocked(uid) {
+		if e.played != 0 {
+			out[fp] = e.played
+		}
+	}
+	return out
+}
+
 func (d *UserDiscs) Favorites(uid int64) map[string]bool {
 	d.udMu.Lock()
 	defer d.udMu.Unlock()
@@ -383,8 +404,13 @@ func (d *UserDiscs) SetWatched(uid int64, fp string, watched bool) error {
 	d.udMu.Lock()
 	defer d.udMu.Unlock()
 	m := d.userLocked(uid)
-	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, watched) VALUES (?, ?, ?)
-		ON CONFLICT (user_id, fp) DO UPDATE SET watched = excluded.watched`, uid, fp, watched)
+	// marked watched: played now; marked unwatched: never played (a position saved later plays it again)
+	var played int64
+	if watched {
+		played = time.Now().UnixNano()
+	}
+	_, err := d.db.Exec(`INSERT INTO user_discs (user_id, fp, watched, played) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, fp) DO UPDATE SET watched = excluded.watched, played = excluded.played`, uid, fp, watched, played)
 	if err != nil {
 		return err
 	}
@@ -392,5 +418,6 @@ func (d *UserDiscs) SetWatched(uid int64, fp string, watched bool) error {
 		m[fp] = &userDisc{}
 	}
 	m[fp].watched = watched
+	m[fp].played = played
 	return nil
 }

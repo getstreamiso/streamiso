@@ -545,6 +545,14 @@ genres that have five discs or more (a season or a collection counts once): the 
 best rated. On the web page a row runs off the side of the page, with **See all** for the genre's page, and the sort
 menu turns the rows off (**Rows by genre**); on the TVs a row is one line of cards.
 
+## Because you watched
+
+After the rows of Continue and Next up, the library's first tab shows up to two rows **Because you watched X**, each
+from one of the last DVDs played (started, finished or marked watched): the discs not yet played that share the most
+with it, a person in common (cast, director, creator) counting as much as two genres, and at least two genres or one
+person in common. A season shows once (its first disc), and a row needs four discs. It all comes from the library's
+own TMDB details: nothing is sent anywhere.
+
 ## Browsing by letter
 
 Sorted by title, a library with a dozen cards or more has an A to Z bar (above the cards on the web page, right of
@@ -784,7 +792,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, and rows by genre.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, and "Because you watched".
 
 **Sessions and watching together**
 
@@ -793,7 +801,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 **Home page and library**
 
-- "Because you watched...": by genre and cast, with no outside service
 - Scan as soon as a file is added (inotify), besides the scheduled scan
 
 **Playback**
