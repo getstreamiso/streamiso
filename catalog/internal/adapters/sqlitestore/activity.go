@@ -65,3 +65,29 @@ func (s *Store) DeleteActivityBefore(at int64) (int64, error) {
 	}
 	return res.RowsAffected()
 }
+
+// ActivitySince is the lines of those kinds from at on, oldest first.
+func (s *Store) ActivitySince(at int64, kinds []string) ([]domain.Activity, error) {
+	if len(kinds) == 0 {
+		return []domain.Activity{}, nil
+	}
+	args := []any{at}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	rows, err := s.db.Query(`SELECT id, at, user_id, user, kind, disc, title, detail, device, addr FROM activity
+		WHERE at >= ? AND kind IN (?`+strings.Repeat(", ?", len(kinds)-1)+`) ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.Activity{}
+	for rows.Next() {
+		var a domain.Activity
+		if err := rows.Scan(&a.ID, &a.At, &a.UserID, &a.User, &a.Kind, &a.Disc, &a.Title, &a.Detail, &a.Device, &a.Addr); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

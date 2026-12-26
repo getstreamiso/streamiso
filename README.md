@@ -239,6 +239,11 @@ the API keys, the devices logged out, the tasks run), each with the time and the
 user and by kind, and keeps 90 days unless set otherwise there (1 to 3650): the daily task **Clean up the
 activity log** deletes the older lines ([API](docs/API.md#activity-log)).
 
+**Statistics.** Settings > Statistics counts, over the last 7, 30 or 90 days, the discs and playlists played and
+the DVDs watched to the end, how many people played something and how many discs: the plays by day (also as a
+table) and by hour of the day, the most played discs and the plays by person. They come from the activity log, so
+they reach as far back as it keeps ([API](docs/API.md#statistics)).
+
 ## Dependencies
 
 **To run it**
@@ -813,11 +818,10 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, and the activity log.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, and the statistics.
 
 **Sessions and watching together**
 
-- Statistics: what was watched, when and by whom
 - DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
 
 **Playback**

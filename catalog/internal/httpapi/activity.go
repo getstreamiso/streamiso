@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
@@ -58,4 +59,44 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"lines": lines, "more": more, "kinds": domain.ActivityKinds})
+}
+
+// handleStats gives the statistics (see app.Stats): ?days= one of app.StatsPeriods (30 by default), ?tz= the
+// viewer's offset from UTC in minutes (as JavaScript's getTimezoneOffset). A disc's title is its title now,
+// while it is still in the libraries.
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	days := 30
+	if v := q.Get("days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || !slices.Contains(app.StatsPeriods, n) {
+			jsonError(w, 400, "bad_period", "No such period")
+			return
+		}
+		days = n
+	}
+	tz, _ := strconv.Atoi(q.Get("tz"))
+	if tz < -14*60 || tz > 14*60 {
+		tz = 0
+	}
+	if s.activity == nil {
+		jsonError(w, 404, "no_stats", "No statistics")
+		return
+	}
+	st, err := s.activity.Stats(days, tz, time.Now())
+	if err != nil {
+		panic(err)
+	}
+	uid := userOf(r).ID
+	for i, d := range st.Discs {
+		if s.catalog == nil {
+			break
+		}
+		if disc := s.catalog.Get(false).Get(d.Disc); disc != nil {
+			if title := compat.Str(s.library.View(disc, uid)["title"]); title != "" {
+				st.Discs[i].Title = title
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"stats": st, "periods": app.StatsPeriods})
 }
