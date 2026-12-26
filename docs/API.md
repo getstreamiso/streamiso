@@ -193,7 +193,7 @@ The settings live in the database, and change only from the settings screen or t
 | `stream_fps` | Frames per second, 10 to 60 |
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
 | `encoder_threads`, `stream_keyint` | Encoder threads (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
-| `player_sessions` | How many discs may play at once (1 to 8), each in a session of its own; the encoder threads are split between the ones playing |
+| `player_sessions` | How many sessions the player offers (1 to 8), each playing one disc; the encoder threads are split between the sessions playing |
 | `h264_profile` | One of `choices.h264_profile` |
 | `deinterlace` | One of `choices.deinterlace` (`off` for none) |
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
