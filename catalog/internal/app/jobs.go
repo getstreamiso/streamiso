@@ -21,6 +21,7 @@ const (
 	TaskBackup   = "backup"   // copy the database
 	TaskOptimize = "optimize" // compact the database
 	TaskUpdates  = "updates"  // look for a newer StreamISO
+	TaskActivity = "activity" // delete the activity log's lines older than the settings' days
 )
 
 // backupsKept is how many backups of the database the backup task keeps.
@@ -33,6 +34,7 @@ type TaskDeps struct {
 	Metadata *Metadata
 	Meta     ports.Metadata
 	Thumbs   *Thumbs
+	Activity *ActivityLog
 	Avatars  *Avatars
 	Gallery  ports.Avatars
 	Art      ports.ArtFiles
@@ -61,6 +63,7 @@ func Tasks(d TaskDeps) []TaskDef {
 		{ID: TaskBackup, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerDaily, At: "03:00"}}, Run: d.backup},
 		{ID: TaskOptimize, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.optimize},
 		{ID: TaskUpdates, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerStartup}, every(24)}, Run: d.updates},
+		{ID: TaskActivity, Triggers: []domain.TaskTrigger{every(24)}, Run: d.Activity.Task},
 	}
 }
 

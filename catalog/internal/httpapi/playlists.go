@@ -6,6 +6,7 @@ import (
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
+	"streamiso/internal/domain"
 )
 
 // UsePlaylists gives the API the users' playlists (without them, /api/playlists answers 404).
@@ -124,6 +125,7 @@ func (s *Server) handlePlaylistPlay(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityPlay, nil, "playlist")
 	if payload != nil && compat.Truthy(payload["together"]) {
 		sid, _ := out["session"].(string)
 		if err := s.sessions.SetTogether(sid, userOf(r), true); err != nil {

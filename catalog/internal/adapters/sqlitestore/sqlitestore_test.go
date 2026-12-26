@@ -294,3 +294,30 @@ func TestPlayed(t *testing.T) {
 		t.Errorf("played %v: want a, then b", got)
 	}
 }
+
+func TestActivity(t *testing.T) {
+	s := open(t, files(t))
+	for i, k := range []string{"login", "play", "login", "edit"} {
+		a := &domain.Activity{At: int64(100 + i), UserID: int64(1 + i%2), User: "ana", Kind: k}
+		if err := s.AddActivity(a); err != nil || a.ID == 0 {
+			t.Fatal(err)
+		}
+	}
+	all, more, err := s.Activity(domain.ActivityFilter{Limit: 3})
+	if err != nil || len(all) != 3 || !more || all[0].Kind != "edit" {
+		t.Fatalf("%v %v %v", all, more, err)
+	}
+	rest, more, _ := s.Activity(domain.ActivityFilter{Before: all[2].ID})
+	if len(rest) != 1 || more || rest[0].At != 100 {
+		t.Errorf("older: %v %v", rest, more)
+	}
+	if got, _, _ := s.Activity(domain.ActivityFilter{Kind: "login", UserID: 1}); len(got) != 2 {
+		t.Errorf("filtered: %v", got)
+	}
+	if n, err := s.DeleteActivityBefore(102); n != 2 || err != nil {
+		t.Errorf("deleted %d %v", n, err)
+	}
+	if got, _, _ := s.Activity(domain.ActivityFilter{}); len(got) != 2 {
+		t.Errorf("left: %v", got)
+	}
+}

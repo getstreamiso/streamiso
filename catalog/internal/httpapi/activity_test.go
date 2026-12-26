@@ -1,0 +1,75 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"testing"
+
+	"streamiso/internal/app"
+	"streamiso/internal/config"
+	"streamiso/internal/domain"
+)
+
+func TestActivityLog(t *testing.T) {
+	s, db := newAuthServerDB(t, config.Config{})
+	activity := app.NewActivityLog(db, db, func() int { return s.settings.Get().ActivityDays })
+	s.accounts.UseActivity(activity)
+	s.UseActivity(activity)
+	h := s.Handler()
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/users", `{"username":"bia","name":"Bia","password":"pass1"}`, admin)
+	call(h, "POST", "/api/auth/login", `{"username":"bia","password":"wrong"}`, "")
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1"}`, "")
+	call(h, "PUT", "/api/settings", `{"activity_days":30}`, admin)
+
+	read := func(query, cookie string) (int, []domain.Activity, bool) {
+		code, body, _ := call(h, "GET", "/api/activity"+query, "", cookie)
+		var out struct {
+			Lines []domain.Activity `json:"lines"`
+			More  bool              `json:"more"`
+		}
+		_ = json.Unmarshal([]byte(body), &out)
+		return code, out.Lines, out.More
+	}
+	if code, _, _ := read("", bia); code != 403 {
+		t.Errorf("Bia reading the log: %d", code)
+	}
+	_, lines, _ := read("", admin)
+	kinds := []string{}
+	for _, a := range lines {
+		kinds = append(kinds, a.Kind+":"+a.User+":"+a.Detail)
+	}
+	want := []string{"settings:Ana:", "login:Bia:web", "login_failed:bia:web", "user_created:Ana:Bia", "login:Ana:web"}
+	if len(kinds) != len(want) {
+		t.Fatalf("lines %v, want %v", kinds, want)
+	}
+	for i := range want {
+		if kinds[i] != want[i] {
+			t.Errorf("line %d: %s, want %s", i, kinds[i], want[i])
+		}
+	}
+	if lines[2].UserID != 0 || lines[1].UserID == 0 || lines[1].Addr == "" {
+		t.Errorf("who: %+v %+v", lines[2], lines[1])
+	}
+	// a page, then the older lines; a filter by kind and by user
+	_, page, more := read("?limit=2", admin)
+	_, older, _ := read("?limit=2&before="+itoa(page[1].ID), admin)
+	if len(page) != 2 || !more || len(older) != 2 || older[0].Kind != "login_failed" {
+		t.Errorf("pages: %v %v %v", page, more, older)
+	}
+	if _, got, _ := read("?kind=login", admin); len(got) != 2 {
+		t.Errorf("logins: %v", got)
+	}
+	if _, got, _ := read("?user="+itoa(lines[1].UserID), admin); len(got) != 1 {
+		t.Errorf("Bia's: %v", got)
+	}
+	if code, _, _ := read("?kind=nonsense", admin); code != 400 {
+		t.Errorf("a made-up kind: %d", code)
+	}
+	// the task keeps the settings' days
+	got, err := activity.Task(t.Context(), func(float64) {})
+	if err != nil || got["days"] != 30 || got["deleted"] != int64(0) {
+		t.Errorf("task: %v %v", got, err)
+	}
+}
+
+func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }

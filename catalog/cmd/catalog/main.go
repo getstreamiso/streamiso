@@ -90,6 +90,9 @@ func main() {
 	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)
+	// The activity log: the logins, the discs played, the edits and the administrators' changes.
+	activity := app.NewActivityLog(db, db, func() int { return settings.Get().ActivityDays })
+	accounts.UseActivity(activity)
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
@@ -102,6 +105,7 @@ func main() {
 			store.Covers(), video, catalog, library)
 		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
 		p.UseAutoNext(func() bool { return settings.Get().AutoplayNext })
+		p.UseActivity(activity)
 		p.UseDVDMenus(dvd)
 		return p
 	})
@@ -124,7 +128,7 @@ func main() {
 	// The scheduled tasks (the settings' Scheduled tasks), with what they work with.
 	tasks := app.NewScheduler(db)
 	for _, t := range app.Tasks(app.TaskDeps{Catalog: catalog, DVD: dvd, Metadata: metadata, Meta: store.Metadata(),
-		Thumbs: thumbs, Avatars: avatars, Gallery: db, Art: store.Covers(), Store: db, Version: config.Version,
+		Thumbs: thumbs, Activity: activity, Avatars: avatars, Gallery: db, Art: store.Covers(), Store: db, Version: config.Version,
 		Releases:  &releases.Client{API: cfg.GitHubAPI, Repo: "getstreamiso/streamiso"},
 		BackupDir: filepath.Join(cfg.DataDir, "backups"),
 		LibrariesReady: func() bool {
@@ -203,6 +207,7 @@ func main() {
 
 	api := httpapi.New(cfg, catalog, library, metadata, sessions, accounts, settings)
 	api.UseTasks(tasks)
+	api.UseActivity(activity)
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port

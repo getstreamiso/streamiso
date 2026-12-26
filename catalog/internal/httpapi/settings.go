@@ -42,6 +42,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivitySettings, nil, "")
 	writeJSON(w, 200, settingsView(cur))
 }
 

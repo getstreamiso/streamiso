@@ -36,7 +36,11 @@ func (s *Server) handleTaskRun(w http.ResponseWriter, r *http.Request) {
 		s.taskAnswer(w, app.ErrUnknownTask)
 		return
 	}
-	s.taskAnswer(w, s.tasks.Run(r.PathValue("task")))
+	err := s.tasks.Run(r.PathValue("task"))
+	if err == nil {
+		s.record(r, domain.ActivityTaskRun, nil, r.PathValue("task"))
+	}
+	s.taskAnswer(w, err)
 }
 
 func (s *Server) handleTaskCancel(w http.ResponseWriter, r *http.Request) {

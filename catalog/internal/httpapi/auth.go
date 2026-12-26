@@ -418,6 +418,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityUserCreated, nil, u.Name)
 	writeJSON(w, 200, userView(u))
 }
 
@@ -440,14 +441,17 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityUserChanged, nil, u.Name)
 	writeJSON(w, 200, userView(u))
 }
 
 func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
+	name := s.accounts.UserName(pathID(r))
 	if err := s.accounts.Delete(userOf(r), pathID(r)); err != nil {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityUserDeleted, nil, name)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -506,6 +510,11 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, keys bool) {
 		answerError(w, err)
 		return
 	}
+	if keys {
+		s.record(r, domain.ActivityKeyDeleted, nil, "")
+	} else {
+		s.record(r, domain.ActivityDeviceRemoved, nil, "")
+	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -523,5 +532,6 @@ func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
 		answerError(w, err)
 		return
 	}
+	s.record(r, domain.ActivityKeyCreated, nil, ss.Name)
 	writeJSON(w, 200, map[string]any{"key": s.sessionView(ss, nil, map[int64]string{ss.UserID: userOf(r).Name}), "token": token})
 }

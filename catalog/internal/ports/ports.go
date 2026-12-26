@@ -46,6 +46,13 @@ type UserDiscs interface {
 	SetLangs(uid int64, fp string, langs domain.DiscLangs) error
 }
 
+// ActivityStore holds the activity log (see domain.Activity).
+type ActivityStore interface {
+	AddActivity(a *domain.Activity) error
+	Activity(f domain.ActivityFilter) (lines []domain.Activity, more bool, err error) // newest first
+	DeleteActivityBefore(at int64) (int64, error)                                     // how many lines went
+}
+
 // Playlists holds the users' playlists (see domain.Playlist).
 type Playlists interface {
 	Playlists(uid int64) ([]domain.Playlist, error) // newest change first
