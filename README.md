@@ -95,7 +95,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 
 **Resume**
 - Remembers where you stopped, for DVDs and CDs (track and time). Discs in progress are listed first, under **Continue watching**, with a progress bar on the poster: click to continue, **↺** to start over, **✕** to remove it from the list (it then starts over)
-- A DVD played to its end is marked watched, and the next disc of its season opens by itself at its first episode (Video quality > Play the next disc by itself)
+- A DVD played to its end is marked watched, and the next disc of its season opens by itself at its first episode (Settings > Playback > Play the next disc by itself)
 - Playback speed from 0.5× to 2× (the player's speed button), the sound stretched to it
 
 **Watching together**
@@ -732,7 +732,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Port 8081 (the player) is reachable by anyone on the network, and asks for the player's password, which the
   player makes at random the first time and the catalog puts in the stream page's address.
-- Two sessions (discs playing at once) unless the settings say otherwise (Video quality > Sessions, up to 8). The
+- Two sessions (discs playing at once) unless the settings say otherwise (Settings > Playback > Sessions, up to 8). The
   server encodes video live, so CPU use grows with resolution and with each session playing: the encoder threads of
   the settings are split between the sessions playing.
 
