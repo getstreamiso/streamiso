@@ -252,6 +252,25 @@ failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file
 (`no_tmdb_key`, `no_ffmpeg`, `libraries_unavailable`, `no_discs`). A running task has `progress` (0 to
 100) and `started`; `next` (Unix seconds, 0 for none) is when its triggers run it next.
 
+### Dashboard
+
+`GET /api/dashboard` (administrators only) is the server's state; the dashboard also reads `/api/sessions`,
+`/api/tasks`, `/api/activity` and `/api/stats`.
+
+```json
+{ "version": "0.7.0", "started": 1798330579, "uptime": 3600,
+  "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
+  "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
+  "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
+  "problems": [ { "at": 1798330600, "level": "warning", "text": "WARNING: The task updates failed: HTTP Error 403" } ],
+  "problems_total": 1 }
+```
+
+`missing_folders` are the libraries' folders that cannot be read now. `disk` is the room of the disk that holds
+`DATA_DIR` and of the one that holds the discs (null where the system does not tell). `problems` are the newest
+20 warnings and errors of the catalog's log since it started (it keeps its last 500 lines), `problems_total` how
+many of them it keeps.
+
 ### Activity log
 
 `GET /api/activity` (administrators only) reads the activity log, newest first: `?limit=` lines (at most 200,

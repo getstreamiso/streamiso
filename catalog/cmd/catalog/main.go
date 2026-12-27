@@ -44,11 +44,16 @@ import (
 	"streamiso/internal/config"
 	"streamiso/internal/domain"
 	"streamiso/internal/httpapi"
+	"streamiso/internal/logbook"
 	"streamiso/internal/ports"
 )
 
 func main() {
+	started := time.Now()
 	log.SetFlags(log.LstdFlags)
+	// the last lines of the log, for the dashboard's recent problems (they still go to stderr)
+	book := logbook.New(500, os.Stderr)
+	log.SetOutput(book)
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)
@@ -208,6 +213,7 @@ func main() {
 	api := httpapi.New(cfg, catalog, library, metadata, sessions, accounts, settings)
 	api.UseTasks(tasks)
 	api.UseActivity(activity)
+	api.UseDashboard(book, started)
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port

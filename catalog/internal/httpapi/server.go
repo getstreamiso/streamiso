@@ -20,6 +20,7 @@ import (
 	"streamiso/internal/compat"
 	"streamiso/internal/config"
 	"streamiso/internal/domain"
+	"streamiso/internal/logbook"
 )
 
 type Server struct {
@@ -32,6 +33,8 @@ type Server struct {
 	settings  *app.Settings
 	tasks     *app.Scheduler
 	activity  *app.ActivityLog
+	logbook   *logbook.Book
+	started   time.Time
 	avatars   *app.Avatars
 	playlists *app.Playlists
 }
@@ -260,6 +263,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.need(administrator, s.handleSettingsUpdate))
 	mux.HandleFunc("POST /api/settings/jellyfin/test", s.need(administrator, s.handleJellyfinTest))
 	mux.HandleFunc("GET /api/folders", s.need(administrator, s.handleFolders))
+	mux.HandleFunc("GET /api/dashboard", s.need(administrator, s.handleDashboard))
 	mux.HandleFunc("GET /api/activity", s.need(administrator, s.handleActivity))
 	mux.HandleFunc("GET /api/stats", s.need(administrator, s.handleStats))
 	mux.HandleFunc("GET /api/tasks", s.need(administrator, s.handleTasks))
