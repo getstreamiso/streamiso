@@ -219,6 +219,7 @@ Work the server does on its own, as Jellyfin's scheduled tasks (administrators o
 | `scan` | Scans the libraries and reads each DVD's IFO files (titles, chapters, extras, languages) | every 6 hours |
 | `metadata` | Fetches again what TMDB says of every DVD (keeping its match and poster), looks up the ones not looked up, downloads the cast's photos | every 168 hours |
 | `thumbs` | Makes the chapters' stills still missing | after a scan with changes |
+| `segments` | Finds the DVDs' openings and end credits (series by their sound, films by their last chapter), for the player's Skip buttons; skipped without ffmpeg | after a scan with changes |
 | `avatars` | Makes the avatars' gallery (below); skipped without a TMDB key | every 24 hours |
 | `cleanup` | Deletes downloaded images nothing uses (discs no longer in a library, people on no disc, stills no longer made, avatars no longer in the gallery); skipped while a library folder is away | every 168 hours |
 | `backup` | Copies the database to `DATA_DIR/backups`, keeping the newest 7 | daily at 03:00 |
@@ -249,7 +250,7 @@ An unknown id is `404 unknown_task`. Each task:
 
 `last` is null for a task never run; its `result` is `ok`, `failed` (with `error`) or `cancelled`, and its
 `details` are the task's own: `scan` `{discs, dvds, unreadable}`, `metadata` `{refreshed, found, photos,
-failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file, kept}`, `optimize`
+failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `cleanup` `{files, bytes}`, `backup` `{file, kept}`, `optimize`
 `{bytes}`, `updates` `{current, latest, newer, url}`, `activity` `{deleted, days}`; or `{skipped}` when there was nothing it could do
 (`no_tmdb_key`, `no_ffmpeg`, `libraries_unavailable`, `no_discs`). A running task has `progress` (0 to
 100) and `started`; `next` (Unix seconds, 0 for none) is when its triggers run it next.
@@ -793,6 +794,17 @@ Audio CD (one continuous stream split into tracks):
 `track` is a zero-based index, `time` and `length` are relative to that track, `abs` is the position in the
 whole disc.
 
+A DVD title whose opening or end credits the `segments` task found adds `skip`:
+
+```json
+"skip": { "intro": [0, 81.1], "credits": 1306.6, "next": 3 }
+```
+
+`intro` is where the opening starts and ends, `credits` where the end credits start (seconds), each left out when
+not found; `next` is the title of the next episode on the disc, 0 for none. A player offers **Skip opening** while
+the time is inside `intro` and **Skip credits** (or **Next episode** when `next` is not 0) from `credits` on, and
+sends the `skip` command.
+
 While a playlist plays (see [Playlists](#playlists)), every kind adds `playlist`: its `id` and `name`, the item
 playing (`index` in what plays, `pos` in the playlist, both from 0) and `count`, how many items it plays.
 
@@ -820,6 +832,7 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 | `menu` | none, or an id from `status.menus` | That menu. None is a DVD's main menu (`title` too; any other id: `400 unknown_menu`), and a Blu-ray's pop-up menu |
 | `return` | none | DVD: the menu of what is playing (the Root menu of its title set), as the Menu key of a DVD remote. The disc decides which menu: often the one the film or extra was started from |
 | `nav` | `up`, `down`, `left`, `right`, `activate` | Move in a DVD menu (VLC remote interface). Useful when the video has no keyboard focus |
+| `skip` | `intro`, `credits` | Skip the opening (to its end, or the chapter it ends at) or the end credits (to the next episode, else the end of the title), as `status.skip` says. `409 nothing_to_skip` when the title has none |
 | `playlist_next`, `playlist_prev` | none | The next or previous item of the playlist playing. `409`: `no_playlist`, `playlist_edge` (none there), `playlist_busy` (moving to another one) |
 
 ### `POST /api/sessions/<id>/stop`

@@ -22,6 +22,7 @@ const (
 	TaskOptimize = "optimize" // compact the database
 	TaskUpdates  = "updates"  // look for a newer StreamISO
 	TaskActivity = "activity" // delete the activity log's lines older than the settings' days
+	TaskSegments = "segments" // find the DVD titles' openings and end credits
 )
 
 // BackupsKept is how many backups of the database the backup task keeps.
@@ -34,6 +35,7 @@ type TaskDeps struct {
 	Metadata *Metadata
 	Meta     ports.Metadata
 	Thumbs   *Thumbs
+	Segments *Segments
 	Activity *ActivityLog
 	Avatars  *Avatars
 	Gallery  ports.Avatars
@@ -58,6 +60,7 @@ func Tasks(d TaskDeps) []TaskDef {
 		{ID: TaskMetadata, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.Metadata.RefreshAll},
 		// The first scan always counts as a change.
 		{ID: TaskThumbs, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerAfterScan}}, Run: d.Thumbs.Task},
+		{ID: TaskSegments, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerAfterScan}}, Run: d.Segments.Task},
 		{ID: TaskAvatars, Triggers: []domain.TaskTrigger{every(24)}, Run: d.Avatars.Task},
 		{ID: TaskCleanup, Triggers: []domain.TaskTrigger{every(24 * 7)}, Run: d.cleanup},
 		{ID: TaskBackup, Triggers: []domain.TaskTrigger{{Kind: domain.TriggerDaily, At: "03:00"}}, Run: d.backup},

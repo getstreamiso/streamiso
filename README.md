@@ -584,6 +584,26 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 - **Back arrow** (top left) stops the disc and returns to the library; the browser's Back button does the same.
 - With the page itself focused (not the video): Space or K play/pause, arrows seek and change volume, M mute, F fullscreen.
 
+## Skipping the opening and the credits
+
+The scheduled task **Find openings and credits** (after each scan, and from **Run now**) looks for them in every DVD:
+
+- **Series**: the episodes of a season share their opening and often their closing music. The task takes the sound
+  of the first 10 minutes and the last 5 of each episode (ffmpeg, mono at 8 kHz), turns it into a fingerprint (a
+  32-bit word every eighth of a second, as Chromaprint and Jellyfin's Intro Skipper plugin do), and compares each
+  episode with up to 8 others of the same series, on its discs and its other seasons' discs, for the longest stretch
+  of the same sound: 15 seconds to 3 minutes for an opening. Episodes are of one series when TMDB says so, or, without
+  TMDB, when they are on the same disc.
+- **Credits**: the closing music found the same way; else the last chapter, when it is short (20 seconds to 3
+  minutes, and no more than a sixth of the episode). For a film (40 minutes or more), the last chapter of 30 seconds
+  to 10 minutes.
+
+An opening that ends near a chapter mark ends at the mark, and skipping it jumps to that chapter, which VLC finds
+more reliably than a time. While the opening or the credits play, the web player shows **Skip opening** or **Skip
+credits** above the bar, and the TVs show it with OK to press. At the credits of an episode with another after it
+on the disc, the button says **Next episode** and starts it. Only who controls the session sees the button. A disc
+added later is searched by the next run.
+
 ## Playlists
 
 Each user keeps their own playlists, which nobody else sees: whole discs, a DVD's episodes or extras (from one of
@@ -848,16 +868,11 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, and the quality that follows the network.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, and skipping the opening and the credits.
 
 **Sessions and watching together**
 
 - DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
-
-**Playback**
-
-- Skip the opening and the credits: for series by comparing the episodes' sound, as Jellyfin's Intro Skipper plugin;
-  for films by the chapters
 
 **Administration**
 

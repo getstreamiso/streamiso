@@ -114,6 +114,7 @@ func main() {
 	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
 	// The player's sessions, each with its own state files, remote-control port and plain video.
 	admin := func() string { _, admin := cfg.PlayerPasswords(); return admin }
+	var segments *app.Segments // made below, once the chapters' reader is
 	sessions := app.NewPlayerSessions(func() int { return settings.Get().PlayerSessions }, func(n int) *app.Playback {
 		video := playerapi.New(filepath.Join(cfg.HLSDir, strconv.Itoa(n)), cfg.PlayerInternalURL+"/"+strconv.Itoa(n), admin)
 		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+n-1, 2*time.Second), store.Session(n), db.UserDiscs(),
@@ -122,6 +123,7 @@ func main() {
 		p.UseAutoNext(func() bool { return settings.Get().AutoplayNext })
 		p.UseActivity(activity)
 		p.UseDVDMenus(dvd)
+		p.UseSegments(func(disc string, title int) (domain.Segment, bool) { return segments.For(disc, title) })
 		return p
 	})
 	library.UsePlaying(sessions.OpenedBy)
@@ -133,6 +135,12 @@ func main() {
 		log.Printf("WARNING: No ffmpeg: the chapters get no thumbnails")
 	}
 	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
+	// the openings and end credits of the DVD titles, from their sound (ffmpeg)
+	var sound ports.Sound
+	if f, ok := frames.(*media.FFmpegFrames); ok {
+		sound = f
+	}
+	segments = app.NewSegments(catalog, dvd, sound, store.Metadata(), db)
 	thumbs.Name = func(d *domain.Disc) string { return compat.Str(library.ShownTitle(d)) }
 	library.UseThumbs(thumbs)
 	// The avatars' gallery: actors from TMDB, cartoon characters from AniList, TVDB and fanart.tv.
@@ -143,7 +151,7 @@ func main() {
 	// The scheduled tasks (the settings' Scheduled tasks), with what they work with.
 	tasks := app.NewScheduler(db)
 	for _, t := range app.Tasks(app.TaskDeps{Catalog: catalog, DVD: dvd, Metadata: metadata, Meta: store.Metadata(),
-		Thumbs: thumbs, Activity: activity, Avatars: avatars, Gallery: db, Art: store.Covers(), Store: db, Version: config.Version,
+		Thumbs: thumbs, Segments: segments, Activity: activity, Avatars: avatars, Gallery: db, Art: store.Covers(), Store: db, Version: config.Version,
 		Releases:  &releases.Client{API: cfg.GitHubAPI, Repo: "getstreamiso/streamiso"},
 		BackupDir: filepath.Join(cfg.DataDir, "backups"),
 		LibrariesReady: func() bool {

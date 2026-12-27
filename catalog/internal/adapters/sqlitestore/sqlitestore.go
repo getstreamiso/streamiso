@@ -208,6 +208,27 @@ var migrations = []string{
 	// 13: the quality each user and each device asks for
 	`ALTER TABLE users ADD COLUMN quality TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN quality TEXT NOT NULL DEFAULT '';`,
+	// 14: where each DVD title's opening and end credits are, and the sound prints they were found with
+	`CREATE TABLE segments (
+		disc        TEXT NOT NULL,
+		title       INTEGER NOT NULL,
+		intro_start REAL NOT NULL,
+		intro_end   REAL NOT NULL,
+		credits     REAL NOT NULL,
+		next        INTEGER NOT NULL,
+		intro_chapter INTEGER NOT NULL,
+		PRIMARY KEY (disc, title)
+	) STRICT;
+	CREATE TABLE segment_prints (
+		disc       TEXT NOT NULL,
+		title      INTEGER NOT NULL,
+		intro_at   REAL NOT NULL,
+		intro      BLOB NOT NULL,
+		credits_at REAL NOT NULL,
+		credits    BLOB NOT NULL,
+		PRIMARY KEY (disc, title)
+	) STRICT;
+	CREATE TABLE segment_discs (disc TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT;`,
 }
 
 func (s *Store) migrate() error {

@@ -38,7 +38,9 @@ type Playback struct {
 	// quality settings, read when a disc opens).
 	screen  ports.Screen
 	screens func() (disc, bluray [2]int)
-	quality atomic.Value // string: the quality of whoever opens the next disc (domain.Qualities)
+	// where the DVD titles' openings and credits are (Segments.For), for Skip opening and Skip credits
+	segments func(disc string, title int) (domain.Segment, bool)
+	quality  atomic.Value // string: the quality of whoever opens the next disc (domain.Qualities)
 
 	// What a DVD's IFO files say (its tracks' languages).
 	dvd ports.DVDMenus
@@ -689,8 +691,57 @@ func (p *Playback) Status() (map[string]any, error) {
 			st["playlist"] = q
 		}
 		st["disc"] = d.ID // a page shows another disc's state only after it reloads (the next disc opened by itself)
+		if g, ok := p.segment(d, st); ok {
+			st["skip"] = skipView(g)
+		}
 	}
 	return st, nil
+}
+
+// UseSegments gives the openings and credits of the DVD titles.
+func (p *Playback) UseSegments(find func(disc string, title int) (domain.Segment, bool)) {
+	p.segments = find
+}
+
+// segment is the opening and credits of the DVD title playing, as its status says.
+func (p *Playback) segment(d *domain.Disc, st map[string]any) (domain.Segment, bool) {
+	if p.segments == nil || d.Kind != "dvd" || d.Format == "bluray" {
+		return domain.Segment{}, false
+	}
+	title := int(compat.Int(st["title"]))
+	if title < 1 {
+		return domain.Segment{}, false
+	}
+	return p.segments(d.ID, title)
+}
+
+// skipPart skips the title's opening (to its end) or its credits (to the next episode, else to the title's end,
+// where the disc goes on as it would: the next disc may open by itself).
+func (p *Playback) skipPart(d *domain.Disc, part string) error {
+	if d == nil {
+		return fail(409, "nothing_playing", "Nothing is playing")
+	}
+	st, err := p.player.Status() // the title playing too
+	if err != nil {
+		return err
+	}
+	g, ok := p.segment(d, st)
+	switch {
+	case !ok:
+		return fail(409, "nothing_to_skip", "Nothing to skip here")
+	case part == "intro" && g.IntroChapter > 0:
+		return p.player.SetChapter(int64(g.IntroChapter))
+	case part == "intro" && g.IntroEnd > 0:
+		return p.player.SeekTo(int64(g.IntroEnd + 0.5))
+	case part == "credits" && g.Credits > 0:
+		if g.Next > 0 {
+			return p.player.SetTitle(int64(g.Next))
+		}
+		if length := compat.Int(st["length"]); length > 2 {
+			return p.player.SeekTo(length - 1)
+		}
+	}
+	return fail(409, "nothing_to_skip", "Nothing to skip here")
 }
 
 // Command runs a player command ({"action": ..., "value": ...}, see docs/API.md).
@@ -718,6 +769,8 @@ func (p *Playback) Command(payload map[string]any) error {
 			return p.skip(-1)
 		case "nav":
 			return p.player.Nav(compat.Str(compat.GetOr(payload, "value", "")))
+		case "skip": // {"value": "intro" or "credits"}
+			return p.skipPart(d, compat.Str(compat.GetOr(payload, "value", "")))
 		}
 		if d != nil && d.Kind == "cd" {
 			if handled, err := p.cdCommand(d, action, payload); handled || err != nil {
