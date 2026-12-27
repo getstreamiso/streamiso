@@ -4,8 +4,10 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 
 	"streamiso/internal/app"
+	"streamiso/internal/compat"
 )
 
 // UseMusic adds the artist and album pages; without it they answer only the name.
@@ -36,6 +38,25 @@ func (s *Server) handleArtistPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveFile(w, r, file, 7*86400, "")
+}
+
+// handleLyrics are a CD track's words: GET /api/disc/<id>/lyrics/<n> (n from 1).
+func (s *Server) handleLyrics(w http.ResponseWriter, r *http.Request) {
+	d := s.disc(w, r)
+	if d == nil {
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || s.music == nil {
+		writeJSON(w, 404, map[string]any{"error": "No lyrics found for this track", "code": "no_lyrics"})
+		return
+	}
+	l, err := s.music.Lyrics(d, n, compat.Str(compat.FirstTruthy(d.Title, s.library.ShownTitle(d))))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, l)
 }
 
 // handleAlbum is an album page's own part for a CD: its artists and its description.

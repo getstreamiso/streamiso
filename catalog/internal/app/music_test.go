@@ -123,3 +123,57 @@ func TestAlbumOfADVDIsEmpty(t *testing.T) {
 		t.Fatalf("a DVD's album %v", a)
 	}
 }
+
+type fakeLyrics struct {
+	asked   []string
+	offline bool
+}
+
+func (f *fakeLyrics) Lyrics(artist, title, album string, seconds float64) (*ports.Lyrics, error) {
+	f.asked = append(f.asked, artist+"|"+title+"|"+album)
+	if f.offline {
+		return nil, errors.New("offline")
+	}
+	if title == "Silent" {
+		return nil, nil
+	}
+	return &ports.Lyrics{Plain: "la la", Synced: []ports.LyricLine{{Time: 1.5, Text: "la la"}}}, nil
+}
+
+func TestLyricsOfATrack(t *testing.T) {
+	length := 200.0
+	cd := &domain.Disc{ID: "c1", Kind: "cd", Title: "Album", Artist: "Band", Tracks: []domain.Span{
+		{N: 1, Title: "Song", Length: &length}, {N: 2, Title: "Silent", Artist: "Guest"}}}
+	m, _, _ := newTestMusic(&fakeArtists{}, cd)
+	src := &fakeLyrics{}
+	m.UseLyrics(src)
+	l, err := m.Lyrics(cd, 1, "Album")
+	if err != nil || l["plain"] != "la la" || len(l["synced"].([]any)) != 1 {
+		t.Fatalf("lyrics %v %v", l, err)
+	}
+	if src.asked[0] != "Band|Song|Album" {
+		t.Errorf("asked %v", src.asked)
+	}
+	if _, err := m.Lyrics(cd, 2, "Album"); err != errNoLyrics || src.asked[1] != "Guest|Silent|Album" {
+		t.Errorf("a track with none: %v, asked %v", err, src.asked)
+	}
+	m.Lyrics(cd, 1, "Album")
+	m.Lyrics(cd, 2, "Album")
+	if len(src.asked) != 2 {
+		t.Errorf("kept answers ask again: %v", src.asked)
+	}
+	m.Lyrics(cd, 1, "Album (edited)")
+	if len(src.asked) != 3 {
+		t.Errorf("an edited album asks again: %v", src.asked)
+	}
+	src.offline = true
+	if l, err := m.Lyrics(cd, 1, "Album (edited)"); err != nil || l["plain"] != "la la" {
+		t.Errorf("offline, kept: %v %v", l, err)
+	}
+	if _, err := m.Lyrics(cd, 1, "Another"); err != errLyricsDown {
+		t.Errorf("offline, nothing kept: %v", err)
+	}
+	if _, err := m.Lyrics(cd, 9, "Album"); err != errNoLyrics {
+		t.Errorf("no such track: %v", err)
+	}
+}

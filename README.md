@@ -665,6 +665,7 @@ Music/Some Album/
 - **Automatic lookup**: for each CD, StreamISO searches MusicBrainz by album title and artist (an exact title match is required, so a wrong album is rarer than a missing one) and takes the year, up to three genres and the front cover from the Cover Art Archive. This runs in the background after a scan, once per album, at most one request per second, and never replaces a cover you provided or a genre written in the cue sheet. Delete the album's file in `data/meta` to look it up again.
 - The player shows the cover, the track list (click a track to jump to it) and the usual control bar. **Previous** restarts the current track, and goes to the previous one if pressed within the first 3 seconds, like a CD player.
 - The whole image is one continuous stream, so playback between tracks is gapless.
+- **Lyrics**: the CD player's **Lyrics** button shows the words of the track playing, from LRCLIB (free, no key), found by the artist, title, album and length; when someone timed them, the line being sung lights up and stays in the middle. Each track's lyrics are kept, so they show also offline.
 - **Artist and album pages**: on a CD's page the artist's name opens their page: who they are (from MusicBrainz: a group or a solo artist, where from, their active years or life, their genres), the start of their Wikipedia article with its picture (in the details' language, else English), and their albums in the library. A CD's page adds the album's own article when Wikipedia has one, and the artist's other albums below. Both are kept for 30 days, so they show also offline.
 
 Supported: one image file with all tracks, every track `AUDIO` (raw 16-bit 44.1 kHz stereo, `BINARY` or `MOTOROLA`). A cue sheet that points to a single WAV, FLAC, MP3 or AIFF file also works.
@@ -869,7 +870,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, and the artist and album pages.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, and the lyrics.
 
 **Sessions and watching together**
 
@@ -881,7 +882,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 **Music**
 
-- Lyrics from LRCLIB, synced when there are
 - Mixes and radio by artist, genre and year, from MusicBrainz's tags
 
 **Clients and extensions**

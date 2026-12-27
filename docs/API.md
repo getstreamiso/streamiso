@@ -633,6 +633,21 @@ and the start of their Wikipedia article (the details' language, else English), 
 Their article's picture (600 pixels wide when it is that wide), downloaded from Wikimedia the first time. 404 when
 there is none.
 
+### `GET /api/disc/<id>/lyrics/<n>`
+
+The words of a CD's track (`n` from 1), from LRCLIB: by the track's artist (else the CD's), its title, the album's
+shown title and its length (within 2 seconds), else the best of a search by artist and title within 3 seconds, the
+timed ones first. Kept (a track with none for 7 days), and asked again when the track's artist or title or the
+album's title change:
+
+```json
+{ "n": 3, "plain": "Is this the real life?\nIs this just fantasy?...", "instrumental": false, "source": "LRCLIB",
+  "synced": [ { "t": 12.5, "text": "Is this the real life?" }, { "t": 15.2, "text": "Is this just fantasy?" } ] }
+```
+
+`synced` (seconds from the track's start) is empty when nobody timed them. `404 no_lyrics` when there are none,
+`502 lyrics_unavailable` when LRCLIB does not answer and nothing was kept.
+
 ### `GET /api/disc/<id>/album`
 
 A CD's album page part: its artists in its MusicBrainz credit (`mbid` `""` for the CD's own artist when the

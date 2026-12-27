@@ -32,6 +32,7 @@ import (
 	"streamiso/internal/adapters/fsstore"
 	"streamiso/internal/adapters/fswatch"
 	"streamiso/internal/adapters/jellyfin"
+	"streamiso/internal/adapters/lrclib"
 	"streamiso/internal/adapters/media"
 	"streamiso/internal/adapters/musicbrainz"
 	"streamiso/internal/adapters/omdb"
@@ -106,6 +107,7 @@ func main() {
 	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
 	// the artist and album pages: MusicBrainz, and Wikipedia's articles and pictures
 	musicPages := app.NewMusic(catalog, store.Metadata(), store.Covers(), music, wiki.New(), func() string { return settings.Get().TMDBLanguage })
+	musicPages.UseLyrics(&lrclib.Client{URL: "https://lrclib.net"})
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)
 	// The activity log: the logins, the discs played, the edits and the administrators' changes.
