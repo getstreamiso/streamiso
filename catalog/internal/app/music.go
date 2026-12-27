@@ -6,12 +6,14 @@ package app
 // albums and nothing more.
 
 import (
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
 	"streamiso/internal/compat"
+	"streamiso/internal/domain"
 	"streamiso/internal/ports"
 )
 
@@ -25,11 +27,79 @@ type Music struct {
 	db      ports.ArtistDB
 	wiki    ports.Wiki
 	lang    func() string // the details' language ("pt-BR"): the articles' first choice
-	mu      sync.Mutex    // one page's questions at a time: MusicBrainz takes about one a second
+	lyrics  ports.LyricsSource
+	mu      sync.Mutex // one page's questions at a time: MusicBrainz takes about one a second
 }
 
 func NewMusic(catalog *Catalog, meta ports.Metadata, covers ports.Covers, db ports.ArtistDB, wiki ports.Wiki, lang func() string) *Music {
 	return &Music{catalog: catalog, meta: meta, covers: covers, db: db, wiki: wiki, lang: lang}
+}
+
+// UseLyrics adds the songs' lyrics (LRCLIB).
+func (m *Music) UseLyrics(l ports.LyricsSource) { m.lyrics = l }
+
+var errNoLyrics = fail(404, "no_lyrics", "No lyrics found for this track")
+var errLyricsDown = fail(502, "lyrics_unavailable", "The lyrics service does not answer, try again later")
+
+// Lyrics are a CD track's words (n from 1), from LRCLIB, by the track's artist (else the CD's), its title, the
+// album's shown title and its length; kept under "lyrics-<disc>-<n>" (a track with none for 7 days, then asked
+// again), and asked again when the track's artist or title change.
+func (m *Music) Lyrics(d *domain.Disc, n int, album string) (map[string]any, error) {
+	var span *domain.Span
+	for i := range d.Tracks {
+		if d.Tracks[i].N == n {
+			span = &d.Tracks[i]
+		}
+	}
+	if d.Kind != "cd" || span == nil || span.Title == "" || m.lyrics == nil {
+		return nil, errNoLyrics
+	}
+	artist := compat.FirstTruthy("", span.Artist, d.Artist).(string)
+	asked := artist + "|" + span.Title + "|" + album
+	key := "lyrics-" + d.ID + "-" + strconv.Itoa(n)
+	old := m.kept(key)
+	if old != nil && compat.Equal(old["asked"], asked) {
+		days := musicDays
+		if !compat.Truthy(old["found"]) {
+			days = 7
+		}
+		if time.Since(time.Unix(compat.Int(old["checked"]), 0)) < time.Duration(days)*24*time.Hour {
+			return lyricsView(old, n)
+		}
+	}
+	seconds := 0.0
+	if span.Length != nil {
+		seconds = *span.Length
+	}
+	l, err := m.lyrics.Lyrics(artist, span.Title, album, seconds)
+	if err != nil {
+		if old != nil && compat.Equal(old["asked"], asked) {
+			return lyricsView(old, n) // offline: what was kept
+		}
+		return nil, errLyricsDown
+	}
+	out := map[string]any{"asked": asked, "found": l != nil, "checked": now()}
+	if l != nil {
+		synced := []any{}
+		for _, line := range l.Synced {
+			synced = append(synced, map[string]any{"t": line.Time, "text": line.Text})
+		}
+		out["plain"], out["synced"], out["instrumental"] = l.Plain, synced, l.Instrumental
+	}
+	_ = m.meta.Store(key, out)
+	return lyricsView(out, n)
+}
+
+func lyricsView(kept map[string]any, n int) (map[string]any, error) {
+	if !compat.Truthy(kept["found"]) {
+		return nil, errNoLyrics
+	}
+	synced := kept["synced"]
+	if synced == nil {
+		synced = []any{}
+	}
+	return map[string]any{"n": n, "plain": compat.FirstTruthy("", kept["plain"]), "synced": synced,
+		"instrumental": compat.Truthy(kept["instrumental"]), "source": "LRCLIB"}, nil
 }
 
 // nameKey compares artists' names: lowered, letters and digits only, words apart by one space.

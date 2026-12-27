@@ -407,6 +407,24 @@ type Wiki interface {
 	Image(url string) ([]byte, error)
 }
 
+// LyricLine is a line of timed lyrics: when it is sung (seconds from the song's start) and its words.
+type LyricLine struct {
+	Time float64
+	Text string
+}
+
+// Lyrics are a song's words, and the same line by line with their times when someone timed them.
+type Lyrics struct {
+	Plain        string
+	Synced       []LyricLine
+	Instrumental bool
+}
+
+// LyricsSource finds songs' lyrics (LRCLIB). Nil when there are none.
+type LyricsSource interface {
+	Lyrics(artist, title, album string, seconds float64) (*Lyrics, error)
+}
+
 // PlainVideo is the HLS stream for TVs whose WebRTC cannot connect (see docs/API.md).
 type PlainVideo interface {
 	Available() bool
