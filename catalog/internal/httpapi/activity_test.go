@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"testing"
+	"time"
 
 	"streamiso/internal/app"
 	"streamiso/internal/config"
 	"streamiso/internal/domain"
+	"streamiso/internal/logbook"
 )
 
 func TestActivityLog(t *testing.T) {
@@ -97,5 +100,27 @@ func TestStats(t *testing.T) {
 	}
 	if code, _, _ := call(h, "GET", "/api/stats?days=5", "", admin); code != 400 {
 		t.Errorf("a made-up period: %d", code)
+	}
+}
+
+func TestDashboard(t *testing.T) {
+	s, _ := newAuthServerDB(t, config.Config{DataDir: t.TempDir()})
+	book := logbook.New(10, io.Discard)
+	book.Write([]byte("WARNING: The task updates failed: HTTP Error 403\nall well\n"))
+	s.UseDashboard(book, time.Now().Add(-time.Hour))
+	h := s.Handler()
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	code, body, _ := call(h, "GET", "/api/dashboard", "", admin)
+	var out struct {
+		Uptime   int64          `json:"uptime"`
+		Problems []logbook.Line `json:"problems"`
+		Discs    map[string]int `json:"discs"`
+		Backups  struct {
+			Count int `json:"count"`
+		} `json:"backups"`
+	}
+	_ = json.Unmarshal([]byte(body), &out)
+	if code != 200 || out.Uptime < 3599 || len(out.Problems) != 1 || out.Problems[0].Level != "warning" || out.Discs["dvd"] != 0 {
+		t.Errorf("%d %s", code, body)
 	}
 }
