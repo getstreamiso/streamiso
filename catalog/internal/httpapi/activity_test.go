@@ -124,3 +124,29 @@ func TestDashboard(t *testing.T) {
 		t.Errorf("%d %s", code, body)
 	}
 }
+
+func TestLogs(t *testing.T) {
+	s, _ := newAuthServerDB(t, config.Config{DataDir: t.TempDir()})
+	book := logbook.New(10, io.Discard)
+	book.Write([]byte("WARNING: The task updates failed\nall well\n"))
+	s.UseDashboard(book, time.Now())
+	s.UsePlayerLog(func() ([]logbook.Line, error) {
+		return []logbook.Line{{At: 1, Level: "error", Text: "encoder: ffmpeg failed"}, {At: 1, Level: "info", Text: "web on port 8080"}}, nil
+	})
+	h := s.Handler()
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	for path, want := range map[string]int{"/api/logs": 2, "/api/logs?min=warning": 1, "/api/logs?source=player": 2,
+		"/api/logs?source=player&min=warning": 1} {
+		code, body, _ := call(h, "GET", path, "", admin)
+		var out struct {
+			Lines []logbook.Line `json:"lines"`
+		}
+		_ = json.Unmarshal([]byte(body), &out)
+		if code != 200 || len(out.Lines) != want {
+			t.Errorf("%s: %d %s", path, code, body)
+		}
+	}
+	if code, _, _ := call(h, "GET", "/api/logs?source=vlc", "", admin); code != 400 {
+		t.Errorf("a made-up log: %d", code)
+	}
+}

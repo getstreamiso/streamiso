@@ -38,6 +38,7 @@ type Server struct {
 	avatars   *app.Avatars
 	playlists *app.Playlists
 	backups   *backups
+	playerLog func() ([]logbook.Line, error)
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
@@ -266,6 +267,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/folders", s.need(administrator, s.handleFolders))
 	mux.HandleFunc("GET /api/dashboard", s.need(administrator, s.handleDashboard))
 	mux.HandleFunc("GET /api/activity", s.need(administrator, s.handleActivity))
+	mux.HandleFunc("GET /api/logs", s.need(administrator, s.handleLogs))
 	mux.HandleFunc("GET /api/stats", s.need(administrator, s.handleStats))
 	mux.HandleFunc("GET /api/backups", s.need(administrator, s.handleBackups))
 	mux.HandleFunc("GET /api/backups/{name}", s.need(administrator, s.handleBackupFile))

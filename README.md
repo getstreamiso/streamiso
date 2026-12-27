@@ -239,6 +239,10 @@ discs' disk (red below 10%), the database's size and the last backup, a library 
 recent warnings and errors of the catalog's log (since it started) and the last activity
 ([API](docs/API.md#dashboard)).
 
+**Logs.** Settings > Logs shows the last 1000 lines of the catalog's log and of the player's, each since it
+started, newest first: all of them or only the warnings and errors, with a search, a refresh every 5 seconds and a
+download as text. The dashboard's recent problems lead there ([API](docs/API.md#logs)).
+
 **Backups.** The backup task copies the database every night (the last 7 stay, in DATA_DIR/backups). Settings >
 Backups lists them, to download, delete or restore, makes one now, and restores a database from a file (one
 downloaded before, or from another machine). A restore first copies the database as it is now, then starts the
@@ -832,7 +836,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, and restoring a backup.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, and the logs on screen.
 
 **Sessions and watching together**
 
@@ -848,7 +852,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 **Administration**
 
-- The catalog's and the player's logs on screen
 - More automated tests (playback, the VLC client)
 
 **Music**
