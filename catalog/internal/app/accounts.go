@@ -171,6 +171,12 @@ func (a *Accounts) newSession(uid int64, kind string, c Client) (string, *domain
 // UseActivity gives the accounts the activity log.
 func (a *Accounts) UseActivity(l *ActivityLog) { a.activity = l }
 
+// User is the account of an id, or nil.
+func (a *Accounts) User(id int64) *domain.User {
+	u, _ := a.users.UserByID(id)
+	return u
+}
+
 // UserName is the name a user shows ("" for none).
 func (a *Accounts) UserName(id int64) string {
 	if u, _ := a.users.UserByID(id); u != nil {

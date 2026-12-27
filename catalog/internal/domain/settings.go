@@ -61,6 +61,9 @@ type Settings struct {
 	JellyfinLogin  bool   `json:"jellyfin_login"`  // Jellyfin's users may log in
 	JellyfinAdmins bool   `json:"jellyfin_admins"` // and Jellyfin's administrators are StreamISO's
 
+	// DLNA: the TVs' own players browse the library as this account sees it (its id); 0 turns DLNA off
+	DLNAUser int64 `json:"dlna_user"`
+
 	// The libraries: the folders the catalog scans, each with the kind of disc it holds
 	Libraries []Library `json:"libraries"`
 }
@@ -325,6 +328,8 @@ func (s *Settings) Clean() error {
 		return badSetting("tvdb_episode_order", "aired or dvd")
 	case utf8.RuneCountInString(s.ServerName) > MaxServerName:
 		return badSetting("server_name", "too long")
+	case s.DLNAUser < 0:
+		return badSetting("dlna_user", "not an account")
 	}
 	for _, r := range []struct {
 		field, value string

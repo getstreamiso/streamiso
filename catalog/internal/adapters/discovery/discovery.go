@@ -67,6 +67,11 @@ func nearby(addr net.Addr) bool {
 	if !ok {
 		return false
 	}
+	return Home(ip)
+}
+
+// Home tells whether an address is one of a home network: private, loopback, link-local or Tailscale's.
+func Home(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || tailscale.Contains(ip)
 }

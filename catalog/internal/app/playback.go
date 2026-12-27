@@ -542,7 +542,7 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 	return p.play(d, resume, start, uid)
 }
 
-func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64) (map[string]any, error) {
+func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64, options ...string) (map[string]any, error) {
 	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
 	if d.Format == "bluray" {
@@ -563,11 +563,12 @@ func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 	} else if len(entry) > 0 {
 		p.resume.SetResume(uid, d.FP, nil) // started over on purpose
 	}
-	return p.open(d, res, uid)
+	return p.open(d, res, uid, options...)
 }
 
-// open opens a disc for a user, paused, to jump to res (nil: its start) before it plays.
-func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64) (map[string]any, error) {
+// open opens a disc for a user, paused, to jump to res (nil: its start) before it plays, with the player's
+// options for it besides the languages (see Launcher.cs in streamiso-player).
+func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64, extra ...string) (map[string]any, error) {
 	p.autoStart.Store(false)
 	p.owner.Store(uid)
 	p.pendMu.Lock()
@@ -578,6 +579,7 @@ func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64) (map[string]an
 	if isDVD(d) {
 		options = p.resume.Langs(uid, d.FP).PlayerOptions()
 	}
+	options = append(options, extra...)
 	if err := p.state.Write(d.State, options...); err != nil {
 		return nil, err
 	}

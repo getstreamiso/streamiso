@@ -17,7 +17,7 @@ services:
       - "52000-52100:52000-52100/udp"
     environment:
       # <- the IP browsers and TVs reach this server at; several separated by commas (e.g. LAN IP,Tailscale IP)
-      SERVER_IP: "192.168.0.10"
+      SERVER_IP: &server_ip "192.168.0.10"
     volumes:
       - *discs
       - "state:/state:ro"
@@ -44,6 +44,19 @@ services:
       - "state:/state"
       - "hls:/hls"
       - "player-info:/info:ro"
+
+  # DLNA, optional and on Linux only: TVs find the server in their own player. It answers their searches on the
+  # host's network (Docker's own network does not get them). Start it with docker compose --profile dlna up -d,
+  # and choose the account it browses as in the app (Account > Settings > Access).
+  dlna:
+    image: streamiso-catalog
+    container_name: streamiso-dlna
+    profiles: ["dlna"]
+    restart: unless-stopped
+    network_mode: host
+    command: ["/app/catalog", "ssdp"]
+    environment:
+      SERVER_IP: *server_ip # the address the TVs are told: the player's
 
 volumes:
   state:       # each session's disc to open and menu commands, and the video settings: written by the catalog, read by the player

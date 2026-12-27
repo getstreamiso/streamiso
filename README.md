@@ -109,6 +109,11 @@ The server does the work that an old DVD player would do, and any screen with a 
 - The phone as the remote of a disc playing elsewhere (a TV, a computer): the remote button beside a disc in "Watching now", or the QR code in the TV bar's people button. Play and pause, chapters and seeking, the arrows, OK and menus of a disc, the volume, the audio and subtitle tracks, a CD's tracks, and Stop
 - It drives the session without watching it (it is not listed among the viewers); whoever may not control the session sees who does
 
+**DLNA**
+- TVs, phones and game consoles find the server in their own player (DLNA), and browse the films and the series as
+  the account chosen in the settings sees them; a disc plays past its menus, at its first part or where it was left
+  (see [DLNA](#dlna))
+
 **Setup**
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
 - Libraries chosen in the app, as in Jellyfin: a name, a kind (DVDs and Blu-rays, or audio CDs) and folders picked in a folder browser
@@ -177,6 +182,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 | 8081 | Player: stream page and WebRTC signalling | yes |
 | 52000-52100/udp | WebRTC media (an even port per viewer) | yes |
 | 7360/udp | Answers the apps that look for servers on the network ([`docs/API.md`](docs/API.md#finding-servers)) | yes |
+| 1900/udp | DLNA's SSDP: TVs looking for media servers ([DLNA](#dlna); the `dlna` service, on the host's network) | host network |
 | 4212, 4213... | Player remote control (VLC's rc commands), one per session, no authentication | **no**, internal network only |
 
 **Files the app writes**
@@ -221,6 +227,7 @@ for that disc. The player refuses any path outside `/media/` or containing `/../
 | `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
 | `GET /api/sessions/<n>/group`, `POST /api/sessions/<n>/chat`, `PUT /api/sessions/<n>/control` | Watching together: who watches and controls a session, its chat and reactions, and who may control it |
 | `POST /api/sessions/<n>/hls`, `GET /api/sessions/<n>/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
+| `/dlna/...` | DLNA (see [DLNA](#dlna)): the device's description, ContentDirectory's Browse, a disc's cover and its live MPEG-TS; no login, home network only |
 | `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality and the DVD options are on the [settings screen](#settings-screen). Uploaded covers
@@ -307,7 +314,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 - Unprotected Blu-ray images with their menus (see [Blu-ray](#blu-ray))
 - TMDB and MusicBrainz lookups, manual "Search online as", custom covers, metadata editing
 - Streaming-style player bar, menu pad, resume, start button, own loading screen
-- Plain video (HLS) for TVs whose WebRTC cannot connect
+- Plain video (HLS) for TVs whose WebRTC cannot connect, and DLNA for the TVs' own players
 - [Apps](#apps) for Android, Samsung (Tizen) and LG (webOS) TVs, and watching away from home through
   [Tailscale](#watching-from-another-network-tailscale)
 - Docker Compose setup, project logo and icons
@@ -812,6 +819,35 @@ Away from home, the server's upload speed is the limit: a Blu-ray uses the bit r
 default) and a DVD the other one (4000). Lower them on the [settings screen](#settings-screen) if the picture stalls. `tailscale status` shows whether the connection is
 `direct` or goes through a relay, which is slower.
 
+## DLNA
+
+TVs (Samsung, LG, Sony...), game consoles and phone apps such as VLC or BubbleUPnP have a player of their own that
+finds media servers on the home network (DLNA, or UPnP). StreamISO can be one: they list it by its name, with a
+**Movies** folder and a **Series** folder (named in the account's language; a folder per series, its discs by season and disc), and play a disc
+without the StreamISO app.
+
+1. In **Account > Settings > Access**, choose the account DLNA uses under **DLNA**. The TVs see the library as that
+   account does (its libraries, a Kids account's ratings), and a disc picks up where that account left it. **Off**
+   (the default) turns DLNA off.
+2. On Linux, start the `dlna` service too: `docker compose --profile dlna up -d`. It answers the TVs' searches
+   (SSDP, UDP port 1900) on the host's network, since Docker's own network does not get them, and tells them the
+   address in `SERVER_IP`. A catalog that runs without Docker answers them itself.
+
+A DLNA player only plays, pauses and seeks: it cannot send the arrows and OK that a disc's menus need. So a disc
+opens past them: where the account left it, else at the title that plays every episode, else at the first episode,
+else at the film (a DVD's longest title; a Blu-ray plays its main title, without its menus). It plays in a session
+of the player, like a disc opened in the app, and goes out as the plain video (HLS's H.264 and AAC) made one
+continuous MPEG-TS stream. Pausing on the TV pauses the disc. Seeking asks for a time (DLNA's time seek), so the
+TV's progress bar works where its player offers it. A minute and a half after the TV stops fetching the stream, the
+session closes. The audio CDs are not listed.
+
+There is no password: DLNA answers only addresses of the home network (private, Tailscale's) that ask by the
+server's IP address and not through a reverse proxy, and only while an account is chosen.
+
+**On Windows, Docker Desktop does not let the TVs' searches in** (multicast does not reach its containers, even
+with host networking), so the TVs do not find the server. Docker inside WSL with mirrored networking (see
+[Running on Windows](#running-on-windows)) may: its host network is the PC's.
+
 ## Troubleshooting
 
 **The player page opens but there is no video ("video connection failed").** WebRTC UDP is not getting through.
@@ -871,11 +907,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, and the mixes and radio.
-
-**Sessions and watching together**
-
-- DLNA: the HLS stream, starting at the main title with no menus (a DLNA renderer only plays, pauses and seeks: it cannot send the arrows and OK that the menus need)
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, the mixes and radio, and DLNA.
 
 **Administration**
 
