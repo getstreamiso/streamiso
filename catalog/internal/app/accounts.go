@@ -347,6 +347,38 @@ func (a *Accounts) UpdateProfile(u *domain.User, name, lang *string) (*domain.Us
 	return &changed, nil
 }
 
+// SetQuality sets the quality one's discs play at (domain.Qualities).
+func (a *Accounts) SetQuality(u *domain.User, quality string) (*domain.User, error) {
+	if err := domain.CheckQuality(quality); err != nil {
+		return nil, asFailure(err)
+	}
+	changed := *u
+	changed.Quality = quality
+	if err := a.users.UpdateUser(&changed); err != nil {
+		return nil, err
+	}
+	return &changed, nil
+}
+
+// SetDeviceQuality sets the quality a device asks for: one's own devices, or anyone's for an administrator.
+func (a *Accounts) SetDeviceQuality(by *domain.User, id int64, quality string) (*domain.Session, error) {
+	if err := domain.CheckQuality(quality); err != nil {
+		return nil, asFailure(err)
+	}
+	ss, err := a.users.SessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if ss == nil || ss.Kind == domain.SessionKey || (!by.Admin && ss.UserID != by.ID) {
+		return nil, fail(404, "no_such_device", "There is no such device or key")
+	}
+	if err := a.users.SetSessionQuality(id, quality); err != nil {
+		return nil, err
+	}
+	ss.Quality = quality
+	return ss, nil
+}
+
 // ChangePassword changes one's own password, given the current one, and closes one's other sessions.
 func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken string) error {
 	if u.JellyfinID != "" {

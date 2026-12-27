@@ -34,6 +34,7 @@ type User struct {
 	// StreamISO's own, with its own password).
 	JellyfinID string
 	Avatar     string // the id of the avatar the user chose (domain.Avatar), or "" for none
+	Quality    string // the most the user's discs play at (Qualities), unless a device asks for its own
 }
 
 // CanSee tells whether the user may see and play the disc, given the libraries and the disc's age rating.

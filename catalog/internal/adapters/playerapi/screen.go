@@ -33,3 +33,21 @@ func (h *HLS) SetScreenSize(width, height int) error {
 	}
 	return nil
 }
+
+// SetBitrateCap sets the most kbit/s the player's session sends (0: the settings' bit rates); the player starts
+// its encoder again when it changes. It implements ports.Screen.
+func (h *HLS) SetBitrateCap(kbps int) error {
+	if h.password() == "" {
+		return fmt.Errorf("the player has not made its admin password yet")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	status, _, err := h.call("POST", "/api/room/quality", map[string]any{"bitrate": kbps})
+	if err != nil {
+		return err
+	}
+	if status != 200 {
+		return fmt.Errorf("the player did not take the bit rate (%d; an older player has no limit)", status)
+	}
+	return nil
+}

@@ -29,6 +29,7 @@ type Session struct {
 	Addr    string // the address it was last used from
 	Created int64
 	Seen    int64
+	Quality string // the most a disc opened from this device plays at (Qualities); "": its user's
 }
 
 // Idle is how long a session of this kind lasts unused; 0 is for ever.

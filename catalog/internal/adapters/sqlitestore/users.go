@@ -14,7 +14,7 @@ import (
 
 // ---------------------------------------------------------------------------------- accounts
 
-const userCols = "id, username, display_name, admin, can_edit, all_libraries, libraries, kids, lang, created, jellyfin_id, avatar"
+const userCols = "id, username, display_name, admin, can_edit, all_libraries, libraries, kids, lang, created, jellyfin_id, avatar, quality"
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -22,7 +22,7 @@ func scanUser(row scanner, extra ...any) (*domain.User, error) {
 	var u domain.User
 	var libs string
 	dest := append([]any{&u.ID, &u.Username, &u.Name, &u.Admin, &u.CanEdit, &u.AllLibraries, &libs, &u.Kids, &u.Lang,
-		&u.Created, &u.JellyfinID, &u.Avatar}, extra...)
+		&u.Created, &u.JellyfinID, &u.Avatar, &u.Quality}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -101,8 +101,8 @@ func (s *Store) ListUsers() ([]domain.User, error) {
 }
 
 func (s *Store) UpdateUser(u *domain.User) error {
-	_, err := s.db.Exec("UPDATE users SET username = ?, display_name = ?, admin = ?, can_edit = ?, all_libraries = ?, libraries = ?, kids = ?, lang = ? WHERE id = ?",
-		u.Username, u.Name, u.Admin, u.CanEdit, u.AllLibraries, strings.Join(u.Libraries, ","), u.Kids, u.Lang, u.ID)
+	_, err := s.db.Exec("UPDATE users SET username = ?, display_name = ?, admin = ?, can_edit = ?, all_libraries = ?, libraries = ?, kids = ?, lang = ?, quality = ? WHERE id = ?",
+		u.Username, u.Name, u.Admin, u.CanEdit, u.AllLibraries, strings.Join(u.Libraries, ","), u.Kids, u.Lang, u.Quality, u.ID)
 	return err
 }
 
@@ -120,10 +120,10 @@ func (s *Store) DeleteUser(id int64) error {
 
 // ---------------------------------------------------------------------------------- sessions
 
-const sessionCols = "s.id, s.user_id, s.kind, s.name, s.agent, s.addr, s.created, s.seen"
+const sessionCols = "s.id, s.user_id, s.kind, s.name, s.agent, s.addr, s.created, s.seen, s.quality"
 
 func sessionDest(ss *domain.Session) []any {
-	return []any{&ss.ID, &ss.UserID, &ss.Kind, &ss.Name, &ss.Agent, &ss.Addr, &ss.Created, &ss.Seen}
+	return []any{&ss.ID, &ss.UserID, &ss.Kind, &ss.Name, &ss.Agent, &ss.Addr, &ss.Created, &ss.Seen, &ss.Quality}
 }
 
 // CreateSession stores a session under its token's hash and sets its ID.
@@ -139,12 +139,18 @@ func (s *Store) CreateSession(hash string, ss *domain.Session) error {
 
 func (s *Store) SessionByToken(hash string) (*domain.Session, *domain.User, error) {
 	var ss domain.Session
-	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.username, u.display_name, u.admin, u.can_edit, u.all_libraries, u.libraries, u.kids, u.lang, u.created, u.jellyfin_id, u.avatar, "+sessionCols+
+	u, err := scanUser(s.db.QueryRow("SELECT u.id, u.username, u.display_name, u.admin, u.can_edit, u.all_libraries, u.libraries, u.kids, u.lang, u.created, u.jellyfin_id, u.avatar, u.quality, "+sessionCols+
 		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", hash), sessionDest(&ss)...)
 	if err != nil || u == nil {
 		return nil, nil, err
 	}
 	return &ss, u, nil
+}
+
+// SetSessionQuality sets the quality a device asks for ("": its user's).
+func (s *Store) SetSessionQuality(id int64, quality string) error {
+	_, err := s.db.Exec("UPDATE sessions SET quality = ? WHERE id = ?", quality, id)
+	return err
 }
 
 func (s *Store) SessionByID(id int64) (*domain.Session, error) {
