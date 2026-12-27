@@ -372,6 +372,41 @@ type MusicDB interface {
 	Pause()                                                // the wait the service asks for between requests
 }
 
+// ArtistRef is an artist of an album's credit.
+type ArtistRef struct{ MBID, Name string }
+
+// ArtistInfo is an artist as MusicBrainz knows them. Begin and End are dates ("1962", "1962-10-05"); Ended says
+// a group split, or a person died. Wikidata is its entry's id (Q...), or "".
+type ArtistInfo struct {
+	MBID, Name, Type, Area, BeginArea, Begin, End, Disambiguation, Wikidata string
+	Ended                                                                   bool
+	Genres                                                                  []string
+}
+
+// AlbumInfo is what the album page adds of an album: its artists and its Wikidata id.
+type AlbumInfo struct {
+	Artists  []ArtistRef
+	Wikidata string
+}
+
+// ArtistDB finds artists and what MusicBrainz links to artists and albums (MusicBrainz).
+type ArtistDB interface {
+	Artist(mbid string) (*ArtistInfo, error)   // nil when there is none
+	FindArtist(name string) (string, error)    // the artist of that name: its id, or ""
+	AlbumInfo(mbid string) (*AlbumInfo, error) // nil when there is no such album
+	Pause()                                    // the wait the service asks for between requests
+}
+
+// WikiSummary is the start of a Wikipedia article: its text, its address and its picture's ("" for none).
+type WikiSummary struct{ Title, Extract, URL, Image, Lang string }
+
+// Wiki reads Wikipedia's articles of Wikidata's entries.
+type Wiki interface {
+	// Summary is the article of the entry in the first of langs that has one ("pt", "en"); nil when none has.
+	Summary(qid string, langs []string) (*WikiSummary, error)
+	Image(url string) ([]byte, error)
+}
+
 // PlainVideo is the HLS stream for TVs whose WebRTC cannot connect (see docs/API.md).
 type PlainVideo interface {
 	Available() bool

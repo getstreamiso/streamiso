@@ -39,6 +39,7 @@ type Server struct {
 	playlists *app.Playlists
 	backups   *backups
 	playerLog func() ([]logbook.Line, error)
+	music     *app.Music
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
@@ -290,6 +291,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/thumbs", s.need(anyone, s.handleThumbs))
 	mux.HandleFunc("GET /api/person/{id}", s.need(anyone, s.handlePerson))
 	mux.HandleFunc("GET /api/person/{id}/photo", s.needMedia(s.handlePersonPhoto))
+	mux.HandleFunc("GET /api/artist", s.need(anyone, s.handleArtist))
+	mux.HandleFunc("GET /api/artist/{mbid}/photo", s.needMedia(s.handleArtistPhoto))
+	mux.HandleFunc("GET /api/disc/{id}/album", s.need(anyone, s.handleAlbum))
 	mux.HandleFunc("PUT /api/disc/{id}/meta", s.need(anyone, s.handleMetaPut))
 	mux.HandleFunc("PUT /api/disc/{id}/episodes", s.need(editor, s.handleEpisodes))
 	mux.HandleFunc("POST /api/disc/{id}/watched", s.need(anyone, s.handleWatched))

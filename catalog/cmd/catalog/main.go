@@ -40,6 +40,7 @@ import (
 	"streamiso/internal/adapters/sqlitestore"
 	"streamiso/internal/adapters/tmdb"
 	"streamiso/internal/adapters/vlc"
+	"streamiso/internal/adapters/wiki"
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
 	"streamiso/internal/config"
@@ -103,6 +104,8 @@ func main() {
 		tvdb, &characters.Images{})
 	library := app.NewLibrary(db.Library(), store.Metadata(), db.UserDiscs(), store.Covers(), catalog, metadata)
 	library.UseLibraries(func() []domain.Library { return settings.Get().Libraries })
+	// the artist and album pages: MusicBrainz, and Wikipedia's articles and pictures
+	musicPages := app.NewMusic(catalog, store.Metadata(), store.Covers(), music, wiki.New(), func() string { return settings.Get().TMDBLanguage })
 	accounts := app.NewAccounts(db)
 	accounts.UseJellyfin(jellyfin.New(), settings.Get)
 	// The activity log: the logins, the discs played, the edits and the administrators' changes.
@@ -233,6 +236,7 @@ func main() {
 	api.UseActivity(activity)
 	api.UseDashboard(book, started)
 	api.UsePlayerLog(playerapi.New("", cfg.PlayerInternalURL, admin).Log)
+	api.UseMusic(musicPages)
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port
