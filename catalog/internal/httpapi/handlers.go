@@ -188,6 +188,34 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, view)
 }
 
+// handleCollection names a collection and says its films, {"name", "discs": [ids]}, or with {"reset": true} leaves it
+// as TMDB says. Gives {"key"}, the collection's from now on ("" when it is no more).
+func (s *Server) handleCollection(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	list, isList := payload["discs"].([]any)
+	reset := compat.Truthy(payload["reset"])
+	if !isList && !reset {
+		jsonError(w, 400, "invalid_json", "Invalid JSON")
+		return
+	}
+	ids := make([]string, 0, len(list))
+	for _, id := range list {
+		ids = append(ids, compat.Str(id))
+	}
+	key, changed, err := s.library.EditCollection(userOf(r), r.PathValue("key"), compat.StrOr(payload["name"], ""), ids, reset)
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	for _, d := range changed {
+		s.record(r, domain.ActivityEdit, d, "")
+	}
+	writeJSON(w, 200, map[string]any{"key": key})
+}
+
 // handleEpisodes numbers a series disc's titles by hand, and answers the disc page's details.
 func (s *Server) handleEpisodes(w http.ResponseWriter, r *http.Request) {
 	d := s.disc(w, r)

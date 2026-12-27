@@ -205,7 +205,7 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 		"season":   autoSeason,
 		"disc":     autoDisc,
 		// TMDB's collection, the one shown unless the edits name another or none
-		"collection": domain.Collection(nil, meta),
+		"collection": domain.Collection(nil, meta, domain.CollectionNames(lib)),
 	}
 	season, disc := autoSeason, autoDisc
 	if v, ok := ov["season"]; ok && v != nil {
@@ -252,7 +252,7 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 		"season":      season,
 		"disc":        disc,
 		// the collection whose card shows it, with the other discs of the same key: {"key", "name"} or null
-		"collection": domain.Collection(ov, meta),
+		"collection": domain.Collection(ov, meta, domain.CollectionNames(lib)),
 		"rating":     meta["rating"],
 		// IMDb's, Rotten Tomatoes' and Metacritic's, with an OMDb key; null without
 		"ratings": meta["ratings"],

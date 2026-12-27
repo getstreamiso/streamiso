@@ -151,18 +151,52 @@ const MaxCollectionName = 100
 
 // Collection is the collection a disc shows in: the one its edits name, else none when they say so, else the
 // one TMDB gives its film. Key tells collections apart ("name:" and the name in lower case, or "tmdb:" and TMDB's
-// id): the discs with the same key show as one card. Nil when it is in none.
-func Collection(edits, meta map[string]any) map[string]any {
+// id): the discs with the same key show together. names are the names given to TMDB's (CollectionNames). Nil when it
+// is in none.
+func Collection(edits, meta, names map[string]any) map[string]any {
 	if compat.Truthy(edits["no_collection"]) {
 		return nil
 	}
 	if name := compat.Strip(compat.StrOr(edits["collection"], "")); name != "" {
-		return map[string]any{"key": "name:" + compat.Casefold(name), "name": name}
+		return map[string]any{"key": NamedCollectionKey(name), "name": name}
+	}
+	if name := compat.StrOr(names[TMDBCollection(meta)], ""); name != "" {
+		return map[string]any{"key": NamedCollectionKey(name), "name": name}
 	}
 	if c, ok := meta["collection"].(map[string]any); ok && compat.Truthy(c["id"]) && compat.Truthy(c["name"]) {
 		return map[string]any{"key": "tmdb:" + compat.Str(c["id"]), "name": compat.Str(c["name"])}
 	}
 	return nil
+}
+
+// NamedCollectionKey is the key of a collection named by hand.
+func NamedCollectionKey(name string) string { return "name:" + compat.Casefold(name) }
+
+// TMDBCollection is the id of the collection TMDB gives a film, or "".
+func TMDBCollection(meta map[string]any) string {
+	if c, ok := meta["collection"].(map[string]any); ok && compat.Truthy(c["id"]) {
+		return compat.Str(c["id"])
+	}
+	return ""
+}
+
+// collectionNames is the record of the edits (which are by disc) that holds the names given to TMDB's collections,
+// by TMDB's id. No disc has this fingerprint.
+const collectionNames = "collections"
+
+// CollectionNames are the names given to TMDB's collections, by TMDB's id.
+func CollectionNames(lib map[string]any) map[string]any {
+	names, _ := lib[collectionNames].(map[string]any)
+	return names
+}
+
+// SetCollectionNames puts the names of TMDB's collections among the edits.
+func SetCollectionNames(lib, names map[string]any) {
+	if len(names) > 0 {
+		lib[collectionNames] = names
+	} else {
+		delete(lib, collectionNames)
+	}
 }
 
 // MaxCoverBytes is the largest cover image accepted.
