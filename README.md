@@ -645,11 +645,13 @@ them on the TVs): a letter goes to the first DVD or CD under it, its accents lef
 
 ## Collections
 
-The films of a collection show in the library as one card ("Harry Potter · 2001–2011 · Collection") that opens them
-after it, in the order they came out, as a season's card does. With a TMDB key, a film's collection comes from TMDB
-once two of its films are in the library. The editor's **Collection** field puts a disc in a collection of your own
-(the discs with the same name share a card), or in none with **In no collection**. A disc's page lists the other
-films of its collection. The TV apps group them too.
+The collections show above everything else in a library, as wide cards over a picture of one of their films, with the
+covers of the first ones ("Harry Potter · 2001–2011 · 8 films"). A card opens the collection's page, its films in the
+order they came out; **See all** opens the page of every collection. The films also keep their own cards in the
+library. With a TMDB key, a film's collection comes from TMDB once two of its films are in the library (one film on
+two discs is not a collection). The editor's **Collection** field puts a disc in a collection of your own (the discs
+with the same name are together), or in none with **In no collection**. A disc's page lists the other films of its
+collection. The TV apps show them too.
 
 ## Starting and resuming
 

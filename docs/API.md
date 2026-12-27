@@ -525,7 +525,7 @@ A disc:
 | `rating` | TMDB rating when known |
 | `ratings` | With an OMDb key: `{ "imdb": "8.4", "imdb_votes": "800,000", "rotten_tomatoes": "97%", "metacritic": "84" }` (`""` for each OMDb does not have), or `null` |
 | `imdb_id` | The match's IMDb id (`tt0090605`), or `null` |
-| `collection` | The collection the disc shows in, `{ "key": "tmdb:1241", "name": "Harry Potter" }`, or `null`: the one named in its edits (key `name:` and the name in lower case), else none when its edits say `no_collection`, else the one TMDB gives its film. The discs with the same key show as one card in the library, in the order they came out. `auto.collection` is TMDB's |
+| `collection` | The collection the disc shows in, `{ "key": "tmdb:1241", "name": "Harry Potter" }`, or `null`: the one named in its edits (key `name:` and the name in lower case), else none when its edits say `no_collection`, else the one TMDB gives its film. The discs with the same key are a collection, shown above the library with its films in the order they came out. `auto.collection` is TMDB's |
 | `backdrop`, `logo` | Addresses of the backdrop and logo of the disc's match (`/api/disc/<id>/art/backdrop?v=…`), or `null`. The logo comes from fanart.tv when it has a key and one, else from TMDB; the backdrop from TMDB, else fanart.tv. The logo is in the TMDB language, else English, else without text |
 | `trailer` | YouTube key of the match's trailer (an official one in the TMDB language first), or `null` |
 | `age_rating` | Age rating in the country of the TMDB language (`pt-BR`: Brazil), else the United States, or `null` |
