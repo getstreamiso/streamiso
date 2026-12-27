@@ -358,7 +358,8 @@ Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audi
    ```
 3. Open `http://SERVER_IP:8080`. The first time, a short setup asks for the interface's language and makes the
    administrator's account (name and password), lets you make the libraries (a name, a kind, and folders chosen
-   in a folder browser), and asks for a TMDB key and the DVD languages (all can wait). Add the other users (or
+   in a folder browser), and asks for a TMDB key, a contact for MusicBrainz (when a library has audio CDs) and the
+   DVD languages (all can wait). Add the other users (or
    send them an invitation's link, where they make their own password), and change the other settings, on the
    account page (the button with your initial, top right).
 4. Pick a disc.
