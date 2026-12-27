@@ -23,6 +23,7 @@ type Queue struct {
 	Playlist int64
 	Name     string
 	Items    []QueueItem
+	Mix      map[string]any // a mix or radio (see Library.Mix): {by, value, radio}; nil for a playlist
 
 	at   int  // the item playing
 	seen bool // the item was seen playing (its end is when it no longer is)
@@ -40,7 +41,11 @@ func (p *Playback) queueView() map[string]any {
 	if q == nil {
 		return nil
 	}
-	return map[string]any{"id": q.Playlist, "name": q.Name, "index": q.at, "pos": q.Items[q.at].Pos, "count": len(q.Items)}
+	out := map[string]any{"id": q.Playlist, "name": q.Name, "index": q.at, "pos": q.Items[q.at].Pos, "count": len(q.Items)}
+	if q.Mix != nil {
+		out["mix"] = q.Mix
+	}
+	return out
 }
 
 func (p *Playback) clearQueue() {

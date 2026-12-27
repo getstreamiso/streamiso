@@ -311,6 +311,22 @@ func (m *Music) Artist(name string) map[string]any {
 	return out
 }
 
+// ArtistGenres are an artist's genres on MusicBrainz, as kept by their page (nothing asked here: a radio adds them
+// when they are known).
+func (m *Music) ArtistGenres(name string) []string {
+	want := nameKey(name)
+	mbid := compat.Str(compat.FirstTruthy("", m.kept("artistname-" + want)["mbid"]))
+	if mbid == "" {
+		return nil
+	}
+	var out []string
+	list, _ := m.kept("artist-" + mbid)["genres"].([]any)
+	for _, g := range list {
+		out = append(out, compat.Str(g))
+	}
+	return out
+}
+
 // ArtistPhoto is the file of an artist's picture, downloaded from Wikimedia the first time ("" when none).
 func (m *Music) ArtistPhoto(mbid string) string {
 	if !mbidOK(mbid) {
