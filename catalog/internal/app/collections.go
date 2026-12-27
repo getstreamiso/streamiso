@@ -52,7 +52,7 @@ func (l *Library) EditCollection(u *domain.User, key, name string, discs []strin
 		found = found || (it.inside && seen)
 		it.stays = it.inside
 		if seen {
-			it.stays = wanted[d.ID] && (it.inside || d.Kind != "cd")
+			it.stays = wanted[d.ID]
 		}
 		all = append(all, it)
 	}
