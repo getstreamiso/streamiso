@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -63,11 +64,20 @@ func main() {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		log.Fatalf("The data folder %s: %v", cfg.DataDir, err)
 	}
+	// a backup restored from the settings waits for this start to replace the database
+	if restored, err := sqlitestore.ApplyRestore(cfg.DBFile); err != nil {
+		log.Fatalf("The database: %v", err)
+	} else if restored {
+		log.Printf("The database was restored from a backup")
+	}
 	db, err := sqlitestore.Open(cfg.DBFile)
 	if err != nil {
 		log.Fatalf("The database: %v", err)
 	}
 	defer db.Close()
+	if err := db.RecordRestore(cfg.DBFile); err != nil {
+		log.Printf("WARNING: The activity log's line of the restore: %v", err)
+	}
 	// The settings screen's values: the first start stores the defaults (fitted to this machine's CPU).
 	settings, err := app.NewSettings(db, store.PlayerSettings(), cfg.Initial)
 	if err != nil {
@@ -217,10 +227,32 @@ func main() {
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port
-	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}
-	if err := srv.ListenAndServe(); err != nil {
+	// A restore starts the server again: it stops answering (5 s for what is under way), closes the database
+	// and runs itself anew, which puts the backup in place.
+	restart, stopped := make(chan struct{}, 1), make(chan struct{})
+	backupDir := filepath.Join(cfg.DataDir, "backups")
+	api.UseBackups(backupDir, func(ctx context.Context) (string, error) {
+		return db.Backup(ctx, backupDir, app.BackupsKept+1) // the copy before the restore, and the week's
+	}, func() {
+		select {
+		case restart <- struct{}{}:
+		default:
+		}
+	})
+	go func() {
+		<-restart
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = srv.Shutdown(ctx)
+		cancel()
+		close(stopped)
+	}()
+	log.Printf("StreamISO catalog %s listening at http://%s", config.Version, addr)
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Println(err)
 		os.Exit(1)
 	}
+	<-stopped
+	db.Close()
+	startAgain()
 }

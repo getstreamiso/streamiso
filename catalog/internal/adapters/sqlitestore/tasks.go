@@ -83,7 +83,14 @@ func (s *Store) Backup(ctx context.Context, dir string, keep int) (string, error
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	name := backupPrefix + time.Now().Format("20060102-150405") + ".db"
+	stamp := backupPrefix + time.Now().Format("20060102-150405")
+	name := stamp + ".db"
+	for i := 2; ; i++ { // two in the same second (the copy a restore makes first)
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			break
+		}
+		name = fmt.Sprintf("%s-%d.db", stamp, i)
+	}
 	path := filepath.Join(dir, name)
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		_ = os.Remove(path)

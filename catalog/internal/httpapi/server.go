@@ -37,6 +37,7 @@ type Server struct {
 	started   time.Time
 	avatars   *app.Avatars
 	playlists *app.Playlists
+	backups   *backups
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
@@ -266,6 +267,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/dashboard", s.need(administrator, s.handleDashboard))
 	mux.HandleFunc("GET /api/activity", s.need(administrator, s.handleActivity))
 	mux.HandleFunc("GET /api/stats", s.need(administrator, s.handleStats))
+	mux.HandleFunc("GET /api/backups", s.need(administrator, s.handleBackups))
+	mux.HandleFunc("GET /api/backups/{name}", s.need(administrator, s.handleBackupFile))
+	mux.HandleFunc("DELETE /api/backups/{name}", s.need(administrator, s.handleBackupDelete))
+	mux.HandleFunc("POST /api/backups/{name}/restore", s.need(administrator, s.handleBackupRestore))
+	mux.HandleFunc("POST /api/backups/restore", s.need(administrator, s.handleBackupUpload))
 	mux.HandleFunc("GET /api/tasks", s.need(administrator, s.handleTasks))
 	mux.HandleFunc("POST /api/tasks/{task}/run", s.need(administrator, s.handleTaskRun))
 	mux.HandleFunc("POST /api/tasks/{task}/cancel", s.need(administrator, s.handleTaskCancel))

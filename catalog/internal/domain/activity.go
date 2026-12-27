@@ -38,13 +38,16 @@ const (
 	ActivityKeyDeleted     = "key_deleted"     //
 	ActivityDeviceRemoved  = "device_removed"  // a session ended from the devices' list
 	ActivityTaskRun        = "task_run"        // Detail: the task's id
+	ActivityBackupRestored = "backup_restored" // Detail: the backup's file ("" for one uploaded)
+	ActivityBackupDeleted  = "backup_deleted"  // Detail: the backup's file
 )
 
 // ActivityKinds are the kinds, in the order the log's filter lists them.
 var ActivityKinds = []string{ActivityLogin, ActivityLoginFailed, ActivityPlay, ActivityFinished, ActivityWatched,
 	ActivityUnwatched, ActivityEdit, ActivityMatch, ActivityEpisodes, ActivityCover, ActivitySettings,
 	ActivityUserCreated, ActivityUserChanged, ActivityUserDeleted, ActivityInviteCreated, ActivityInviteDeleted,
-	ActivityInviteAccepted, ActivityKeyCreated, ActivityKeyDeleted, ActivityDeviceRemoved, ActivityTaskRun}
+	ActivityInviteAccepted, ActivityKeyCreated, ActivityKeyDeleted, ActivityDeviceRemoved, ActivityTaskRun, ActivityBackupRestored,
+	ActivityBackupDeleted}
 
 // ActivityFilter picks lines of the log: older than Before (an id; 0: the newest), of one user and one kind
 // (0 and "": any), Limit at most.

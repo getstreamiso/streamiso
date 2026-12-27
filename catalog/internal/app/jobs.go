@@ -24,8 +24,8 @@ const (
 	TaskActivity = "activity" // delete the activity log's lines older than the settings' days
 )
 
-// backupsKept is how many backups of the database the backup task keeps.
-const backupsKept = 7
+// BackupsKept is how many backups of the database the backup task keeps.
+const BackupsKept = 7
 
 // TaskDeps is what the tasks work with.
 type TaskDeps struct {
@@ -182,11 +182,11 @@ func (d TaskDeps) cleanup(ctx context.Context, progress func(float64)) (map[stri
 }
 
 func (d TaskDeps) backup(ctx context.Context, progress func(float64)) (map[string]any, error) {
-	name, err := d.Store.Backup(ctx, d.BackupDir, backupsKept)
+	name, err := d.Store.Backup(ctx, d.BackupDir, BackupsKept)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"file": name, "kept": backupsKept}, nil
+	return map[string]any{"file": name, "kept": BackupsKept}, nil
 }
 
 func (d TaskDeps) optimize(ctx context.Context, progress func(float64)) (map[string]any, error) {
