@@ -210,7 +210,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /{$}", s.page("index.html"))
 	// the library's pages, each at its own address (web/src/library/Library.tsx reads it)
-	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}", "/artist/{name}", "/decade/{decade}",
+	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}", "/artist/{name}", "/decade/{decade}", "/collections", "/collection/{key}",
 		"/playlists", "/playlist/{id}"} {
 		mux.HandleFunc("GET "+p, s.page("index.html"))
 	}
