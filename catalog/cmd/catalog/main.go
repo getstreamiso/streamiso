@@ -29,6 +29,7 @@ import (
 
 	"streamiso/internal/adapters/characters"
 	"streamiso/internal/adapters/discovery"
+	"streamiso/internal/adapters/dlna"
 	"streamiso/internal/adapters/fsstore"
 	"streamiso/internal/adapters/fswatch"
 	"streamiso/internal/adapters/jellyfin"
@@ -54,6 +55,10 @@ import (
 func main() {
 	started := time.Now()
 	log.SetFlags(log.LstdFlags)
+	if len(os.Args) > 1 && os.Args[1] == "ssdp" {
+		runSSDP() // DLNA's SSDP alone, on the host's network (see ssdp.go)
+		return
+	}
 	// the last lines of the log, for the dashboard's recent problems (they still go to stderr)
 	book := logbook.New(1000, os.Stderr)
 	log.SetOutput(book)
@@ -239,6 +244,21 @@ func main() {
 	api.UseDashboard(book, started)
 	api.UsePlayerLog(playerapi.New("", cfg.PlayerInternalURL, admin).Log)
 	api.UseMusic(musicPages)
+	api.UseDLNA(app.NewDLNAPlayer(sessions, library))
+	if cfg.DLNA {
+		// TVs find the server for their own player by SSDP (see internal/adapters/dlna).
+		conn, err := net.ListenMulticastUDP("udp4", nil, dlna.Group)
+		if err != nil {
+			log.Printf("WARNING: DLNA: TVs cannot find this server (UDP port 1900): %v", err)
+		} else {
+			ssdp := &dlna.SSDP{Device: api.DLNADevice, On: func() bool { return api.DLNAUser() != nil }, Port: cfg.PublicPort}
+			go func() {
+				if err := ssdp.Serve(conn, time.Minute); err != nil {
+					log.Printf("DLNA stopped: %v", err)
+				}
+			}()
+		}
+	}
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port

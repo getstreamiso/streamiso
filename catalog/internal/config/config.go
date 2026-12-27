@@ -34,8 +34,9 @@ type Config struct {
 	FanartAPI         string // fanart.tv: the avatars of series (character art), and the logos and backdrops
 	OMDbAPI           string // the IMDb, Rotten Tomatoes and Metacritic ratings
 	Port, StaticDir   string
-	PublicPort        int // the port apps reach the catalog by, for discovery
-	DiscoveryPort     int // the UDP port that answers apps looking for servers; 0 for none
+	PublicPort        int  // the port apps reach the catalog by, for discovery
+	DiscoveryPort     int  // the UDP port that answers apps looking for servers; 0 for none
+	DLNA              bool // SSDP answers DLNA's searches on UDP 1900 (DLNA=off: not)
 
 	// Initial are the settings the first start stores: the defaults, with some fitted to this machine's CPU.
 	// From then on the settings screen decides.
@@ -105,6 +106,11 @@ func Load() (Config, error) {
 		if c.DiscoveryPort, err = strconv.Atoi(v); err != nil {
 			return c, fmt.Errorf("DISCOVERY_PORT: %v", err)
 		}
+	}
+	switch strings.ToLower(strings.TrimSpace(env("DLNA", ""))) {
+	case "0", "off", "no", "false":
+	default:
+		c.DLNA = true
 	}
 	c.CoverDir = filepath.Join(c.DataDir, "covers")
 	c.CustomCoverDir = filepath.Join(c.DataDir, "covers_custom")

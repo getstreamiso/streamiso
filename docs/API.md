@@ -205,6 +205,7 @@ The settings live in the database, and change only from the settings screen or t
 | `player_url` | The player's address behind a reverse proxy (`http://` or `https://`), for the stream page's `url`; empty for the server's own address, port 8081 |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
+| `dlna_user` | The id of the account [DLNA](#dlna) browses and plays as; `0` (the default) turns DLNA off |
 | `libraries` | The libraries, a list (at most 50) of `{"id", "name", "kind", "folders", "icon"}`: `id` is the server's (8 hexadecimal digits, made for a new library and kept when it is renamed: send it back), a name of its own (up to 60 characters, unique in any case), a kind (`video`: DVD and Blu-ray `.iso` images; `music`: audio CD `.cue` + `.bin`) and 1 to 50 absolute folders inside the media root (`/media`, where Docker mounts `MEDIA_ROOT`); `icon`, the icon of its tab, one of `library_icon`, or `""` for the one its name suggests. None at first |
 
 A change applies to the next disc that opens; a new TMDB key, language or MusicBrainz contact also looks up the
@@ -1063,6 +1064,47 @@ The stream page talks to the page that embeds it with `postMessage`. Every messa
 
 When the browser blocks sound, the stream page shows a play button; any click, tap or key on the page turns the sound
 on. Clicks on the picture do not reach the disc menu. Drive everything else through `POST /api/sessions/<id>/command`.
+
+### DLNA
+
+A UPnP media server (DLNA's DMS) for the TVs' own players, under `/dlna/`. These addresses have no login: they
+answer only addresses of a home network (private, loopback, link-local, Tailscale's), asked by the server's IP
+address (as SSDP gives it) and not through a reverse proxy (no `X-Forwarded-*`, `X-Real-IP` or `Forwarded`
+header; `403` otherwise), and only
+while `dlna_user` names an account (`404` otherwise). They show the library as that account sees it.
+
+| Address | What it is |
+|---|---|
+| `GET /dlna/device.xml` | The device's description: a `MediaServer:1`, its name (`server_name`), and its UDN `uuid:<made of the server's id>` |
+| `GET /dlna/cds.xml`, `GET /dlna/cms.xml` | ContentDirectory's and ConnectionManager's descriptions |
+| `POST /dlna/control/cds` | ContentDirectory (SOAP): `Browse` (`BrowseMetadata`, `BrowseDirectChildren` with `StartingIndex` and `RequestedCount`), `GetSystemUpdateID` (changes when the tree does), `GetSearchCapabilities` and `GetSortCapabilities` (none) |
+| `POST /dlna/control/cms` | ConnectionManager: `GetProtocolInfo`, `GetCurrentConnectionIDs`, `GetCurrentConnectionInfo` |
+| `SUBSCRIBE`, `UNSUBSCRIBE /dlna/event/<cds or cms>` | Accepted (an SID and 30 minutes); no event is ever sent |
+| `GET /dlna/cover/<id>` | A disc's cover (`404` without one) |
+| `GET`, `HEAD /dlna/play/<id>.ts` | A disc's live stream (below) |
+
+The tree: `0` holds `movies` and `series` (named in the account's language); `movies` the films by their sort
+title, `series` a folder per series (`series-tmdb<TMDB id>`, else `series-<its name>`), each with its discs by
+season and disc. A disc is `disc-<id>`, an `object.item.videoItem.movie` (a film) or `object.item.videoItem`, with
+its title, year, synopsis, cover and one `res`: `http-get:*:video/mp2t:DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000`
+and the length of what it plays. Audio CDs are not listed.
+
+**The stream.** `HEAD` answers the headers and opens nothing. `GET` opens the disc for the account, in the session it
+opened it in if that still plays it, else in a free one (`409 no_free_session` when none is), and plays it with no
+menus: where the account left it, else at the DVD title that plays every episode, else at its first episode, else at
+its longest title; a Blu-ray at its main title (the player's `menus=off`). The plain video starts, and its segments
+are sent one after the other, from the newest but one, as one MPEG-TS (`Transfer-Encoding: chunked`,
+`transferMode.dlna.org: Streaming`) until the client goes or the disc stops. `TimeSeekRange.dlna.org: npt=<start>-`
+(seconds, or `H:MM:SS`) seeks there first, and is answered with the same header. A client that reads nothing for 3
+seconds (paused) pauses the disc; it plays again when the client reads again. The session closes 90 seconds after
+the last stream of it ended, if it still plays that disc for DLNA.
+
+**SSDP.** The catalog answers `M-SEARCH` on `239.255.255.250:1900` (for `ssdp:all`, `upnp:rootdevice`, its uuid,
+`MediaServer:1` and its two services) from home addresses, and sends `NOTIFY ssdp:alive` every minute while DLNA is on
+(`ssdp:byebye` when it is turned off). In Docker, the multicast does not reach the catalog: `catalog ssdp` (the
+compose file's `dlna` service, on the host's network) does only this, reading the description from `CATALOG_URL`
+(`http://127.0.0.1:8080`) every 30 seconds and giving the address `SERVER_IP`:`PUBLIC_PORT`. `DLNA=off` turns the
+catalog's own off.
 
 ### Plain video (HLS)
 

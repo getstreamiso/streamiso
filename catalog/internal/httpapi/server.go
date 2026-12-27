@@ -40,6 +40,8 @@ type Server struct {
 	backups   *backups
 	playerLog func() ([]logbook.Line, error)
 	music     *app.Music
+	// DLNA (dlna.go)
+	dlnaPlayer *app.DLNAPlayer
 }
 
 func New(cfg config.Config, catalog *app.Catalog, library *app.Library, metadata *app.Metadata,
@@ -331,6 +333,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.handleControl))
 	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.handleTogether))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
+	// DLNA: the TVs' own players (dlna.go)
+	s.handleDLNA(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
