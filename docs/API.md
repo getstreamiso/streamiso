@@ -610,6 +610,39 @@ kept for 30 days, and the discs of the library the user may see that they are in
 
 Their photo (632 pixels high), downloaded from TMDB the first time. 404 when they have none.
 
+### `GET /api/artist?name=<name>`
+
+An artist's page, by the name on their CDs (their albums are the CDs whose `artist` is that name, lowered and
+with letters and digits only, as the web page lists them). The artist is the one of that name in the credit of an
+album of theirs the details found on MusicBrainz, else MusicBrainz's search; then who they are, from MusicBrainz,
+and the start of their Wikipedia article (the details' language, else English), kept for 30 days:
+
+```json
+{ "name": "Queen", "mbid": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3", "type": "Group", "area": "United Kingdom",
+  "begin_area": "London", "begin": "1970-06-27", "end": "", "ended": true, "disambiguation": "UK rock group",
+  "genres": ["Rock", "Glam Rock", "Hard Rock"], "about": "Queen are a British rock band...",
+  "about_url": "https://en.wikipedia.org/wiki/Queen_(band)", "photo": "/api/artist/0383dadf-2a4e-4d10-a46a-e9e041da8eb3/photo" }
+```
+
+`type` is MusicBrainz's (`Person`, `Group`, `Orchestra`, `Choir`, `Character`, `Other`); for a person
+`begin` and `end` are their birth and death, for the others their active years. Only `name` is filled (`mbid`
+`""`) when MusicBrainz does not know them, or never answered. `400 bad_artist` without a name.
+
+### `GET /api/artist/<mbid>/photo`
+
+Their article's picture (600 pixels wide when it is that wide), downloaded from Wikimedia the first time. 404 when
+there is none.
+
+### `GET /api/disc/<id>/album`
+
+A CD's album page part: its artists in its MusicBrainz credit (`mbid` `""` for the CD's own artist when the
+details found no album), and the start of the album's Wikipedia article (`""` when it has none), kept for 30 days:
+
+```json
+{ "artists": [ { "name": "Queen", "mbid": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3" } ],
+  "about": "A Night at the Opera is the fourth studio album...", "about_url": "https://en.wikipedia.org/wiki/A_Night_at_the_Opera_(Queen_album)" }
+```
+
 ### `GET /api/disc/<id>/thumb/<name>`
 
 A chapter's still (JPEG, 320 pixels wide), `name` as in `thumbs` above. 404 when it is not made.
