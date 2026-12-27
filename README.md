@@ -227,6 +227,12 @@ for that disc. The player refuses any path outside `/media/` or containing `/../
 are limited to 8 MB. Advanced overrides for development and tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`,
 `MUSICBRAINZ_URL`, `COVERART_URL`, `GITHUB_API_URL`, `VLC_RC_HOST`, `VLC_RC_PORT`.
 
+**Quality per user or device.** Each user picks, in Profile, the most quality their discs play at: the server's
+settings, or up to 1080p, 720p, 480p or 360p, for a slow network or a small screen. Each device (a browser, a TV,
+a phone) can ask for its own in Devices, which wins over its user's; an administrator sets anyone's. When a disc
+opens, the player's session takes the opener's: the picture no taller than those lines and the bit rate no higher
+than 8000, 4000, 2000 or 1000 kbit/s. It only ever lowers Settings > Video quality.
+
 **Scheduled tasks.** Settings > Scheduled tasks lists the work the server does on its own (scan the libraries,
 refresh the metadata, make the chapter thumbnails, make the avatars' gallery, clean up images, back up and optimize the database, check for
 updates, clean up the activity log), with each one's last run and next time; each can run now, and its times can be changed
@@ -836,7 +842,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, and the logs on screen.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, and the quality per user or device.
 
 **Sessions and watching together**
 
@@ -844,7 +850,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 **Playback**
 
-- Quality per user or device, on the settings screen
 - Skip the opening and the credits: for series by comparing the episodes' sound, as Jellyfin's Intro Skipper plugin;
   for films by the chapters
 - Quality that follows the network: when the browser reports lost packets, the player restarts its encoder at a

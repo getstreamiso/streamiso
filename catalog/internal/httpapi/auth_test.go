@@ -433,3 +433,34 @@ func TestMediaToken(t *testing.T) {
 		t.Errorf("with the browser's cookie: %d %s", code, body)
 	}
 }
+
+func TestQualityChoices(t *testing.T) {
+	h := authServer(t, config.Config{})
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	if code, body, _ := call(h, "PUT", "/api/me", `{"quality":"720"}`, admin); code != 200 || !strings.Contains(body, `"quality":"720"`) {
+		t.Errorf("the user's: %d %s", code, body)
+	}
+	if code, _, _ := call(h, "PUT", "/api/me", `{"quality":"4k"}`, admin); code != 400 {
+		t.Errorf("a made-up quality: %d", code)
+	}
+	_, body, _ := call(h, "GET", "/api/me/devices", "", admin)
+	var out struct {
+		Devices []struct {
+			ID int64 `json:"id"`
+		} `json:"devices"`
+	}
+	_ = json.Unmarshal([]byte(body), &out)
+	if len(out.Devices) != 1 {
+		t.Fatalf("devices: %s", body)
+	}
+	path := "/api/me/devices/" + strconv.FormatInt(out.Devices[0].ID, 10)
+	if code, body, _ := call(h, "PUT", path, `{"quality":"360"}`, admin); code != 200 || !strings.Contains(body, `"quality":"360"`) {
+		t.Errorf("the device's: %d %s", code, body)
+	}
+	if _, body, _ := call(h, "GET", "/api/me/devices", "", admin); !strings.Contains(body, `"quality":"360"`) {
+		t.Errorf("not kept: %s", body)
+	}
+	if code, _, _ := call(h, "PUT", "/api/me/devices/999", `{"quality":"360"}`, admin); code != 404 {
+		t.Errorf("someone else's: %d", code)
+	}
+}

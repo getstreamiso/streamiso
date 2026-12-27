@@ -62,15 +62,17 @@ of the avatar the user chose (below), or `null` for none.
 | `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
 | `GET /api/me` | a user | The user, and a `media_token` |
-| `PUT /api/me` | a user | `{"name"?, "lang"?}`: changes one's own name shown or language (the username is the administrator's to change) |
+| `PUT /api/me` | a user | `{"name"?, "lang"?, "quality"?}`: changes one's own name shown, language or quality (the username is the administrator's to change). `quality` is the most one's discs play at: `""` (the server's settings), `"1080"`, `"720"`, `"480"` or `"360"` (`400 bad_quality`) |
 | `PUT /api/me/avatar` | a user | `{"avatar": "<id>"}`: takes an avatar of the gallery as one's own (`404 unknown_avatar` for one it does not have); `""` for none. Answers the user |
 | `GET /api/avatars` | a user | The avatars' gallery (below) |
 | `GET /api/avatars/<id>/image` | a user (or `?t=<media_token>`) | An avatar's picture |
 | `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) |
 | `GET /api/me/devices` | a user | `{"devices": [...]}`: one's browsers and apps, last used first (below) |
 | `DELETE /api/me/devices/<id>` | a user | Logs one of them out (`404 no_such_device` for anyone else's) |
+| `PUT /api/me/devices/<id>` | a user | `{"quality"}`: the most a disc opened from it plays at, as `PUT /api/me`'s; `""` for its user's. Answers the device |
 | `GET /api/devices` | administrator | Everyone's, each with its `user` (`{"id", "name"}`) |
 | `DELETE /api/devices/<id>` | administrator | Logs anyone's device out |
+| `PUT /api/devices/<id>` | administrator | Sets anyone's device's quality |
 | `GET /api/keys` | administrator | `{"keys": [...]}`: the API keys, as devices of kind `key` |
 | `POST /api/keys` | administrator | `{"name"}`: a new key, `{"key", "token"}`. The token is shown only this once; the key acts as the administrator who made it (`400 bad_key_name` without a name) |
 | `DELETE /api/keys/<id>` | administrator | Deletes a key |

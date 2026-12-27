@@ -183,6 +183,7 @@ func (s *PlayerSessions) playIn(id string, u *domain.User, ss *domain.Session,
 	if err != nil {
 		return nil, err
 	}
+	ps.playback.UseQuality(domain.EffectiveQuality(u, ss))
 	out, err := open(ps.playback)
 	if err != nil {
 		return nil, err

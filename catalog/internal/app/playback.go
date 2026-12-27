@@ -38,6 +38,7 @@ type Playback struct {
 	// quality settings, read when a disc opens).
 	screen  ports.Screen
 	screens func() (disc, bluray [2]int)
+	quality atomic.Value // string: the quality of whoever opens the next disc (domain.Qualities)
 
 	// What a DVD's IFO files say (its tracks' languages).
 	dvd ports.DVDMenus
@@ -219,10 +220,20 @@ func (p *Playback) fitScreen(d *domain.Disc) {
 	if size[0] == 0 {
 		return
 	}
+	// the quality of whoever opens it: a smaller picture, and a lower bit rate
+	q, _ := p.quality.Load().(string)
+	maxHeight, kbps := domain.QualityLimit(q)
+	size[0], size[1] = domain.FitHeight(size[0], size[1], maxHeight)
 	if err := p.screen.SetScreenSize(size[0], size[1]); err != nil {
 		log.Printf("WARNING: Screen size %dx%d: %v", size[0], size[1], err)
 	}
+	if err := p.screen.SetBitrateCap(kbps); err != nil {
+		log.Printf("WARNING: Bit rate at most %d kbit/s: %v", kbps, err)
+	}
 }
+
+// UseQuality sets the quality the next disc opened plays at (domain.Qualities): the opener's.
+func (p *Playback) UseQuality(q string) { p.quality.Store(q) }
 
 func (p *Playback) pendingFor(d *domain.Disc) (wait bool, res *resumeAt, ok bool) {
 	p.pendMu.Lock()

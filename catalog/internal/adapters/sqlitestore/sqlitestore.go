@@ -205,6 +205,9 @@ var migrations = []string{
 		addr    TEXT NOT NULL
 	) STRICT;
 	CREATE INDEX activity_at ON activity (at);`,
+	// 13: the quality each user and each device asks for
+	`ALTER TABLE users ADD COLUMN quality TEXT NOT NULL DEFAULT '';
+	ALTER TABLE sessions ADD COLUMN quality TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {

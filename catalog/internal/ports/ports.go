@@ -85,6 +85,7 @@ type Users interface {
 	ListSessions(uid int64, keys bool) ([]domain.Session, error)       // uid 0: everyone's; keys: the API keys, else the logins
 	DeleteSession(hash string) error
 	DeleteSessionByID(id int64) error
+	SetSessionQuality(id int64, quality string) error  // the quality a device asks for ("": its user's)
 	DeleteUserSessions(uid int64, except string) error // a user's logins but one ("" for none); API keys stay
 
 	// Invitations are stored under the hash of their token, as sessions are.
@@ -359,6 +360,7 @@ type PlainVideo interface {
 // Screen is the largest picture the player sends (the video quality settings).
 type Screen interface {
 	SetScreenSize(width, height int) error
+	SetBitrateCap(kbps int) error // the most kbit/s it sends, 0 for the settings' own
 }
 
 // HTTPError is an answer with an error status from an outside service.

@@ -160,7 +160,7 @@ func (s *Server) accountPage(setup bool) http.HandlerFunc {
 func userView(u *domain.User) map[string]any {
 	return map[string]any{"id": u.ID, "username": u.Username, "name": u.Name, "admin": u.Admin, "can_edit": u.MayEdit(),
 		"all_libraries": u.Admin || u.AllLibraries, "libraries": anyList(u.Libraries), "kids": u.Kids, "lang": u.Lang,
-		"created": u.Created, "jellyfin": u.JellyfinID != "", "avatar": avatarURL(u.Avatar)}
+		"created": u.Created, "jellyfin": u.JellyfinID != "", "avatar": avatarURL(u.Avatar), "quality": u.Quality}
 }
 
 func anyList(list []string) []any {
@@ -344,6 +344,11 @@ func (s *Server) handleMePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.accounts.UpdateProfile(userOf(r), strPtr(payload, "name"), strPtr(payload, "lang"))
+	if err == nil {
+		if q := strPtr(payload, "quality"); q != nil {
+			u, err = s.accounts.SetQuality(u, *q)
+		}
+	}
 	if err != nil {
 		answerError(w, err)
 		return
@@ -460,6 +465,9 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sessionView(ss *domain.Session, current *domain.Session, names map[int64]string) map[string]any {
 	out := map[string]any{"id": ss.ID, "kind": ss.Kind, "name": ss.Name, "agent": ss.Agent, "addr": ss.Addr,
 		"created": ss.Created, "seen": ss.Seen, "current": current != nil && current.ID == ss.ID}
+	if ss.Kind != domain.SessionKey {
+		out["quality"] = ss.Quality
+	}
 	if names != nil {
 		out["user"] = map[string]any{"id": ss.UserID, "name": names[ss.UserID]}
 	}
@@ -519,7 +527,27 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, keys bool) {
 }
 
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) { s.revoke(w, r, false) }
-func (s *Server) handleKeyDelete(w http.ResponseWriter, r *http.Request)    { s.revoke(w, r, true) }
+
+// handleDeviceQuality sets the quality a device asks for: {"quality": "720"}, "" for its user's.
+func (s *Server) handleDeviceQuality(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	q := strPtr(payload, "quality")
+	if q == nil {
+		jsonError(w, 400, "bad_quality", "No such quality")
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("did"), 10, 64)
+	ss, err := s.accounts.SetDeviceQuality(userOf(r), id, *q)
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, s.sessionView(ss, sessionOf(r), nil))
+}
+func (s *Server) handleKeyDelete(w http.ResponseWriter, r *http.Request) { s.revoke(w, r, true) }
 
 // handleKeyCreate makes an API key: {"name"} gives the key, and its token, shown only this once.
 func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
