@@ -666,6 +666,7 @@ Music/Some Album/
 - The player shows the cover, the track list (click a track to jump to it) and the usual control bar. **Previous** restarts the current track, and goes to the previous one if pressed within the first 3 seconds, like a CD player.
 - The whole image is one continuous stream, so playback between tracks is gapless.
 - **Lyrics**: the CD player's **Lyrics** button shows the words of the track playing, from LRCLIB (free, no key), found by the artist, title, album and length; when someone timed them, the line being sung lights up and stays in the middle. Each track's lyrics are kept, so they show also offline.
+- **Mixes and radio**: the pages of an artist, of a genre and of a decade (a CD's year opens it) have **Mix**, their tracks shuffled, and **Radio**, their tracks with, between them, those of the CDs alike: the genres MusicBrainz gave the albums (and the artist), the closer in years the likelier. A CD's page starts its artist's radio. They play as a playlist, with the previous and next buttons.
 - **Artist and album pages**: on a CD's page the artist's name opens their page: who they are (from MusicBrainz: a group or a solo artist, where from, their active years or life, their genres), the start of their Wikipedia article with its picture (in the details' language, else English), and their albums in the library. A CD's page adds the album's own article when Wikipedia has one, and the artist's other albums below. Both are kept for 30 days, so they show also offline.
 
 Supported: one image file with all tracks, every track `AUDIO` (raw 16-bit 44.1 kHz stereo, `BINARY` or `MOTOROLA`). A cue sheet that points to a single WAV, FLAC, MP3 or AIFF file also works.
@@ -870,7 +871,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, and the lyrics.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, and the mixes and radio.
 
 **Sessions and watching together**
 
@@ -879,10 +880,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 **Administration**
 
 - More automated tests (playback, the VLC client)
-
-**Music**
-
-- Mixes and radio by artist, genre and year, from MusicBrainz's tags
 
 **Clients and extensions**
 

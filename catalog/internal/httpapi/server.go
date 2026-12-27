@@ -208,7 +208,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /{$}", s.page("index.html"))
 	// the library's pages, each at its own address (web/src/library/Library.tsx reads it)
-	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}",
+	for _, p := range []string{"/favorites", "/library/{name}", "/disc/{id}", "/genre/{tag}", "/person/{id}", "/artist/{name}", "/decade/{decade}",
 		"/playlists", "/playlist/{id}"} {
 		mux.HandleFunc("GET "+p, s.page("index.html"))
 	}
@@ -295,6 +295,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/artist/{mbid}/photo", s.needMedia(s.handleArtistPhoto))
 	mux.HandleFunc("GET /api/disc/{id}/album", s.need(anyone, s.handleAlbum))
 	mux.HandleFunc("GET /api/disc/{id}/lyrics/{n}", s.need(anyone, s.handleLyrics))
+	mux.HandleFunc("POST /api/mix/play", s.need(anyone, s.handleMix))
 	mux.HandleFunc("PUT /api/disc/{id}/meta", s.need(anyone, s.handleMetaPut))
 	mux.HandleFunc("PUT /api/disc/{id}/episodes", s.need(editor, s.handleEpisodes))
 	mux.HandleFunc("POST /api/disc/{id}/watched", s.need(anyone, s.handleWatched))

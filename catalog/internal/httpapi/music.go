@@ -3,11 +3,14 @@ package httpapi
 // The artist and album pages (see app.Music).
 
 import (
+	"math/rand"
 	"net/http"
 	"strconv"
+	"time"
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
+	"streamiso/internal/domain"
 )
 
 // UseMusic adds the artist and album pages; without it they answer only the name.
@@ -57,6 +60,40 @@ func (s *Server) handleLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, l)
+}
+
+// handleMix plays a mix or a radio of the CDs: POST /api/mix/play {by, value, radio, together}.
+func (s *Server) handleMix(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	by, value := compat.Str(compat.FirstTruthy("", payload["by"])), compat.Str(compat.FirstTruthy("", payload["value"]))
+	radio := compat.Truthy(payload["radio"])
+	var extra []string
+	if by == "artist" && radio && s.music != nil {
+		extra = s.music.ArtistGenres(value)
+	}
+	q, err := s.library.Mix(userOf(r), by, value, radio, extra, rand.New(rand.NewSource(time.Now().UnixNano())))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	out, err := s.sessions.PlayQueue(q, userOf(r), sessionOf(r))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	s.record(r, domain.ActivityPlay, nil, "mix")
+	if compat.Truthy(payload["together"]) {
+		sid, _ := out["session"].(string)
+		if err := s.sessions.SetTogether(sid, userOf(r), true); err != nil {
+			answerError(w, err)
+			return
+		}
+		out["together"] = true
+	}
+	writeJSON(w, 200, out)
 }
 
 // handleAlbum is an album page's own part for a CD: its artists and its description.

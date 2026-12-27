@@ -854,7 +854,8 @@ the time is inside `intro` and **Skip credits** (or **Next episode** when `next`
 sends the `skip` command.
 
 While a playlist plays (see [Playlists](#playlists)), every kind adds `playlist`: its `id` and `name`, the item
-playing (`index` in what plays, `pos` in the playlist, both from 0) and `count`, how many items it plays.
+playing (`index` in what plays, `pos` in the playlist, both from 0) and `count`, how many items it plays. A mix or
+a radio of the CDs (`POST /api/mix/play`) plays as a playlist whose `id` is 0, with `mix`: `{by, value, radio}`.
 
 Reading the status also saves the resume position for the disc, so a client that polls is what makes "continue
 where you stopped" work.
@@ -959,6 +960,22 @@ the status gives it. The first item opens paused, for the page to start it; each
 same disc the player jumps to it, another disc opens in its place (the status's `disc` changes). After the last item
 the disc stays where it is. Playing a disc by hand, or stopping, ends the playlist. `409 playlist_empty` when
 nothing in it can be played, `400 no_such_item` for a `from` past its end.
+
+### `POST /api/mix/play`
+
+Body: `{"by": "artist"|"genre"|"year"|"all", "value": "...", "radio": false, "together": false}`. Plays CD tracks
+of the library the user may see, as a playlist (above), named in the user's language ("Mix: Queen", "Rádio: Anos
+1990"):
+
+- `artist`: the CDs whose artist is `value` (compared as the artist page does), and the tracks of other CDs that
+  name them as the track's artist; `genre`: the CDs with that genre tag, as the library shows it; `year`: a year
+  (`"1997"`) or a decade (`"1990s"`); `all`: every CD.
+- A mix (`radio` false) plays those tracks shuffled. A radio plays two of them, then one of another CD that shares
+  their genres, and so on: a CD is the likelier the more genres it shares (and, for an artist, the genres MusicBrainz
+  gives them, once their page was opened), and half as likely ten years away.
+
+At most 150 tracks. `400 bad_mix` for another `by`, a missing value or a year that is not one; `404 empty_mix`
+when no CD has it.
 
 ## Watching together
 
