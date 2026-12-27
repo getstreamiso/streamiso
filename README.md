@@ -239,6 +239,13 @@ discs' disk (red below 10%), the database's size and the last backup, a library 
 recent warnings and errors of the catalog's log (since it started) and the last activity
 ([API](docs/API.md#dashboard)).
 
+**Backups.** The backup task copies the database every night (the last 7 stay, in DATA_DIR/backups). Settings >
+Backups lists them, to download, delete or restore, makes one now, and restores a database from a file (one
+downloaded before, or from another machine). A restore first copies the database as it is now, then starts the
+catalog again with the chosen one: what changed since that copy is lost, and whoever is watching stops. A file
+that is not a StreamISO database, a damaged one or one from a newer StreamISO is refused; an older one is brought
+up to date ([API](docs/API.md#backups)).
+
 **Activity log.** Settings > Activity lists, newest first, who logged in (and the wrong passwords, with the name
 tried), played a disc or a playlist, watched a DVD to its end, marked a disc watched or not, edited a disc's
 details, cover, match or episodes, and what the administrators changed (the settings, the users, the invitations,
@@ -825,7 +832,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, and the dashboard.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, and restoring a backup.
 
 **Sessions and watching together**
 
@@ -842,7 +849,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 **Administration**
 
 - The catalog's and the player's logs on screen
-- Restore a backup from the screen
 - More automated tests (playback, the VLC client)
 
 **Music**

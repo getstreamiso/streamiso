@@ -271,6 +271,24 @@ failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file
 20 warnings and errors of the catalog's log since it started (it keeps its last 500 lines), `problems_total` how
 many of them it keeps.
 
+### Backups
+
+Administrators only.
+
+| Route | |
+|---|---|
+| `GET /api/backups` | `{"backups": [{"name", "size", "at"}], "restoring": bool}`, newest first |
+| `GET /api/backups/{name}` | the file, to download |
+| `DELETE /api/backups/{name}` | deletes it; answers the list |
+| `POST /api/backups/{name}/restore` | restores it |
+| `POST /api/backups/restore` | restores the database the body is (`application/octet-stream`, at most 4 GiB) |
+
+A restore answers `202 {"restarting": true, "backup": "<the copy of the database before the restore>"}` and the
+catalog starts again about a second later (on Linux in the same process; elsewhere it ends with code 3 for its
+service to start it). The page then waits for `/api/dashboard` to show a new `started`, or a 401 when its session
+is not in the restored database. Errors: `not_a_backup` and `newer_backup` (400), `restoring` (409), `backup_too_large`
+(413). The activity log keeps `backup_restored` (the file's name, "" for an upload) and `backup_deleted`.
+
 ### Activity log
 
 `GET /api/activity` (administrators only) reads the activity log, newest first: `?limit=` lines (at most 200,
@@ -416,6 +434,12 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `library_no_folder` | 400 | `field`, `library` | A library with no folder |
 | `folder_outside_media` | 400 | `folder`, `root` (and `library` from `PUT /api/settings`) | A folder that is not inside the media root |
 | `folder_not_found` | 404 | `folder` | `GET /api/folders` for a folder that does not exist |
+| `no_such_backup` | 404 | | No backup with that name |
+| `not_a_backup` | 400 | | A restore of a file that is not a StreamISO database, or a damaged one |
+| `newer_backup` | 400 | | A restore of a database from a newer StreamISO |
+| `restoring` | 409 | | A backup is already being restored |
+| `backup_too_large` | 413 | | A database to restore over 4 GiB |
+| `upload_incomplete` | 400 | | The file to restore did not arrive whole |
 | `jellyfin_unreachable` | 502 | | The Jellyfin server did not answer (a login with a Jellyfin account, or its test) |
 | `jellyfin_account` | 409 | | A Jellyfin account's password, which is changed in Jellyfin |
 | `no_such_device` | 404 | | No device or key with that id (or another user's) |
