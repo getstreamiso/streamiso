@@ -8,19 +8,21 @@ ADD https://github.com/getstreamiso/streamiso-web.git#${WEB_REF} /web
 WORKDIR /web
 RUN npm ci --no-audit --no-fund && npm run build
 
-# ffmpeg for the chapters' thumbnails, built with only what they need: reading an MPEG program stream (a piece of
-# a DVD's video), decoding MPEG-1/2, picking and scaling a frame, writing a JPEG. Static, about 2 MB.
+# ffmpeg for the chapters' thumbnails and the openings' and credits' sound, built with only what they need: reading
+# an MPEG program stream (a piece of a DVD's video), decoding MPEG-1/2 video and the DVD's sound (AC-3, MPEG audio,
+# LPCM), picking and scaling a frame, writing a JPEG or plain samples. Static, a few MB.
 FROM alpine:3.23 AS ffmpeg
 RUN apk add --no-cache build-base nasm curl xz
 ARG FFMPEG=8.0.1
 RUN curl -fsSL https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz | tar -xJ -C /tmp
 WORKDIR /tmp/ffmpeg-$FFMPEG
 RUN ./configure --prefix=/opt/ffmpeg --disable-everything --disable-autodetect --disable-doc --disable-network \
-      --disable-ffprobe --disable-ffplay --disable-avdevice --disable-swresample --enable-small \
+      --disable-ffprobe --disable-ffplay --disable-avdevice --enable-small \
       --enable-static --disable-shared --extra-ldflags=-static --pkg-config-flags=--static \
-      --enable-protocol=pipe,file --enable-demuxer=mpegps,mpegvideo --enable-parser=mpegvideo \
-      --enable-decoder=mpeg2video,mpeg1video --enable-encoder=mjpeg --enable-muxer=image2,mjpeg,image2pipe \
-      --enable-filter=buffer,buffersink,format,null,scale,setsar,thumbnail,yadif,select \
+      --enable-protocol=pipe,file --enable-demuxer=mpegps,mpegvideo --enable-parser=mpegvideo,ac3,mpegaudio \
+      --enable-decoder=mpeg2video,mpeg1video,ac3,mp2,pcm_dvd --enable-encoder=mjpeg,pcm_s16le \
+      --enable-muxer=image2,mjpeg,image2pipe,pcm_s16le \
+      --enable-filter=buffer,buffersink,format,null,scale,setsar,thumbnail,yadif,select,abuffer,abuffersink,aformat,aresample,anull \
  && make -j"$(nproc)" && make install && strip /opt/ffmpeg/bin/ffmpeg
 
 # The service

@@ -308,6 +308,30 @@ type Player interface {
 	PartMenu() error
 }
 
+// Sound gives the sound of pieces of a disc image's video (each a first and a last byte, read in turn): at most
+// seconds of it, mono, at rate samples a second.
+type Sound interface {
+	Sound(path string, spans [][2]int64, seconds float64, rate int) ([]int16, error)
+}
+
+// TitlePrints are the sound prints of a DVD title's start and end (fingerprint.Print), and the second each starts at.
+type TitlePrints struct {
+	IntroAt   float64
+	Intro     []uint32
+	CreditsAt float64
+	Credits   []uint32
+}
+
+// SegmentStore keeps where the DVD titles' openings and end credits are.
+type SegmentStore interface {
+	SegmentsVersion(disc string) (int, error)
+	SaveSegments(disc string, version int, list map[int]domain.Segment) error
+	Segments(disc string) (map[int]domain.Segment, error)
+	SavePrints(disc string, title int, p TitlePrints) error
+	Prints(disc string) (map[int]TitlePrints, error)
+	DeleteSegments(disc string) error
+}
+
 // Frames takes a still from a piece of a disc image's video (an MPEG program stream, from byte from to byte to):
 // a small JPEG, for a chapter's thumbnail.
 type Frames interface {
