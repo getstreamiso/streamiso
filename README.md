@@ -233,6 +233,12 @@ a phone) can ask for its own in Devices, which wins over its user's; an administ
 opens, the player's session takes the opener's: the picture no taller than those lines and the bit rate no higher
 than 8000, 4000, 2000 or 1000 kbit/s. It only ever lowers Settings > Video quality.
 
+**Quality that follows the network.** While a disc plays, the viewers' browsers and TVs report the packets they
+lost. When a viewer loses 5% or more, the player lowers the session's bit rate to 70% (again every few seconds while
+the losses go on, never below 500 kbit/s), and raises it 30% a step after 20 seconds without losses, up to the
+settings' or the user's quality. Each change starts the encoder again: the picture hiccups for under a second. With
+several viewers the worst network decides. The plain video (HLS, for old TVs) is not adapted.
+
 **Scheduled tasks.** Settings > Scheduled tasks lists the work the server does on its own (scan the libraries,
 refresh the metadata, make the chapter thumbnails, make the avatars' gallery, clean up images, back up and optimize the database, check for
 updates, clean up the activity log), with each one's last run and next time; each can run now, and its times can be changed
@@ -842,7 +848,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, and the quality per user or device.
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, and the quality that follows the network.
 
 **Sessions and watching together**
 
@@ -852,8 +858,6 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 - Skip the opening and the credits: for series by comparing the episodes' sound, as Jellyfin's Intro Skipper plugin;
   for films by the chapters
-- Quality that follows the network: when the browser reports lost packets, the player restarts its encoder at a
-  lower bit rate (a hiccup under 1 s) and goes back up when the network recovers
 
 **Administration**
 
