@@ -4,16 +4,16 @@ import "testing"
 
 func TestCollection(t *testing.T) {
 	meta := map[string]any{"collection": map[string]any{"id": "1241", "name": "Harry Potter"}}
-	if c := Collection(nil, meta); c["key"] != "tmdb:1241" || c["name"] != "Harry Potter" {
+	if c := Collection(nil, meta, nil); c["key"] != "tmdb:1241" || c["name"] != "Harry Potter" {
 		t.Errorf("TMDB's: %v", c)
 	}
-	if c := Collection(map[string]any{"collection": "Wizarding World"}, meta); c["key"] != "name:wizarding world" || c["name"] != "Wizarding World" {
+	if c := Collection(map[string]any{"collection": "Wizarding World"}, meta, nil); c["key"] != "name:wizarding world" || c["name"] != "Wizarding World" {
 		t.Errorf("the edits name another: %v", c)
 	}
-	if c := Collection(map[string]any{"no_collection": true}, meta); c != nil {
+	if c := Collection(map[string]any{"no_collection": true}, meta, nil); c != nil {
 		t.Errorf("the edits say none: %v", c)
 	}
-	if c := Collection(nil, map[string]any{}); c != nil {
+	if c := Collection(nil, map[string]any{}, nil); c != nil {
 		t.Errorf("in none: %v", c)
 	}
 }

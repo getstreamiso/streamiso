@@ -325,7 +325,7 @@ func TestTheDiscPageExtras(t *testing.T) {
 		compat.Str(s["runtime"]) != "137" || s["tagline"] != "Desta vez é guerra." || compat.Int(s["details_v"]) != detailsVersion {
 		t.Errorf("stored %v", s)
 	}
-	if c := domain.Collection(nil, s); c == nil || c["key"] != "tmdb:8091" || c["name"] != "Alien: Coleção" {
+	if c := domain.Collection(nil, s, nil); c == nil || c["key"] != "tmdb:8091" || c["name"] != "Alien: Coleção" {
 		t.Errorf("the film's collection: %v", s["collection"])
 	}
 	if covers.art["d1.backdrop"] == nil || covers.art["d1.logo"] == nil {
