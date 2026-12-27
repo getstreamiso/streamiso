@@ -909,6 +909,20 @@ each in a session of its own, who is watching now and the next episode on the ho
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
 also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, the mixes and radio, and DLNA.
 
+**Blu-ray as far as the DVDs go**
+
+What the DVDs have that the Blu-rays do not yet, most of it because it reads the DVD's IFO files. First, the menus
+(BD-J) checked with the new player, on a real disc.
+
+- Reading the disc: its playlists (titles), their lengths, chapters and audio and subtitle languages, from its UDF
+  2.50 file system (BDMV: the MPLS and CLPI files), as the IFO files are read for a DVD
+- The disc page: its titles, chapters and extras, and a series disc's episodes
+- Opening a title or a chapter (the disc page, the playlists' chapters), the next disc starting at its first part,
+  and resuming where it was left (opened without the menus at that title, as DLNA does)
+- Each viewer's audio and subtitle languages applied when it opens
+- The chapters' thumbnails, and skipping the opening and the credits (the sound and pictures of the M2TS clips:
+  where each chapter is in the image, from the CLPI maps)
+
 **Administration**
 
 - More automated tests (playback, the VLC client)
