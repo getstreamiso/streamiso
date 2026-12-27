@@ -53,7 +53,7 @@ func main() {
 	started := time.Now()
 	log.SetFlags(log.LstdFlags)
 	// the last lines of the log, for the dashboard's recent problems (they still go to stderr)
-	book := logbook.New(500, os.Stderr)
+	book := logbook.New(1000, os.Stderr)
 	log.SetOutput(book)
 	cfg, err := config.Load()
 	if err != nil {
@@ -224,6 +224,7 @@ func main() {
 	api.UseTasks(tasks)
 	api.UseActivity(activity)
 	api.UseDashboard(book, started)
+	api.UsePlayerLog(playerapi.New("", cfg.PlayerInternalURL, admin).Log)
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port

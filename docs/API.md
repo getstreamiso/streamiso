@@ -271,6 +271,14 @@ failed}`, `thumbs` `{made, failed}`, `cleanup` `{files, bytes}`, `backup` `{file
 20 warnings and errors of the catalog's log since it started (it keeps its last 500 lines), `problems_total` how
 many of them it keeps.
 
+### Logs
+
+`GET /api/logs?source=catalog|player&min=warning` (administrators only) is the last lines of the catalog's log or
+of the player's (each keeps 1000 since it started), newest first: `{"source", "lines": [{"at", "level", "text"}]}`,
+`level` one of `info`, `warning`, `error`. Without `min` every line; with `min=warning` only the warnings and the
+errors. The player's lines come from its `GET /api/log`, with the admin's session; when it cannot be read the answer
+is `502 player_log_unavailable` (`reason`). `400 bad_log`: another source or level.
+
 ### Backups
 
 Administrators only.
@@ -435,6 +443,8 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `folder_outside_media` | 400 | `folder`, `root` (and `library` from `PUT /api/settings`) | A folder that is not inside the media root |
 | `folder_not_found` | 404 | `folder` | `GET /api/folders` for a folder that does not exist |
 | `no_such_backup` | 404 | | No backup with that name |
+| `bad_log` | 400 | | `GET /api/logs` with another source or level |
+| `player_log_unavailable` | 502 | `reason` | The player's log cannot be read |
 | `not_a_backup` | 400 | | A restore of a file that is not a StreamISO database, or a damaged one |
 | `newer_backup` | 400 | | A restore of a database from a newer StreamISO |
 | `restoring` | 409 | | A backup is already being restored |
