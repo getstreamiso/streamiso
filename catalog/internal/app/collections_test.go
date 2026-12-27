@@ -46,21 +46,21 @@ func TestEditCollection(t *testing.T) {
 		t.Errorf("not there: %v", err)
 	}
 
-	// renamed, a film out, another in (never a CD); the one the user does not see stays, with the new name
+	// renamed, a film out, another and a CD in; the one the user does not see stays, with the new name
 	key, changed, err := l.EditCollection(bia, "tmdb:328", " Dinos ", []string{"jp1", "heat", "cd"}, false)
-	if err != nil || key != "name:dinos" || len(changed) != 4 {
+	if err != nil || key != "name:dinos" || len(changed) != 5 {
 		t.Fatalf("%q %d %v", key, len(changed), err)
 	}
 	const dinos = "name:dinos=Dinos"
-	in(dinos, "", dinos, "", dinos, "")
+	in(dinos, "", dinos, "", dinos, dinos)
 	if e := libRec(lib.Load(), "fjp1"); e["title"] != "Mine" || e["collection"] != nil {
 		t.Errorf("the disc's other edits stay, and TMDB's films need none: %v", e)
 	}
 	// a film that comes later joins it by itself
 	meta.m["jp4"] = jp
-	in(dinos, "", dinos, dinos, dinos, "")
+	in(dinos, "", dinos, dinos, dinos, dinos)
 
-	// renamed again, with the film back
+	// renamed again, with the film back and the CD out
 	key, _, err = l.EditCollection(ana, key, "Dinossauros", []string{"jp1", "jp2", "jp3", "jp4", "heat"}, false)
 	const novo = "name:dinossauros=Dinossauros"
 	if err != nil || key != "name:dinossauros" {
