@@ -948,7 +948,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 What is left, by phase, to come close to Jellyfin. Each phase builds on the ones before it. Done so far: the SQLite
 database, the first-run setup, accounts with logins, Jellyfin logins and Quick Connect, access per library, the
 settings screen, sessions in the API, English and Brazilian Portuguese, the apps' server screens with discovery, the
-disc page (IFO details, chapters with thumbnails, episodes, extras, easter eggs, cast and genres), the libraries in the
+disc page (IFO details, chapters with thumbnails, episodes, extras, cast and genres), the libraries in the
 app, each viewer's DVD languages, the scheduled tasks, the backups, the users' avatars, the invitations, the TV
 apps with the web page's library tabs and disc page, one address per server in every app, the ratings of OMDb
 (IMDb, Rotten Tomatoes, Metacritic), the logos and backdrops of fanart.tv, and TVDB's series details and episodes

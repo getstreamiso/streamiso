@@ -15,17 +15,8 @@ type DVDTitle struct {
 	Angles   int       `json:"angles"`   // camera angles, 1 for most
 	Duration float64   `json:"duration"` // seconds
 	Chapters []float64 `json:"chapters"` // where each chapter starts, in seconds from the title's start
-	// Refs are the commands of the disc that open the title: of its menus' buttons, and of its program chains
-	Refs []TitleRef `json:"-"`
 	// Spans are where each chapter's video is in the image: its first and last byte (for a frame of it)
 	Spans [][2]int64 `json:"-"`
-}
-
-// TitleRef is one command that opens a title.
-type TitleRef struct {
-	Button bool // a menu button's (else a program chain's: before, after or in a cell)
-	// Hidden: a button that no arrow leads to (and the menu does not start on), or a tiny one
-	Hidden bool
 }
 
 // DVDVideo is the picture of a title set.
@@ -93,30 +84,6 @@ func (l *DVDLayout) MainTitle() int {
 		}
 	}
 	return n
-}
-
-// Why a title looks like an easter egg: a title of two seconds or more that no command of the disc opens, or that
-// only hidden buttons open (see TitleRef). It is a guess: a disc can open a title in ways this does not follow
-// (a register set by a button and read by another chain, for one), and a leftover title is not always a hidden one.
-const (
-	EggUnreferenced = "unreferenced"
-	EggHiddenButton = "hidden_button"
-)
-
-// Egg is why title t looks like an easter egg, or "" (see EggUnreferenced).
-func (l *DVDLayout) Egg(t *DVDTitle) string {
-	if l == nil || !l.MenusRead || t.Duration < 2 {
-		return ""
-	}
-	if len(t.Refs) == 0 {
-		return EggUnreferenced
-	}
-	for _, r := range t.Refs {
-		if !r.Button || !r.Hidden {
-			return ""
-		}
-	}
-	return EggHiddenButton
 }
 
 // EpisodeTitles are the titles of a series disc that look like its episodes, in the disc's order: those whose

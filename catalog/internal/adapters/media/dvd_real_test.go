@@ -17,10 +17,10 @@ func TestRealDVD(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := json.MarshalIndent(l, "", " ")
-	t.Logf("%s\nmain: %d, menus read: %v", out, l.MainTitle(), l.MenusRead)
+	t.Logf("%s\nmain: %d", out, l.MainTitle())
 	for i := range l.Titles {
 		ti := &l.Titles[i]
-		t.Logf("title %d: %.0f s, refs %+v, egg %q, spans %v", ti.N, ti.Duration, ti.Refs, l.Egg(ti), ti.Spans)
+		t.Logf("title %d: %.0f s, spans %v", ti.N, ti.Duration, ti.Spans)
 	}
 	t.Logf("episodes: %v", l.EpisodeTitles(0))
 }
