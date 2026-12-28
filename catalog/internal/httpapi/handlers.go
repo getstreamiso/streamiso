@@ -188,6 +188,41 @@ func (s *Server) handleMetaPut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, view)
 }
 
+// handleCollectionNew makes a collection of the discs given, {"name", "discs": [ids]}. Gives {"key"}, its key.
+func (s *Server) handleCollectionNew(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	list, _ := payload["discs"].([]any)
+	ids := make([]string, 0, len(list))
+	for _, id := range list {
+		ids = append(ids, compat.Str(id))
+	}
+	key, discs, err := s.library.CreateCollection(userOf(r), compat.StrOr(payload["name"], ""), ids)
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	for _, d := range discs {
+		s.record(r, domain.ActivityEdit, d, "")
+	}
+	writeJSON(w, 200, map[string]any{"key": key})
+}
+
+// handleCollectionDelete undoes a collection; its discs stay in the library.
+func (s *Server) handleCollectionDelete(w http.ResponseWriter, r *http.Request) {
+	changed, err := s.library.DeleteCollection(userOf(r), r.PathValue("key"))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	for _, d := range changed {
+		s.record(r, domain.ActivityEdit, d, "")
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 // handleCollection names a collection and says its films, {"name", "discs": [ids]}, or with {"reset": true} leaves it
 // as TMDB says. Gives {"key"}, the collection's from now on ("" when it is no more).
 func (s *Server) handleCollection(w http.ResponseWriter, r *http.Request) {
@@ -363,7 +398,7 @@ func (s *Server) handleMatch(w http.ResponseWriter, r *http.Request) {
 	if cover && got {
 		s.library.DeleteCover(d) // an uploaded cover would hide the new one
 	}
-	if err := s.library.ForgetDetails(d); err != nil {
+	if err := s.library.ForgetDetails(d, payload); err != nil {
 		panic(err)
 	}
 	s.record(r, domain.ActivityMatch, d, "")

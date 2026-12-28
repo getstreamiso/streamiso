@@ -108,11 +108,18 @@ func (l *Library) resumeView(d *domain.Disc, uid int64) any {
 	return out
 }
 
+// autoParts is a disc's name, season and disc number before the user's edits: those of the match picked for it (see
+// Metadata.Match) over what its name says.
+func autoParts(d *domain.Disc, meta map[string]any) (name string, season, disc any) {
+	name, season, disc = domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+	return name, compat.FirstNotNil(meta["picked_season"], season), compat.FirstNotNil(meta["picked_disc"], disc)
+}
+
 // ShownTitle is the title the user sees: their own, or the one found.
 func (l *Library) ShownTitle(d *domain.Disc) any {
 	rec := libRec(l.lib.Load(), d.FP)
 	// The name, then the season and disc spelled out: "Friends – Season 1, Disc 2"
-	name, season, disc := domain.AutoParts(d, domain.LocalizedTitle(d, l.meta.Read(d.ID)))
+	name, season, disc := autoParts(d, l.meta.Read(d.ID))
 	if compat.Truthy(rec["title"]) {
 		name = compat.Str(rec["title"])
 		if domain.SplitTitle(name).Named {
@@ -162,7 +169,7 @@ func (l *Library) artURL(d *domain.Disc, name string) any {
 func (l *Library) Shown(d *domain.Disc) map[string]any {
 	meta := l.meta.Read(d.ID)
 	ov := libRec(l.lib.Load(), d.FP)
-	name, season, disc := domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+	name, season, disc := autoParts(d, meta)
 	year := yearAuto(d, meta)
 	for k, v := range map[string]*any{"season": &season, "disc": &disc, "year": &year} {
 		if o, ok := ov[k]; ok && o != nil {
@@ -196,7 +203,7 @@ func (l *Library) DiscView(d *domain.Disc, lib map[string]any, uid int64, own Ow
 	}
 	aliases := l.metadata.GenreAliases()
 	// "Friends S01 D2" shows as Friends, with season 1 and disc 2 filled in (the user's edits still win)
-	name, autoSeason, autoDisc := domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+	name, autoSeason, autoDisc := autoParts(d, meta)
 	auto := map[string]any{
 		"title":    name,
 		"year":     yearAuto(d, meta),
@@ -472,17 +479,28 @@ func (l *Library) SaveEdits(d *domain.Disc, payload map[string]any, uid int64) (
 }
 
 // ForgetDetails drops the edits of a disc's title, year, genres and synopsis, so those found online show: a
-// match chosen by hand replaces them. The sort title, season, disc number and cover setting stay.
-func (l *Library) ForgetDetails(d *domain.Disc) error {
+// match chosen by hand replaces them. The sort title and cover setting stay, and the season and disc number too
+// unless the match came with them (see Metadata.Match).
+func (l *Library) ForgetDetails(d *domain.Disc, match map[string]any) error {
 	l.lib.Lock()
 	defer l.lib.Unlock()
 	lib := l.lib.Load()
 	rec, _ := lib[d.FP].(map[string]any)
+	picked := map[string]any{}
+	if d.Kind != "cd" {
+		var err error
+		if picked, err = pickedNumbers(match); err != nil {
+			return err
+		}
+	}
 	if rec == nil {
 		return nil
 	}
 	rec = compat.CopyMap(rec)
 	for _, k := range []string{"title", "year", "genres", "synopsis"} {
+		delete(rec, k)
+	}
+	for k := range picked {
 		delete(rec, k)
 	}
 	if len(rec) > 0 {

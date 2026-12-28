@@ -14,7 +14,7 @@ import (
 
 // seasonAndDisc are a disc's season and disc number as DiscView gives them: the edits over what its name says.
 func seasonAndDisc(d *domain.Disc, meta, rec map[string]any) (season, disc any) {
-	_, season, disc = domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+	_, season, disc = autoParts(d, meta)
 	if v, ok := rec["season"]; ok && v != nil {
 		season = v
 	}
