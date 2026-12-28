@@ -115,6 +115,7 @@ The server does the work that an old DVD player would do, and any screen with a 
   (see [DLNA](#dlna))
 
 **Setup**
+- Video encoded on the server's Intel graphics chip when there is one ([Graphics chip](#graphics-chip)), else on the CPU
 - Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
 - Libraries chosen in the app, as in Jellyfin: a name, a kind (DVDs and Blu-rays, or audio CDs) and folders picked in a folder browser
 
@@ -456,7 +457,8 @@ size with square pixels: a 16:9 NTSC DVD goes out as 854x480, a 4:3 one as 640x4
 | Bit rate | `4000` | Video bit rate in kbit/s. Raise it if fast scenes show blocks or blur |
 | Largest picture for Blu-rays | by CPU | The catalog sets it when a Blu-ray opens, and goes back to the other size for any other disc, through the player's admin calls. The first start picks `1920x1080` with 8 CPU threads or more, `1280x720` with 4, else the size of the other discs. `1280x720` costs far less CPU |
 | Bit rate above 720 lines | `8000` | Video bit rate in kbit/s whenever the picture is taller than 720 lines (a Blu-ray at 1920x1080) |
-| Encoder threads | 4, or fewer CPU threads | Threads of the video encoder (x264), split between the discs playing |
+| Video encoding | Automatic | **Automatic**: the server's graphics chip when it works, else the CPU. **Graphics chip**: the same, and the screen shows in red when the chip is not used. **CPU**: always the CPU. The screen shows what was used last; see [Graphics chip](#graphics-chip) |
+| Encoder threads | 4, or fewer CPU threads | Threads of the video encoder on the CPU (x264), split between the discs playing |
 | Sessions | 2 | How many sessions the player offers, each playing one disc with its own player and encoder (1 to 8). More takes effect at once; fewer leaves the sessions playing past the new number until they are stopped |
 | Play the next disc by itself | on | When a DVD is played to its end, it is marked watched and the next disc of its season (or of the film) opens in the same session, at its first episode |
 | Frames between keyframes | `0` | `0` is one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
@@ -467,6 +469,47 @@ The catalog hands these to the player in `state/settings.json`; the player takes
 **Codec and CPU.** The stream is H.264, which TVs, phones and browsers decode in hardware. Nothing is encoded while
 nobody watches. With a DVD playing, the player used about one core of an 8-thread laptop (decoding, deinterlacing and
 encoding); with a disc open and nobody watching, under a tenth of one.
+
+### Graphics chip
+
+An Intel graphics chip (the one inside most Intel processors) can encode the video in the CPU's place, which matters
+most for Blu-rays on a small server. On a Pentium J5040 with a Blu-ray sent at 576 lines, the pictures that came late
+fell from about 50 to 4 in 15 seconds. Decoding the disc stays on the CPU.
+
+**With this repository's `docker-compose.yml` there is nothing to do.** The driver is in the player's image, the
+compose file hands it the chip, and the player tests it when it starts. A server without a chip starts all the same
+and encodes on the CPU.
+
+What it needs:
+
+- An Intel processor with graphics of the 8th generation (Broadwell, 2014) or later. It was tested on one chip only, a
+  UHD Graphics 605 (Gemini Lake). Chips of AMD and NVIDIA are not supported: the CPU encodes.
+- Docker on Linux. Docker Desktop on Windows and macOS does not give containers the chip.
+- The chip's device on the server: `ls /dev/dri` must list a `renderD128` (or another `renderD…`). If it does not, the
+  graphics may be off in the BIOS, or the server is a virtual machine that was not given the chip.
+
+**A compose file from before this** needs these lines in the `player` service, then `docker compose up -d`:
+
+```yaml
+    volumes:
+      # ...the ones already there, and:
+      - "/dev/dri:/dev/dri"
+    device_cgroup_rules:
+      - "c 226:* rmw"
+```
+
+Both parts are needed: the first shows the chip to the player, the second lets the player open it. (`devices: ["/dev/dri"]`
+does the same as the two, but then the player does not start on a server without a chip.)
+
+**To check it,** open a disc, then Settings > Video quality: under **Video encoding** it says what was used last. If the
+chip does not work, the reason is in Settings > Logs, on the player's line that starts with `graphics chip:`
+
+| Line in the log | What it means |
+|---|---|
+| `/dev/dri/renderD128 encodes the video` | It works |
+| `no /dev/dri in the container` | The compose file does not hand over the chip, or the server has none |
+| `cannot encode, the CPU does: …` | The player sees the chip and cannot use it: `device_cgroup_rules` is missing, or the chip is too old or not Intel's |
+| `failed while encoding` | It stopped during a disc, which went on with the CPU. The next disc tries the chip again |
 
 **Plain video (HLS) for old TVs.** Some TVs cannot use WebRTC at all: LG's webOS 3 TVs (2016–2017, and monitor TVs
 such as the 24TL520S) only have DTLS 1.0, and the player requires DTLS 1.2. For them the server also offers the same

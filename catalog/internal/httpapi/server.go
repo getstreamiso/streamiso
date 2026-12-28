@@ -40,6 +40,8 @@ type Server struct {
 	backups   *backups
 	playerLog func() ([]logbook.Line, error)
 	music     *app.Music
+	// what the player encodes with (settings.go)
+	playerEncoder func() (gpu, inUse string)
 	// DLNA (dlna.go)
 	dlnaPlayer *app.DLNAPlayer
 }

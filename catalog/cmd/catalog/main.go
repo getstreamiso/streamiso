@@ -242,6 +242,7 @@ func main() {
 	api.UseTasks(tasks)
 	api.UseActivity(activity)
 	api.UseDashboard(book, started)
+	api.UsePlayerEncoder(store.Encoder)
 	api.UsePlayerLog(playerapi.New("", cfg.PlayerInternalURL, admin).Log)
 	api.UseMusic(musicPages)
 	api.UseDLNA(app.NewDLNAPlayer(sessions, library))

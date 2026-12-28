@@ -196,7 +196,8 @@ The settings live in the database, and change only from the settings screen or t
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
 | `stream_fps` | Frames per second, 10 to 60 |
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
-| `encoder_threads`, `stream_keyint` | Encoder threads (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
+| `video_encoder` | What encodes the video, one of `choices.video_encoder`: `auto` (the default) and `gpu` use the server's graphics chip when it works, else the CPU; `cpu` is always the CPU. Beside `settings`, the answer has `encoder`: `gpu` is what the player found of the chip (`ok`, `failed`, `none`: the container has no device, `off`: not looked for) and `in_use` what encoded last (`gpu`, `cpu`); both are empty while the player has not said |
+| `encoder_threads`, `stream_keyint` | Encoder threads on the CPU (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |
 | `player_sessions` | How many sessions the player offers (1 to 8), each playing one disc; the encoder threads are split between the sessions playing |
 | `autoplay_next` | `true` (the default): a DVD played to its end is marked watched for whoever opened it, and the next disc of its season (else the next season's first, or a film's next disc) opens in the same session, at its first episode (or where it was left) |
 | `h264_profile` | One of `choices.h264_profile` |

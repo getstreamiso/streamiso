@@ -23,6 +23,11 @@ services:
       - "state:/state:ro"
       - "hls:/hls"
       - "player-info:/info"
+      # The graphics chip, to encode the video with far less CPU (Intel, on Linux). Without one the player starts
+      # all the same and the CPU encodes. See "Graphics chip" in StreamISO's README.
+      - "/dev/dri:/dev/dri"
+    device_cgroup_rules:
+      - "c 226:* rmw" # lets the player open the devices of /dev/dri
 
   # The library, the web page and the API (see catalog/README.md)
   catalog:
