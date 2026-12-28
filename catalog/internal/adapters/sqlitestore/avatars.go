@@ -42,11 +42,11 @@ func (s *Store) ListAvatars() ([]domain.Avatar, error) {
 
 // Avatar is one avatar of the gallery, or nil.
 func (s *Store) Avatar(id string) (*domain.Avatar, error) {
-	return scanAvatar(s.db.QueryRow("SELECT "+avatarCols+" FROM avatars WHERE id = ?", id))
+	return scanAvatar(s.db.QueryRow("SELECT "+avatarCols+" FROM avatars WHERE id = ? ORDER BY origin LIMIT 1", id))
 }
 
-// ReplaceAvatars makes list a title's avatars (origin's). Those it had and no longer has go, but for the ones a user
-// chose, which stay in the gallery.
+// ReplaceAvatars makes list a title's avatars (origin's); the other titles keep theirs, the same actors included.
+// Those it had and no longer has go, but for the ones a user chose that no other title has, which stay in the gallery.
 func (s *Store) ReplaceAvatars(origin string, list []domain.Avatar) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -57,12 +57,13 @@ func (s *Store) ReplaceAvatars(origin string, list []domain.Avatar) error {
 	for _, a := range list {
 		keep[a.ID] = true
 		if _, err := tx.Exec("INSERT INTO avatars ("+avatarCols+") VALUES (?, ?, ?, ?, ?, ?) "+
-			"ON CONFLICT (id) DO UPDATE SET name = excluded.name, role = excluded.role, title = excluded.title, "+
-			"origin = excluded.origin, ord = excluded.ord", a.ID, a.Name, a.Role, a.Title, origin, a.Order); err != nil {
+			"ON CONFLICT (id, origin) DO UPDATE SET name = excluded.name, role = excluded.role, title = excluded.title, "+
+			"ord = excluded.ord", a.ID, a.Name, a.Role, a.Title, origin, a.Order); err != nil {
 			return err
 		}
 	}
-	rows, err := tx.Query("SELECT id FROM avatars WHERE origin = ? AND id NOT IN (SELECT avatar FROM users)", origin)
+	rows, err := tx.Query("SELECT id FROM avatars WHERE origin = ? AND (id NOT IN (SELECT avatar FROM users) "+
+		"OR id IN (SELECT id FROM avatars WHERE origin <> ?))", origin, origin)
 	if err != nil {
 		return err
 	}
@@ -82,7 +83,7 @@ func (s *Store) ReplaceAvatars(origin string, list []domain.Avatar) error {
 		return err
 	}
 	for _, id := range gone {
-		if _, err := tx.Exec("DELETE FROM avatars WHERE id = ?", id); err != nil {
+		if _, err := tx.Exec("DELETE FROM avatars WHERE id = ? AND origin = ?", id, origin); err != nil {
 			return err
 		}
 	}

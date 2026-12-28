@@ -161,6 +161,7 @@ type TitleRef struct {
 	Kind          string // "movie" or "tv" (TMDB's)
 	TMDBID        string
 	TVDBID        string // a series' TVDB id, from TMDB; "" when unknown
+	IMDBID        string // "tt0046183"; "" when unknown
 	Title         string // in English
 	OriginalTitle string
 	Year          string
@@ -171,6 +172,7 @@ type Character struct {
 	Key   string // the source's id for it (digits and lower-case letters)
 	Name  string // "" when the source names none
 	Image string // the picture's absolute address
+	Actor string // who plays it; "" when the source does not say
 }
 
 // CharacterSource finds the main characters of a title, with their pictures (TVDB, fanart.tv, AniList), at most

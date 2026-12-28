@@ -114,11 +114,13 @@ so the link does not leak to the sites it loads from.
 ### Avatars
 
 The gallery a user picks an avatar from, made by the `avatars` task from the films and series of the library that
-TMDB matched, at most 8 a title. A film or series with actors gives its first actors with a photo (TMDB). A cartoon
-(TMDB's genre Animation) gives its main characters, never its voice actors: for an anime (original language Japanese)
-AniList's main characters, and for a series TVDB's regular characters (featured first; needs `tvdb_key`) and
-fanart.tv's character art (the most liked 4, with no names; needs `fanart_key`), in the order of
-`source_order.characters` (AniList is asked for anime only). Pictures are downloaded once. A
+TMDB matched, at most 8 a title: its main characters. They are TVDB's regular characters (featured first; needs
+`tvdb_key`) and, for a cartoon (TMDB's genre Animation), fanart.tv's character art of a series (the most liked 4, with
+no names; needs `fanart_key`) and AniList's main characters of an anime (original language Japanese), in the order of
+`source_order.characters`. In a film or series with actors, the characters with no picture there are filled in from
+the first of the cast with a photo (TMDB); `name` is the actor and `role` the character (empty when they are themselves),
+whichever the picture is. A cartoon never gives its voice actors. Pictures are downloaded once. An
+actor of several titles is under each of them, with the same `id` and the role in that title. A
 title that leaves the library takes its avatars with it, but for those a user chose.
 
 ```json
@@ -185,7 +187,7 @@ The settings live in the database, and change only from the settings screen or t
 | Field | Meaning |
 |---|---|
 | `tmdb_key`, `tmdb_language` | TMDB API key (DVD lookups) and the language of titles, synopses and genres |
-| `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: a series' synopsis and episodes, and the characters of cartoon series, for the avatars |
+| `tvdb_key`, `tvdb_pin` | TVDB API key, and a subscriber's PIN for a key that needs one: a series' synopsis and episodes, and the characters of films and series, for the avatars |
 | `fanart_key` | fanart.tv API key: the character art of cartoon series, for the avatars, and the disc page's logos and backdrops |
 | `omdb_key` | OMDb API key: the disc page's IMDb, Rotten Tomatoes and Metacritic ratings |
 | `source_order` | The order the data sources are asked in, a list for each kind of data: `details` (a series' synopsis and runtime: `tmdb`, `tvdb`; `tmdb` must stay), `episodes` (`tmdb`, `tvdb`), `logos` (`fanart`, `tmdb`), `backdrops` (`tmdb`, `fanart`), `characters` (`anilist`, `tvdb`, `fanart`). The first that has a value gives it; one left out is not asked. `choices.source_order` lists each list's sources in their default order |

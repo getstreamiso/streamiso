@@ -85,7 +85,7 @@ func TestTVDB(t *testing.T) {
 	defer srv.Close()
 	tv := &TVDB{API: srv.URL, Artwork: "https://art", Key: func() string { return "k" }, PIN: func() string { return "1234" }}
 	if c, err := tv.Characters(ports.TitleRef{Kind: "movie", TVDBID: "1"}); c != nil || err != nil || logins != 0 {
-		t.Fatal("a film is not asked for")
+		t.Fatal("a film with no id known is not asked for")
 	}
 	got, err := tv.Characters(ports.TitleRef{Kind: "tv", TVDBID: "71663"})
 	if err != nil || keys(got) != "2=Marge Simpson,1=Homer Simpson,3=Lisa Simpson" {
@@ -96,6 +96,44 @@ func TestTVDB(t *testing.T) {
 	}
 	if c, err := tv.Characters(ports.TitleRef{Kind: "tv", TVDBID: "999"}); c != nil || err != nil {
 		t.Errorf("unknown series: %v %v", c, err)
+	}
+}
+
+func TestTVDBFilm(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			w.Write([]byte(`{"data": {"token": "tok"}}`))
+		case "/search/remoteid/tt0046183", "/search/remoteid/10693":
+			w.Write([]byte(`{"data": [{"series": {"id": 5}}, {"movie": {"id": 238, "name": "Peter Pan"}}]}`))
+		case "/search/remoteid/77":
+			w.Write([]byte(`{"data": [{"movie": {"id": 238}}]}`))
+		case "/search/remoteid/tt1":
+			w.Write([]byte(`{"data": null}`))
+		case "/movies/238/extended":
+			w.Write([]byte(`{"data": {"remoteIds": [{"id": "77", "sourceName": "Official Website"}, {"id": "10693", "sourceName": "TheMovieDB.com"}],
+				"characters": [
+				{"id": 1, "name": "Peter Pan (voice)", "image": "/peter.jpg", "sort": 1, "peopleType": "Actor"},
+				{"id": 2, "name": "Mermaid (Voice, uncredited)", "image": "/mermaid.jpg", "sort": 2, "peopleType": "Actor"},
+				{"id": 3, "name": "Wendy (Darling)", "image": "/wendy.jpg", "sort": 3, "peopleType": "Actor"},
+				{"id": 4, "name": "", "image": "/director.jpg", "peopleType": "Director"}]}}`))
+		default:
+			t.Errorf("asked %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	tv := &TVDB{API: srv.URL, Artwork: "https://art", Key: func() string { return "k" }, PIN: func() string { return "" }}
+	all := "1=Peter Pan,2=Mermaid,3=Wendy (Darling)"
+	for _, c := range []struct{ imdb, tmdb, want string }{
+		{"tt0046183", "10693", all}, {"", "10693", all},
+		{"", "77", ""}, // the same number on another site
+		{"tt1", "10693", ""},
+	} {
+		got, err := tv.Characters(ports.TitleRef{Kind: "movie", IMDBID: c.imdb, TMDBID: c.tmdb})
+		if err != nil || keys(got) != c.want {
+			t.Errorf("%+v: %v %v", c, keys(got), err)
+		}
 	}
 }
 

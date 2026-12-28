@@ -72,3 +72,49 @@ func TestAvatars(t *testing.T) {
 		t.Fatalf("no longer chosen: %v", got)
 	}
 }
+
+func TestAvatarOfTwoTitles(t *testing.T) {
+	s := open(t, files(t))
+	of := func(role, title string) []domain.Avatar {
+		return []domain.Avatar{{ID: "tmdb-213256", Name: "Xuxa", Role: role, Title: title}}
+	}
+	replace := func(origin string, list []domain.Avatar) {
+		t.Helper()
+		if err := s.ReplaceAvatars(origin, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles := func() []string {
+		t.Helper()
+		list, err := s.ListAvatars()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, a := range list {
+			out = append(out, a.Title+": "+a.Role)
+		}
+		return out
+	}
+	replace("movie:1", of("Maria", "Lua de Cristal"))
+	replace("movie:2", of("Super Xuxa", "Super Xuxa"))
+	replace("movie:1", of("Maria da Graca", "Lua de Cristal")) // again: changed, not repeated
+	if got := roles(); !slices.Equal(got, []string{"Lua de Cristal: Maria da Graca", "Super Xuxa: Super Xuxa"}) {
+		t.Fatalf("under both titles: %v", got)
+	}
+	u := &domain.User{Username: "bia", Name: "Bia", AllLibraries: true}
+	if err := s.CreateUser(u, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUserAvatar(u.ID, "tmdb-213256"); err != nil {
+		t.Fatal(err)
+	}
+	replace("movie:2", nil)
+	if got := roles(); !slices.Equal(got, []string{"Lua de Cristal: Maria da Graca"}) {
+		t.Errorf("a chosen one goes from a title while another has it: %v", got)
+	}
+	replace("movie:1", nil)
+	if got := roles(); len(got) != 1 {
+		t.Errorf("a chosen one's last stays: %v", got)
+	}
+}

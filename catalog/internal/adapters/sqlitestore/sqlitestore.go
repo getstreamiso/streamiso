@@ -229,6 +229,20 @@ var migrations = []string{
 		PRIMARY KEY (disc, title)
 	) STRICT;
 	CREATE TABLE segment_discs (disc TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT;`,
+	// 15: an avatar once for each of its titles: an actor of two films is under both
+	`CREATE TABLE avatars_new (
+		id     TEXT NOT NULL,
+		name   TEXT NOT NULL,
+		role   TEXT NOT NULL,
+		title  TEXT NOT NULL,
+		origin TEXT NOT NULL,
+		ord    INTEGER NOT NULL,
+		PRIMARY KEY (id, origin)
+	) STRICT;
+	INSERT INTO avatars_new (id, name, role, title, origin, ord) SELECT id, name, role, title, origin, ord FROM avatars;
+	DROP TABLE avatars;
+	ALTER TABLE avatars_new RENAME TO avatars;
+	CREATE INDEX avatars_origin ON avatars (origin);`,
 }
 
 func (s *Store) migrate() error {

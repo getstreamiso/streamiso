@@ -300,8 +300,8 @@ they reach as far back as it keeps ([API](docs/API.md#statistics)).
 |---|---|---|
 | [TMDB](https://www.themoviedb.org) | DVD covers, synopses, genres | Free API key (on the [settings screen](#settings-screen)) |
 | [MusicBrainz](https://musicbrainz.org) and [Cover Art Archive](https://coverartarchive.org) | CD album data and covers | None (MusicBrainz asks for a contact, also on the settings screen) |
-| [TheTVDB](https://thetvdb.com) | A series' synopsis and episodes (also in the DVD order), cartoon characters for the avatars | API key (and a subscriber's PIN for a key that needs one) |
-| [fanart.tv](https://fanart.tv) | Logos and backdrops, cartoon characters for the avatars | Free API key |
+| [TheTVDB](https://thetvdb.com) | A series' synopsis and episodes (also in the DVD order), the characters of films and series for the avatars | API key (and a subscriber's PIN for a key that needs one) |
+| [fanart.tv](https://fanart.tv) | Logos and backdrops, cartoon series' characters for the avatars | Free API key |
 | [OMDb](https://www.omdbapi.com) | IMDb, Rotten Tomatoes and Metacritic ratings | Free API key (1,000 requests a day) |
 | [AniList](https://anilist.co) | Anime characters for the avatars | None |
 
@@ -391,7 +391,7 @@ The rest is set in the browser, by an administrator: the account page (the butto
 | TMDB API key | empty | Enables automatic covers, synopses and genres for DVDs and Blu-rays |
 | Language of titles and synopses | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
 | Contact for MusicBrainz | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
-| TVDB API key and PIN | empty | A series' synopsis and episodes, and the characters of cartoon series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
+| TVDB API key and PIN | empty | A series' synopsis and episodes, and the characters of films and series, for the avatars. The PIN is a TVDB subscriber's, for a key that needs one |
 | Order of TVDB's episodes | As aired on TV | Or as on the DVDs, which box sets often follow when it differs (Firefly, for one) |
 | fanart.tv API key | empty | The character art of cartoon series, for the avatars, and sharper logos (and the backdrops TMDB lacks) on the disc page |
 | OMDb API key | empty | The IMDb, Rotten Tomatoes and Metacritic ratings on the disc page ([a free key](https://www.omdbapi.com/apikey.aspx) allows 1,000 requests a day) |
@@ -407,7 +407,7 @@ stays in the first list.
 | A season's episodes | TMDB, TVDB |
 | Logos | fanart.tv, TMDB |
 | Backdrops | TMDB, fanart.tv |
-| Avatars of cartoons | AniList (anime only), TVDB, fanart.tv |
+| Avatars | AniList (anime only), TVDB, fanart.tv |
 
 After a key, the TVDB order or the order of the sources changes, the details already found are fetched again in the
 background.
@@ -418,9 +418,10 @@ A **Kids** account sees, of those, only the films and series rated for 12 years 
 with no rating is hidden) and the CDs.
 
 **Avatars.** On the account page, each user picks an avatar, shown instead of their initial. The gallery is made by a
-scheduled task from the films and series of the library (at most 8 each): the first actors of a film or series with
-actors (TMDB), and the main characters of a cartoon, never its voice actors: AniList's for an anime (no key needed),
-TVDB's and fanart.tv's for a series (with their keys).
+scheduled task from the films and series of the library (at most 8 each), from their main characters: TVDB's, and
+for cartoons also fanart.tv's for a series (with their keys) and AniList's for an anime (no key needed). In a film or
+series with actors, a character with no picture there is shown by its actor's photo (TMDB); a cartoon never gives its
+voice actors.
 
 **Server names**
 
@@ -1000,7 +1001,7 @@ source and runs it as a separate program for the chapters' thumbnails.
 - [Neko](https://github.com/m1k1o/neko), which StreamISO streamed through before it had its own player
 - Album data from [MusicBrainz](https://musicbrainz.org) and covers from the [Cover Art Archive](https://coverartarchive.org).
 - This product uses the [TMDB](https://www.themoviedb.org) API but is not endorsed or certified by TMDB.
-- Avatars of cartoon characters: Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding missing information or [subscribing](https://thetvdb.com/subscribe). Character art from [fanart.tv](https://fanart.tv).
+- Avatars of characters: Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding missing information or [subscribing](https://thetvdb.com/subscribe). Character art from [fanart.tv](https://fanart.tv).
 - Anime characters from [AniList](https://anilist.co).
 - Logos and backdrops from [fanart.tv](https://fanart.tv); ratings from the [OMDb API](https://www.omdbapi.com).
 - Each source is credited again under the avatar gallery, when the gallery shows its pictures. TheTVDB, fanart.tv and OMDb need a key of the server's own admin; StreamISO ships none.
