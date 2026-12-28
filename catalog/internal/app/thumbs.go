@@ -1,7 +1,7 @@
 package app
 
 // Chapter thumbnails, made in the background: one still per chapter of a DVD's main title and one from the middle of
-// each of its other titles (its episodes, extras, easter eggs: their start is often an opening sequence). One at a time, after each scan for what is missing;
+// each of its other titles (its episodes and extras: their start is often an opening sequence). One at a time, after each scan for what is missing;
 // the disc whose page opens goes first. A still is kept with the disc's other images and never made again.
 
 import (

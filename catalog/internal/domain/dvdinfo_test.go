@@ -23,26 +23,6 @@ func TestFirstChapter(t *testing.T) {
 	}
 }
 
-func TestEgg(t *testing.T) {
-	l := &DVDLayout{MenusRead: true, Titles: []DVDTitle{
-		{N: 1, Duration: 5000, Refs: []TitleRef{{}}},
-		{N: 2, Duration: 60},
-		{N: 3, Duration: 90, Refs: []TitleRef{{Button: true, Hidden: true}}},
-		{N: 4, Duration: 90, Refs: []TitleRef{{Button: true, Hidden: true}, {Button: true}}},
-		{N: 5, Duration: 1},
-	}}
-	want := []string{"", EggUnreferenced, EggHiddenButton, "", ""}
-	for i, w := range want {
-		if got := l.Egg(&l.Titles[i]); got != w {
-			t.Errorf("title %d: %q, want %q", i+1, got, w)
-		}
-	}
-	l.MenusRead = false
-	if got := l.Egg(&l.Titles[1]); got != "" {
-		t.Errorf("an egg without the menus read: %q", got)
-	}
-}
-
 func TestEpisodeTitles(t *testing.T) {
 	ep := func(n, set int, d float64, chapters int) DVDTitle {
 		return DVDTitle{N: n, Set: set, Duration: d, Chapters: make([]float64, chapters)}

@@ -20,7 +20,4 @@ type DVDLayout struct {
 	TitleSets     []int          // the title set of each title, from title 1
 	Titles        []DVDTitle     // each title, from title 1 (see dvdinfo.go)
 	Sets          map[int]DVDSet // each title set's picture, sound and subtitles
-	// MenusRead: the commands of the menus and their buttons were read, so a title that none of them opens is one
-	// (see DVDTitle.Refs, Egg)
-	MenusRead bool
 }

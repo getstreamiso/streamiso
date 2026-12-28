@@ -154,7 +154,6 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 	}
 	timings := map[int]map[int]vtsTitle{}
 	videoAt := map[int]int64{} // where each title set's video (VTS_nn_1.VOB on) starts in the image, in sectors
-	vtsIFO := map[int][]byte{}
 	for _, n := range sets {
 		e, ok := findFile(files, fmt.Sprintf("VTS_%02d_0.IFO", n))
 		if !ok {
@@ -165,7 +164,6 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 			continue
 		}
 		if v, err := parseVTS(data, menuLanguage); err == nil {
-			vtsIFO[n] = data
 			videoAt[n] = int64(e.lba) + int64(u32(data, 0xC4))
 			for _, l := range v.menuLangs {
 				if !slices.Contains(layout.MenuLanguages, l) {
@@ -176,10 +174,8 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 			timings[n] = v.titles
 		}
 	}
-	local := map[[2]int]int{} // a title's number on the disc, by its title set and its number there
 	for i := range layout.Titles {
 		t := &layout.Titles[i]
-		local[[2]int{t.Set, inSet[i]}] = t.N
 		if tt, ok := timings[t.Set][inSet[i]]; ok {
 			t.Duration, t.Chapters = tt.duration, tt.chapters
 			for _, s := range tt.spans {
@@ -191,7 +187,6 @@ func ReadDVDLayout(path, menuLanguage string) (*domain.DVDLayout, error) {
 			}
 		}
 	}
-	readRefs(f, files, layout, vmg, vtsIFO, local)
 	return layout, nil
 }
 
