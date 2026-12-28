@@ -38,6 +38,7 @@ type Settings struct {
 	StreamFPS        int    `json:"stream_fps"`
 	StreamBitrate    int    `json:"stream_bitrate"` // kbit/s, pictures up to 720 lines
 	BlurayBitrate    int    `json:"bluray_bitrate"` // kbit/s, taller pictures
+	VideoEncoder     string `json:"video_encoder"`  // auto, gpu (the graphics chip) or cpu; the player goes to the CPU when the chip fails
 	EncoderThreads   int    `json:"encoder_threads"`
 	StreamKeyint     int    `json:"stream_keyint"`   // frames between keyframes; 0 is one a second
 	H264Profile      string `json:"h264_profile"`    // baseline (WebRTC's constrained baseline), main or high
@@ -145,6 +146,7 @@ func InFolder(root, p string) bool {
 // The choices the settings screen offers.
 var (
 	H264Profiles      = []string{"baseline", "main", "high"}
+	VideoEncoders     = []string{"auto", "gpu", "cpu"}
 	DeinterlaceModes  = []string{"yadif", "yadif2x", "blend", "bob", "linear", "discard", "mean", "x", "phosphor", "ivtc", "off"}
 	tmdbLanguageRE    = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 	discLanguageRE    = regexp.MustCompile(`^[a-z]{2,3}$`)
@@ -179,6 +181,7 @@ func DefaultSettings() Settings {
 		StreamFPS:        30,
 		StreamBitrate:    4000,
 		BlurayBitrate:    8000,
+		VideoEncoder:     "auto",
 		EncoderThreads:   4,
 		PlayerSessions:   2,
 		AutoplayNext:     true,
@@ -243,7 +246,7 @@ func (s Settings) Screens() (disc, bluray [2]int) {
 func (s Settings) ForPlayer() map[string]any {
 	return map[string]any{
 		"fps": s.StreamFPS, "bitrate": s.StreamBitrate, "bluray_bitrate": s.BlurayBitrate,
-		"threads": s.EncoderThreads, "keyint": s.StreamKeyint, "profile": s.H264Profile,
+		"encoder": s.VideoEncoder, "threads": s.EncoderThreads, "keyint": s.StreamKeyint, "profile": s.H264Profile,
 		"deinterlace": s.Deinterlace, "menu_language": s.DVDMenuLanguage, "audio_language": s.DVDAudioLanguage,
 		"subtitle_language": s.DVDSubtitleLanguage, "sessions": s.PlayerSessions,
 	}
@@ -358,6 +361,8 @@ func (s *Settings) Clean() error {
 	switch {
 	case !slices.Contains(H264Profiles, s.H264Profile):
 		return badSetting("h264_profile", "use baseline, main or high")
+	case !slices.Contains(VideoEncoders, s.VideoEncoder):
+		return badSetting("video_encoder", "use auto, gpu or cpu")
 	case !slices.Contains(DeinterlaceModes, s.Deinterlace):
 		return badSetting("deinterlace", "unknown mode")
 	}

@@ -129,6 +129,24 @@ func (st *State) BlurayTracks(iso string) (audio, subtitles []string, ok bool) {
 	return v.Audio, v.Subtitles, true
 }
 
+// Encoder reads encoder.json, which the player writes to the player-info volume. gpu is the graphics chip: "ok",
+// "failed", "none" (the container has no device) or "off" (the settings say the CPU). inUse is what the last disc's
+// video was encoded on: "gpu", "cpu" or "" for none yet. Both are "" with a player that does not write it.
+func (s *Store) Encoder() (gpu, inUse string) {
+	data, err := os.ReadFile(filepath.Join(s.cfg.PlayerInfoDir, "encoder.json"))
+	if err != nil {
+		return "", ""
+	}
+	var v struct {
+		GPU   string `json:"gpu"`
+		InUse string `json:"in_use"`
+	}
+	if json.Unmarshal(data, &v) != nil {
+		return "", ""
+	}
+	return v.GPU, v.InUse
+}
+
 // PlayerSettings is the ports.PlayerSettings of this store: STATE_DIR/settings.json, for every session.
 func (s *Store) PlayerSettings() *PlayerSettings { return (*PlayerSettings)(s) }
 

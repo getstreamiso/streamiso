@@ -54,6 +54,7 @@ func TestSettingsClean(t *testing.T) {
 		"stream_fps":         func(s *Settings) { s.StreamFPS = 0 },
 		"stream_bitrate":     func(s *Settings) { s.StreamBitrate = 100 },
 		"h264_profile":       func(s *Settings) { s.H264Profile = "extended" },
+		"video_encoder":      func(s *Settings) { s.VideoEncoder = "magic" },
 		"deinterlace":        func(s *Settings) { s.Deinterlace = "magic" },
 		"dvd_menu_language":  func(s *Settings) { s.DVDMenuLanguage = "pt-BR" },
 		"tmdb_key":           func(s *Settings) { s.TMDBKey = "a b" },

@@ -14,17 +14,26 @@ import (
 
 // The settings screen: administrators only.
 
-func settingsView(s domain.Settings) map[string]any {
+// UsePlayerEncoder gives the server how to read what the player found of the graphics chip, and what encodes now.
+func (s *Server) UsePlayerEncoder(read func() (gpu, inUse string)) { s.playerEncoder = read }
+
+// settingsView is the settings, the choices of those with a list, and what the player encodes the video with.
+func (s *Server) settingsView(v domain.Settings) map[string]any {
+	gpu, inUse := "", ""
+	if s.playerEncoder != nil {
+		gpu, inUse = s.playerEncoder()
+	}
 	return map[string]any{
-		"settings": s,
-		"choices": map[string]any{"h264_profile": domain.H264Profiles, "deinterlace": domain.DeinterlaceModes,
+		"settings": v,
+		"encoder":  map[string]any{"gpu": gpu, "in_use": inUse},
+		"choices": map[string]any{"h264_profile": domain.H264Profiles, "video_encoder": domain.VideoEncoders, "deinterlace": domain.DeinterlaceModes,
 			"library_kind": domain.LibraryKinds, "library_icon": domain.LibraryIcons,
 			"source_order": domain.SourceChoices, "tvdb_episode_order": domain.TVDBEpisodeOrders},
 	}
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, settingsView(s.settings.Get()))
+	writeJSON(w, 200, s.settingsView(s.settings.Get()))
 }
 
 // handleSettingsUpdate changes the settings the body names; the others stay.
@@ -43,7 +52,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(r, domain.ActivitySettings, nil, "")
-	writeJSON(w, 200, settingsView(cur))
+	writeJSON(w, 200, s.settingsView(cur))
 }
 
 // handleJellyfinTest checks a Jellyfin server's address before it is saved: {"url"} gives {"name", "version"}.

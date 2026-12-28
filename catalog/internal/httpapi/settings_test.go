@@ -67,6 +67,9 @@ func TestSettingsRoutes(t *testing.T) {
 	if code != 200 || !strings.Contains(body, `"stream_resolution":"1024x576"`) || !strings.Contains(body, `"choices"`) {
 		t.Fatalf("GET /api/settings: %d %s", code, body)
 	}
+	if !strings.Contains(body, `"encoder":{"gpu":"","in_use":""}`) {
+		t.Errorf("a player that says nothing of its encoder: %s", body)
+	}
 	if code, _, _ := call(h, "GET", "/api/settings", "", bia); code != 403 {
 		t.Errorf("a user who is not an administrator read the settings: %d", code)
 	}
@@ -118,6 +121,9 @@ func TestSettingsStartFromInitial(t *testing.T) {
 	got := s.Get()
 	if got.StreamFPS != 25 || got.Deinterlace != "yadif" || got.DVDAudioLanguage != "pt" {
 		t.Errorf("from the first settings, a bad value keeping its default: %+v", got)
+	}
+	if player.last["encoder"] != "auto" {
+		t.Errorf("the encoder handed to the player: %v", player.last["encoder"])
 	}
 	if store.saved == nil || player.last["fps"] != 25 || player.last["audio_language"] != "pt" {
 		t.Errorf("not stored, or not handed to the player: %v %v", store.saved, player.last)
