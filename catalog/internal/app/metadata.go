@@ -247,7 +247,12 @@ func resultYear(r map[string]any) string {
 
 // SearchTerms is what an automatic lookup of the disc searches for, or a manual one for query.
 func (m *Metadata) SearchTerms(d *domain.Disc, query string) domain.SearchTerms {
-	return domain.NewSearchTerms(d, query, libRec(m.lib.Load(), d.FP))
+	rec := libRec(m.lib.Load(), d.FP)
+	if season := m.meta.Read(d.ID)["picked_season"]; season != nil && rec["season"] == nil {
+		rec = compat.CopyMap(rec)
+		rec["season"] = season
+	}
+	return domain.NewSearchTerms(d, query, rec)
 }
 
 // tmdbLookup finds the disc's film or series. year filters films; tvYear only puts first a
@@ -378,12 +383,16 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 			log.Printf("WARNING: No season %s on TMDB for '%s': HTTP %d", compat.Str(season), terms.Title, h.Code)
 		} else {
 			episodes = tmdbEpisodes(data)
+			if year := compat.Slice(compat.StrOr(data["air_date"], ""), 4); year != "" && hit["season_year"] == true {
+				hit["tmdb_year"] = year
+			}
 			if compat.Truthy(data["poster_path"]) {
 				poster = compat.Str(data["poster_path"])
 				hit["season_poster"] = true
 			}
 		}
 	}
+	delete(hit, "season_year")
 	got := false
 	if cover && d.UserCover == "" && poster != "" {
 		var err error
@@ -428,6 +437,20 @@ func (m *Metadata) storeMatch(d *domain.Disc, hit map[string]any, terms domain.S
 // tmdbCandidates lists the TMDB films and series with a poster that the search terms find (from
 // the first query of TitleVariants that finds any), series first for a season disc.
 func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
+	out, err := m.tmdbSearch(terms, "")
+	if name, year := domain.LooseYear(terms.Title); err == nil && len(out) == 0 && year != "" {
+		// no title holds that number ("Blade Runner 2049"): it is a year, "Dracula 1992"
+		terms.Title, terms.Year = name, year
+		if out, err = m.tmdbSearch(terms, year); err == nil && len(out) == 0 {
+			terms.Year = nil
+			out, err = m.tmdbSearch(terms, "")
+		}
+	}
+	return out, err
+}
+
+// tmdbSearch is tmdbCandidates with the title as it is; tvYear filters the series, "" for any year.
+func (m *Metadata) tmdbSearch(terms domain.SearchTerms, tvYear string) ([]any, error) {
 	out := []any{}
 	seen := map[string]bool{}
 	kinds := []string{"movie", "tv"}
@@ -440,6 +463,9 @@ func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
 			params := [][2]string{{"query", v.Query}, lang(m.cfg().TMDBLanguage), {"include_adult", "false"}}
 			if compat.Truthy(terms.Year) && kind == "movie" {
 				params = append(params, [2]string{"year", compat.Str(terms.Year)})
+			}
+			if tvYear != "" && kind == "tv" {
+				params = append(params, [2]string{"first_air_date_year", tvYear})
 			}
 			data, err := m.movies.Get("/search/"+kind, params...)
 			if err != nil {
@@ -476,6 +502,40 @@ func (m *Metadata) tmdbCandidates(terms domain.SearchTerms) ([]any, error) {
 		out = out[:24]
 	}
 	return out, nil
+}
+
+// seasonsFrom is how many of the series found are asked for the season searched for.
+const seasonsFrom = 3
+
+// withSeasons puts before the matches the season that the search names ("Simpsons Season 6"), of the first series
+// that have it: the match of the series, with "season" and the season's own year, poster and overview.
+func (m *Metadata) withSeasons(matches []any, season int) ([]any, error) {
+	out := []any{}
+	asked := 0
+	for _, x := range matches {
+		s, _ := x.(map[string]any)
+		if s["tmdb_kind"] != "tv" {
+			continue
+		}
+		if asked++; asked > seasonsFrom {
+			break
+		}
+		data, err := m.movies.Get("/tv/"+compat.Str(s["tmdb_id"])+"/season/"+compat.Str(season), lang(m.cfg().TMDBLanguage))
+		if _, ok := isHTTPError(err); ok {
+			continue // the series has no such season
+		} else if err != nil {
+			return nil, err
+		}
+		one := compat.CopyMap(s)
+		one["season"] = season
+		if year := compat.Slice(compat.StrOr(data["air_date"], ""), 4); year != "" {
+			one["year"] = year
+		}
+		one["poster_path"] = compat.FirstTruthy(s["poster_path"], data["poster_path"])
+		one["overview"] = compat.FirstTruthy(s["overview"], data["overview"])
+		out = append(out, one)
+	}
+	return append(out, matches...), nil
 }
 
 // tmdbPosters lists every poster TMDB holds for a film or series (the season's first, for a
@@ -1032,8 +1092,19 @@ func (m *Metadata) Matches(d *domain.Disc, query string) (map[string]any, error)
 	if m.cfg().TMDBKey == "" {
 		return nil, errNoTMDB
 	}
+	query = domain.SeasonLast(query)
 	terms := m.SearchTerms(d, query)
 	matches, err := m.tmdbCandidates(terms)
+	if said := domain.SplitTitle(query); err == nil {
+		if said.DiscIn {
+			for _, x := range matches {
+				x.(map[string]any)["disc"] = said.Disc
+			}
+		}
+		if said.SeasonIn {
+			matches, err = m.withSeasons(matches, said.Season)
+		}
+	}
 	if err != nil {
 		return nil, failDetail(502, "search_failed", "Search failed: ", ErrText(err))
 	}
@@ -1041,6 +1112,8 @@ func (m *Metadata) Matches(d *domain.Disc, query string) (map[string]any, error)
 }
 
 // Match makes one of the Matches the disc's details: {"tmdb_kind", "tmdb_id"} for a DVD, {"mbid"} for a CD.
+// With "season" or "disc" the disc has that number from now on, as found, not as an edit of the user's: it is kept
+// with the details ("picked_season", "picked_disc"), and Library.ForgetDetails drops the edits of them.
 // With cover, its poster (or album cover) becomes the downloaded cover. It tells whether one did.
 func (m *Metadata) Match(d *domain.Disc, payload map[string]any, cover bool) (bool, error) {
 	if payload == nil {
@@ -1057,6 +1130,9 @@ func (m *Metadata) Match(d *domain.Disc, payload map[string]any, cover bool) (bo
 		}
 		var ok bool
 		if kind, tmdbID, ok = tmdbRef(payload); !ok {
+			return false, fail(400, "invalid_match", "Invalid choice")
+		}
+		if _, err := pickedNumbers(payload); err != nil {
 			return false, fail(400, "invalid_match", "Invalid choice")
 		}
 	}
@@ -1088,11 +1164,48 @@ func (m *Metadata) Match(d *domain.Disc, payload map[string]any, cover bool) (bo
 		return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
 	}
 	details["matched"] = byHand
-	got, err := m.storeMatch(d, details, m.SearchTerms(d, ""), true, cover)
+	rec := compat.CopyMap(libRec(m.lib.Load(), d.FP))
+	picked, _ := pickedNumbers(payload)
+	keepPicked(details, m.meta.Read(d.ID))
+	for k, v := range picked {
+		details["picked_"+k] = v
+		rec[k] = v
+	}
+	if rec["season"] == nil && details["picked_season"] != nil {
+		rec["season"] = details["picked_season"]
+	}
+	details["season_year"] = picked["season"] != nil // the season picked was listed with its own year
+	got, err := m.storeMatch(d, details, domain.NewSearchTerms(d, "", rec), true, cover)
 	if err != nil {
 		return false, failDetail(502, "match_failed", "Could not get the details: ", ErrText(err))
 	}
 	return got, nil
+}
+
+// keepPicked carries the season (to another series, not to a film) and the disc number picked before to a disc's new
+// details.
+func keepPicked(details, old map[string]any) {
+	if v := old["picked_season"]; v != nil && details["tmdb_kind"] == "tv" {
+		details["picked_season"] = v
+	}
+	if v := old["picked_disc"]; v != nil {
+		details["picked_disc"] = v
+	}
+}
+
+// pickedNumbers is the season and disc that came with a match picked; empty when none did.
+func pickedNumbers(payload map[string]any) (map[string]any, error) {
+	clean, err := domain.CleanMeta(map[string]any{"season": payload["season"], "disc": payload["disc"]})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, k := range []string{"season", "disc"} {
+		if clean[k] != nil {
+			out[k] = clean[k]
+		}
+	}
+	return out, nil
 }
 
 // tmdbRef reads a TMDB title of a request: {"tmdb_kind": "movie" or "tv", "tmdb_id": a whole number > 0}.
@@ -1197,6 +1310,7 @@ func (m *Metadata) SetPoster(d *domain.Disc, payload map[string]any) error {
 			if err != nil {
 				return nil, terms, failDetail(502, "poster_failed", "Could not get the poster: ", ErrText(err))
 			}
+			keepPicked(details, meta)
 			meta = details
 			meta["season"] = nil
 			if kind == "tv" {

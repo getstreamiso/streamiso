@@ -27,7 +27,7 @@ func (l *Library) placeOf(d *domain.Disc, lib map[string]any) (discPlace, bool) 
 	// the TMDB match, else (no TMDB key, or not found) the name, as the library groups a season's discs
 	p := discPlace{match: compat.Str(meta["tmdb_kind"]) + ":" + compat.Str(meta["tmdb_id"])}
 	if compat.Str(meta["tmdb_id"]) == "" {
-		name, _, _ := domain.AutoParts(d, domain.LocalizedTitle(d, meta))
+		name, _, _ := autoParts(d, meta)
 		if name = strings.ToLower(strings.TrimSpace(name)); name == "" {
 			return discPlace{}, false
 		}
@@ -109,7 +109,7 @@ func (l *Library) episodeParts(d *domain.Disc, layout *domain.DVDLayout) (titles
 		}
 	}
 	// a series disc TMDB did not match (by its name's season): its titles of about an episode's length
-	if _, season, _ := domain.AutoParts(d, domain.LocalizedTitle(d, l.meta.Read(d.ID))); season != nil {
+	if _, season, _ := autoParts(d, l.meta.Read(d.ID)); season != nil {
 		if found := layout.EpisodeTitles(0); len(found) > 1 {
 			for _, n := range found {
 				titles = append(titles, int64(n))

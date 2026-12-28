@@ -228,6 +228,70 @@ func TestSearchAsListsTheMatchesAndAppliesThePickedOne(t *testing.T) {
 	}
 }
 
+func TestSearchAsTakesASeasonADiscAndAYear(t *testing.T) {
+	tmdb := &fakeTMDB{answers: map[string]string{
+		"/search/tv": `{"results": [
+			{"id": 456, "name": "The Simpsons", "first_air_date": "1989-12-17", "poster_path": "/s.jpg", "overview": "A family."},
+			{"id": 7, "name": "The Simpsons Shorts", "first_air_date": "1987-04-19", "poster_path": "/x.jpg"}]}`,
+		"/search/movie":    `{"results": []}`,
+		"/tv/456/season/6": `{"air_date": "1994-09-04", "poster_path": "/s6.jpg", "overview": "The sixth."}`,
+		"/tv/456":          `{"id": 456, "name": "The Simpsons", "first_air_date": "1989-12-17", "poster_path": "/s.jpg", "overview": "A family."}`,
+	}}
+	m, meta, _ := newTestMetadata(tmdb, &fakeMusic{})
+	d := &domain.Disc{ID: "d1", FP: "f1", Kind: "dvd", Title: "DISC"}
+	for _, q := range []string{"Simpsons Season 6 Disc 2", "simpsons s6 d2", "Simpsons S06D02"} {
+		out, err := m.Matches(d, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matches := out["matches"].([]any)
+		if len(matches) != 3 {
+			t.Fatalf("%q: %v, want the season and the two series", q, matches)
+		}
+		if first := matches[0].(map[string]any); compat.Str(first["season"]) != "6" || compat.Str(first["disc"]) != "2" ||
+			first["year"] != "1994" || first["poster_path"] != "/s6.jpg" || first["overview"] != "The sixth." || first["title"] != "The Simpsons" {
+			t.Errorf("%q: the season %v", q, first)
+		}
+		if second := matches[1].(map[string]any); second["season"] != nil || second["year"] != "1989" {
+			t.Errorf("%q: the series %v", q, second)
+		}
+	}
+
+	pick := map[string]any{"tmdb_kind": "tv", "tmdb_id": json.Number("456"), "season": json.Number("6"), "disc": json.Number("2")}
+	if _, err := m.Match(d, pick, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := meta.Read("d1"); compat.Str(s["season"]) != "6" || compat.Str(s["season_checked"]) != "6" || s["poster_path"] != "/s6.jpg" ||
+		s["tmdb_year"] != "1994" || s["season_year"] != nil {
+		t.Errorf("stored %v", s)
+	}
+	lib := &memLib{lib: map[string]any{"f1": map[string]any{"title": "Mine", "sort_title": "Z", "season": json.Number("3")}}}
+	l := NewLibrary(lib, meta, nil, &memCovers{}, nil, nil)
+	if err := l.ForgetDetails(d, pick); err != nil {
+		t.Fatal(err)
+	}
+	if e := libRec(lib.Load(), "f1"); e["title"] != nil || e["sort_title"] != "Z" || e["season"] != nil {
+		t.Errorf("the edits %v", e)
+	}
+	if name, season, disc := autoParts(d, meta.Read("d1")); name != "The Simpsons" || compat.Str(season) != "6" || compat.Str(disc) != "2" {
+		t.Errorf("found: %q %v %v", name, season, disc)
+	}
+	if compat.Str(m.SearchTerms(d, "").DiscSeason) != "6" {
+		t.Error("the posters are not of the season picked")
+	}
+	// the series picked, with no season: the disc keeps the one picked before
+	if _, err := m.Match(d, map[string]any{"tmdb_kind": "tv", "tmdb_id": json.Number("456")}, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := meta.Read("d1"); compat.Str(s["picked_season"]) != "6" || compat.Str(s["picked_disc"]) != "2" || s["tmdb_year"] != "1989" {
+		t.Errorf("stored %v", s)
+	}
+	pick["season"] = "six"
+	if _, err := m.Match(d, pick, true); errCode(err) != "invalid_match" {
+		t.Errorf("a bad season: %v", err)
+	}
+}
+
 func TestSearchAsForACD(t *testing.T) {
 	music := &fakeMusic{albums: []ports.AlbumHit{
 		{MBID: "11111111-1111-1111-1111-111111111111", Title: "Kind of Blue", Artist: "Miles Davis", Year: "1959",

@@ -258,6 +258,14 @@ func FirstTruthy(def any, vals ...any) any {
 	return def
 }
 
+// FirstNotNil is a, or b when a is nil.
+func FirstNotNil(a, b any) any {
+	if a != nil {
+		return a
+	}
+	return b
+}
+
 func GetOr(m map[string]any, key string, def any) any {
 	if v, ok := m[key]; ok {
 		return v
