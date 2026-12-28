@@ -1,5 +1,5 @@
 // Package characters finds the main characters of a film or series, with their pictures, for the avatars' gallery
-// (ports.CharacterSource): AniList for anime (no key), TVDB for series (a key, and a subscriber's PIN for a key of
+// (ports.CharacterSource): AniList for anime (no key), TVDB for films and series (a key, and a subscriber's PIN for a key of
 // that kind), and fanart.tv's character art for series (a key). fanart.tv also gives the disc page's logos and
 // backdrops (ports.ArtSource). It also downloads the pictures (ports.Images).
 package characters
@@ -140,9 +140,9 @@ func (a *AniList) search(title string) ([]ports.Character, error) {
 	return out, nil
 }
 
-// ---------------------------------------------------------------------------------- TVDB (series)
+// ---------------------------------------------------------------------------------- TVDB (films and series)
 
-// TVDB asks TheTVDB's API (v4) for a series' characters: the regular cast's, featured first.
+// TVDB asks TheTVDB's API (v4) for a film's or series' characters: the regular cast's, featured first.
 type TVDB struct {
 	API     string // https://api4.thetvdb.com/v4
 	Artwork string // https://artworks.thetvdb.com, for pictures given by their path
@@ -209,11 +209,55 @@ func (t *TVDB) get(path string) ([]byte, error) {
 	}
 }
 
+var imdbRE = regexp.MustCompile(`^tt[0-9]+$`)
+
+// voiceRE is what TVDB writes after some characters' names: "Mr. Smee (voice)", "Mermaid (voice, uncredited)".
+var voiceRE = regexp.MustCompile(`(?i)\s*\((voice|uncredited)[^()]*\)\s*$`)
+
+// film is TVDB's id of a film (TMDB does not give it), found by its IMDb id, else by its TMDB id; "" when TVDB does
+// not have it. The TMDB id is only a number, which may be another film's on another site: check tells that the film's
+// own page has to say it.
+func (t *TVDB) film(ref ports.TitleRef) (id string, check bool, err error) {
+	remote := ref.IMDBID
+	if !imdbRE.MatchString(remote) {
+		if remote, check = ref.TMDBID, true; remote == "" {
+			return "", false, nil
+		}
+	}
+	data, err := t.get("/search/remoteid/" + url.PathEscape(remote))
+	if data == nil || err != nil {
+		return "", false, err
+	}
+	var r struct {
+		Data []struct {
+			Movie *struct {
+				ID any `json:"id"`
+			} `json:"movie"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return "", false, err
+	}
+	for _, x := range r.Data {
+		if x.Movie != nil {
+			return key(x.Movie.ID), check, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
-	if ref.Kind != "tv" || ref.TVDBID == "" {
+	path, check := "/series/"+url.PathEscape(ref.TVDBID), false
+	if ref.Kind == "movie" {
+		id, c, err := t.film(ref)
+		if id == "" || err != nil {
+			return nil, err
+		}
+		path, check = "/movies/"+id, c
+	} else if ref.Kind != "tv" || ref.TVDBID == "" {
 		return nil, nil
 	}
-	data, err := t.get("/series/" + url.PathEscape(ref.TVDBID) + "/extended?short=false")
+	data, err := t.get(path + "/extended?short=false")
 	if data == nil || err != nil {
 		return nil, err
 	}
@@ -226,11 +270,25 @@ func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
 				IsFeatured bool   `json:"isFeatured"`
 				Sort       int    `json:"sort"`
 				PeopleType string `json:"peopleType"`
+				Person     string `json:"personName"`
 			} `json:"characters"`
+			RemoteIDs []struct {
+				ID     string `json:"id"`
+				Source string `json:"sourceName"`
+			} `json:"remoteIds"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, err
+	}
+	if check {
+		same := false
+		for _, x := range r.Data.RemoteIDs {
+			same = same || x.ID == ref.TMDBID && strings.HasPrefix(x.Source, "TheMovieDB")
+		}
+		if !same {
+			return nil, nil // another film
+		}
 	}
 	cast := r.Data.Characters[:0]
 	for _, c := range r.Data.Characters {
@@ -253,7 +311,7 @@ func (t *TVDB) Characters(ref ports.TitleRef) ([]ports.Character, error) {
 		if !strings.HasPrefix(img, "http") {
 			continue
 		}
-		out = add(out, ports.Character{Key: key(c.ID), Name: c.Name, Image: img})
+		out = add(out, ports.Character{Key: key(c.ID), Name: voiceRE.ReplaceAllString(c.Name, ""), Image: img, Actor: c.Person})
 	}
 	return out, nil
 }

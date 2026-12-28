@@ -11,7 +11,7 @@ type SourceOrder struct {
 	Episodes   []string `json:"episodes"`   // a season's episodes: "tmdb", "tvdb"
 	Logos      []string `json:"logos"`      // "fanart", "tmdb"
 	Backdrops  []string `json:"backdrops"`  // "tmdb", "fanart"
-	Characters []string `json:"characters"` // the avatars of cartoons: "anilist" (anime only), "tvdb", "fanart"
+	Characters []string `json:"characters"` // the avatars: "anilist" (anime only), "tvdb", "fanart"
 }
 
 // SourceChoices are the sources each list of SourceOrder may hold, in their default order.

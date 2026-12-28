@@ -1,12 +1,14 @@
 package app
 
 // The avatars: a gallery of pictures a user may take as theirs, made by a scheduled task from the films and series
-// of the library. A title with actors gives its first actors' photos (TMDB); a cartoon gives its main characters
-// (AniList for anime, TVDB and fanart.tv for series), never its voice actors.
+// of the library: each gives its main characters (TVDB's; for a cartoon also fanart.tv's and AniList's), and a title
+// with actors, for the characters with no picture there, the photos of who plays them (TMDB); a cartoon never gives its
+// voice actors.
 
 import (
 	"context"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -44,8 +46,17 @@ func NewAvatars(store ports.Avatars, movies ports.MovieDB, tmdb func() bool, met
 	return a
 }
 
-// List is the gallery, by title.
-func (a *Avatars) List() ([]domain.Avatar, error) { return a.store.ListAvatars() }
+// List is the gallery, by title: an actor is under each of their titles, once under films of the same name.
+func (a *Avatars) List() ([]domain.Avatar, error) {
+	list, err := a.store.ListAvatars()
+	seen := map[[2]string]bool{}
+	return slices.DeleteFunc(list, func(x domain.Avatar) bool {
+		k := [2]string{x.Title, x.ID}
+		again := seen[k]
+		seen[k] = true
+		return again
+	}), err
+}
 
 // Image is the file of an avatar's picture, or "".
 func (a *Avatars) Image(id string) string {
@@ -173,41 +184,28 @@ func (a *Avatars) title(t avatarTitle) ([]domain.Avatar, error) {
 		found = append(found, av)
 	}
 
-	if !slices.Contains(genres, tmdbAnimation) {
-		// Actors: the first of the cast with a photo.
-		for _, p := range objects(sub(r, credits)["cast"]) {
-			photo := compat.StrOr(p["profile_path"], "")
-			if photo == "" {
-				continue
-			}
-			role := compat.StrOr(p["character"], "")
-			if roles := objects(p["roles"]); len(roles) > 0 {
-				role = compat.StrOr(roles[0]["character"], "")
-			}
-			keep(domain.Avatar{ID: "tmdb-" + numKey(p["id"]), Name: compat.StrOr(p["name"], ""), Role: role},
-				func() ([]byte, error) { return a.movies.Image(photo, "w185") })
-		}
-		return found, nil
-	}
-
-	// A cartoon: its main characters, from the sources that know it.
+	cartoon := slices.Contains(genres, tmdbAnimation)
+	// Its main characters, from the sources that know it.
 	ref := ports.TitleRef{Kind: t.kind, TMDBID: t.id, TVDBID: numKey(sub(r, "external_ids")["tvdb_id"]),
+		IMDBID:        compat.StrOr(sub(r, "external_ids")["imdb_id"], ""),
 		Title:         compat.Str(compat.FirstTruthy("", r["title"], r["name"])),
 		OriginalTitle: compat.Str(compat.FirstTruthy("", r["original_title"], r["original_name"])),
 		Year:          resultYear(r)}
 	if !isDigits(ref.TVDBID) || ref.TVDBID == "0" {
 		ref.TVDBID = ""
 	}
-	// The settings' order; AniList only for an anime.
-	anime := compat.StrOr(r["original_language"], "") == "ja"
+	// The settings' order; AniList only for an anime, and for a title with actors only TVDB, which says who plays each
+	// character (fanart.tv's have no names: they would be the actors' again).
+	anime := cartoon && compat.StrOr(r["original_language"], "") == "ja"
 	var order []string
 	for _, name := range a.order() {
-		if name != "anilist" || anime {
+		if name == "tvdb" || cartoon && (name != "anilist" || anime) {
 			order = append(order, name)
 		}
 	}
 	var errs []string
 	asked := 0
+	there := map[string]bool{} // the characters and actors already in
 	for _, name := range order {
 		src := a.sources[name]
 		if src == nil || !src.Ready() || len(found) >= domain.MaxAvatarsPerTitle {
@@ -220,13 +218,55 @@ func (a *Avatars) title(t avatarTitle) ([]domain.Avatar, error) {
 			continue
 		}
 		for _, c := range list {
-			keep(domain.Avatar{ID: name + "-" + c.Key, Name: c.Name}, func() ([]byte, error) { return a.images.Fetch(c.Image) })
+			for _, n := range append(strings.Split(c.Name, "/"), c.Actor) {
+				there[domain.PlainName(n)] = true
+			}
+			av := domain.Avatar{ID: name + "-" + c.Key, Name: c.Name}
+			if !cartoon && c.Actor != "" { // so that a search for the actor finds the character
+				av.Name, av.Role = c.Actor, roleOf(c.Name)
+			}
+			keep(av, func() ([]byte, error) { return a.images.Fetch(c.Image) })
 		}
 	}
 	if len(errs) > 0 && len(errs) == asked {
 		return nil, errFailed(strings.Join(errs, "; "))
 	}
+	if cartoon {
+		return found, nil // never its voice actors
+	}
+
+	// The characters no source has a picture of: the first of the cast, by the actors' photos.
+	there[""] = false
+	for _, p := range objects(sub(r, credits)["cast"]) {
+		photo, name := compat.StrOr(p["profile_path"], ""), compat.StrOr(p["name"], "")
+		role := compat.StrOr(p["character"], "")
+		if roles := objects(p["roles"]); len(roles) > 0 {
+			role = compat.StrOr(roles[0]["character"], "")
+		}
+		role = roleOf(role)
+		if photo == "" || there[domain.PlainName(name)] || slices.ContainsFunc(strings.Split(role, "/"), func(x string) bool { return there[domain.PlainName(x)] }) {
+			continue
+		}
+		keep(domain.Avatar{ID: "tmdb-" + numKey(p["id"]), Name: name, Role: role},
+			func() ([]byte, error) { return a.movies.Image(photo, "w185") })
+	}
 	return found, nil
+}
+
+// roleNoteRE is what TMDB writes after some roles: "Maria (uncredited)", "Neo (voice)"; selfRE, the role of who is
+// themselves.
+var (
+	roleNoteRE = regexp.MustCompile(`(?i)\s*\((voice|uncredited|archive)[^()]*\)`)
+	selfRE     = regexp.MustCompile(`(?i)^(self|himself|herself|themselves)\b`)
+)
+
+// roleOf is a role as shown: with no notes, and "" for who is themselves (in a concert, say).
+func roleOf(role string) string {
+	role = strings.TrimSpace(roleNoteRE.ReplaceAllString(role, ""))
+	if selfRE.MatchString(role) {
+		return ""
+	}
+	return role
 }
 
 // sub is m[key] as an object (empty when it is not one).

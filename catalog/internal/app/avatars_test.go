@@ -123,19 +123,10 @@ func TestAvatarsTask(t *testing.T) {
 		"s2": {"tmdb_kind": "tv", "tmdb_id": 456, "tmdb_title": "Os Simpsons"},
 		"a":  {"tmdb_kind": "tv", "tmdb_id": 12971, "tmdb_title": "Dragon Ball Z"},
 	}}
-	cast := ""
-	for i := 1; i <= 12; i++ {
-		photo := fmt.Sprintf(`"/p%d.jpg"`, i)
-		if i == 2 {
-			photo = "null" // no photo: left out
-		}
-		cast += fmt.Sprintf(`%s{"id": %d, "name": "Actor %d", "character": "Role %d", "profile_path": %s}`,
-			map[bool]string{true: "", false: ","}[i == 1], i, i, i, photo)
-	}
 	movies := &fakeTMDB{answers: map[string]string{
-		"/movie/603": `{"title": "The Matrix", "genres": [{"id": 28}], "credits": {"cast": [` + cast + `]}}`,
+		"/movie/603": `{"title": "The Matrix", "genres": [{"id": 28}], "credits": {"cast": [{"id": 1, "name": "Keanu Reeves", "character": "Self - Host", "profile_path": "/k.jpg"}]}}`,
 		"/tv/456": `{"name": "The Simpsons", "original_name": "The Simpsons", "original_language": "en",
-			"genres": [{"id": 16}, {"id": 35}], "external_ids": {"tvdb_id": 71663},
+			"genres": [{"id": 16}, {"id": 35}], "external_ids": {"tvdb_id": 71663, "imdb_id": "tt0096697"},
 			"aggregate_credits": {"cast": [{"id": 1, "name": "Dan Castellaneta", "profile_path": "/dan.jpg"}]}}`,
 		"/tv/12971": `{"name": "Dragon Ball Z", "original_name": "ドラゴンボールZ", "original_language": "ja",
 			"genres": [{"id": 16}], "external_ids": {"tvdb_id": null}}`,
@@ -162,22 +153,21 @@ func TestAvatarsTask(t *testing.T) {
 	}
 	list, _ := store.ListAvatars()
 	got := ids(list)
-	want := []string{"tmdb-1", "tmdb-3", "tmdb-4", "tmdb-5", "tmdb-6", "tmdb-7", "tmdb-8", "tmdb-9", // the film's first 8 with a photo
+	want := []string{"tmdb-1", // the film: its actor, as TVDB does not know it
 		"anilist-246",      // the anime: AniList's main characters
 		"tvdb-1", "tvdb-2"} // the cartoon: its characters, not its voice actor
 	if !slices.Equal(got, want) {
 		t.Fatalf("gallery %v, want %v", got, want)
 	}
-	if list[0].Name != "Actor 1" || list[0].Role != "Role 1" || list[0].Title != "Matrix" || list[0].Origin != "movie:603" {
-		t.Errorf("an actor: %+v", list[0])
+	if list[0].Name != "Keanu Reeves" || list[0].Role != "" {
+		t.Errorf("as himself: %+v", list[0])
 	}
-	if h := list[9]; h.Name != "Homer Simpson" || h.Title != "Os Simpsons" || h.Role != "" {
+	if h := list[2]; h.Name != "Homer Simpson" || h.Title != "Os Simpsons" || h.Role != "" {
 		t.Errorf("a character: %+v", h)
 	}
 	simpsons := slices.IndexFunc(tvdb.asked, func(r ports.TitleRef) bool { return r.TMDBID == "456" })
-	if len(tvdb.asked) != 2 || simpsons < 0 || tvdb.asked[simpsons].TVDBID != "71663" || tvdb.asked[simpsons].Title != "The Simpsons" ||
-		tvdb.asked[1-simpsons].TVDBID != "" {
-		t.Errorf("TVDB asked %+v", tvdb.asked) // asked for the anime too (after AniList), with no TVDB id
+	if len(tvdb.asked) != 3 || simpsons < 0 || tvdb.asked[simpsons].TVDBID != "71663" || tvdb.asked[simpsons].IMDBID != "tt0096697" || tvdb.asked[simpsons].Title != "The Simpsons" {
+		t.Errorf("TVDB asked %+v", tvdb.asked) // asked for the film and the anime too, with no TVDB id
 	}
 	if len(anilist.asked) != 1 || anilist.asked[0].OriginalTitle != "ドラゴンボールZ" {
 		t.Errorf("AniList asked %+v: only for the anime", anilist.asked)
@@ -228,4 +218,65 @@ func TestAvatarsTask(t *testing.T) {
 func isFailure(err error, status int) bool {
 	var f *Failure
 	return errors.As(err, &f) && f.Status == status
+}
+
+func TestAvatarsListSameName(t *testing.T) {
+	store := &memAvatars{}
+	store.ReplaceAvatars("movie:1", []domain.Avatar{{ID: "tmdb-1", Title: "Heidi"}})
+	store.ReplaceAvatars("movie:2", []domain.Avatar{{ID: "tmdb-1", Title: "Heidi"}, {ID: "tmdb-2", Title: "Heidi", Order: 1}})
+	store.ReplaceAvatars("movie:3", []domain.Avatar{{ID: "tmdb-1", Title: "Xuxa"}})
+	a := NewAvatars(store, nil, nil, nil, nil, nil, nil)
+	list, err := a.List()
+	if got := ids(list); err != nil || !slices.Equal(got, []string{"tmdb-1", "tmdb-2", "tmdb-1"}) {
+		t.Errorf("once under films of the same name, and under each other title: %v %v", got, err)
+	}
+}
+
+// A title with actors gives its characters, then who plays the ones with no picture; all its actors without TVDB.
+func TestAvatarsOfActors(t *testing.T) {
+	cat := NewCatalog(discsScanner{&domain.Disc{ID: "f", Kind: "dvd", Title: "Lua de Cristal", Path: "/m/f.iso"}})
+	cat.Get(true)
+	meta := &memMeta{m: map[string]map[string]any{"f": {"tmdb_kind": "movie", "tmdb_id": 45179}}}
+	cast := ""
+	for i := 1; i <= 12; i++ {
+		photo := fmt.Sprintf(`"/p%d.jpg"`, i)
+		if i == 2 {
+			photo = "null" // no photo: left out
+		}
+		cast += fmt.Sprintf(`%s{"id": %d, "name": "Actor %d", "character": "Role %d (uncredited)", "profile_path": %s}`,
+			map[bool]string{true: "", false: ","}[i == 1], i, i, i, photo)
+	}
+	movies := &fakeTMDB{answers: map[string]string{"/movie/45179": `{"title": "Lua de Cristal", "original_language": "ja", "genres": [{"id": 35}],
+		"external_ids": {"imdb_id": "tt0174882", "tvdb_id": 1}, "credits": {"cast": [` + cast + `]}}`}}
+	tvdb := &fakeSource{name: "tvdb", ready: true, chars: []ports.Character{
+		{Key: "9", Name: "Maria / Rôle 3", Image: "https://t/m.jpg"}, {Key: "10", Name: "Her Father", Actor: "actor 5", Image: "https://t/f.jpg"}}}
+	anilist := &fakeSource{name: "anilist", ready: true, chars: []ports.Character{{Key: "1", Name: "Wrong", Image: "https://a/w.png"}}}
+	store := &memAvatars{}
+	a := NewAvatars(store, movies, func() bool { return true }, meta, cat, &memCovers{}, &fakeImages{}, tvdb, anilist)
+	order := []string{"anilist", "tvdb"}
+	a.UseOrder(func() []string { return order })
+	is := func(what string, want ...string) {
+		t.Helper()
+		if _, err := a.Task(context.Background(), func(float64) {}); err != nil {
+			t.Fatal(err)
+		}
+		if list, _ := store.ListAvatars(); !slices.Equal(ids(list), want) {
+			t.Errorf("%s: %v, want %v", what, ids(list), want)
+		}
+	}
+	is("its characters, then the others' actors, up to 8; AniList not asked: no cartoon",
+		"tvdb-9", "tvdb-10", "tmdb-1", "tmdb-4", "tmdb-6", "tmdb-7", "tmdb-8", "tmdb-9")
+	if x, y := store.list[0], store.list[1]; x.Name != "Maria / Rôle 3" || x.Role != "" || y.Name != "actor 5" || y.Role != "Her Father" {
+		t.Errorf("the actor is with the character: %+v %+v", x, y)
+	}
+	actors := []string{"tmdb-1", "tmdb-3", "tmdb-4", "tmdb-5", "tmdb-6", "tmdb-7", "tmdb-8", "tmdb-9"} // the first 8 with a photo
+	tvdb.chars = nil
+	is("no character known: its actors", actors...)
+	tvdb.ready = false
+	is("no TVDB key: its actors", actors...)
+	if x := store.list[0]; x.Name != "Actor 1" || x.Role != "Role 1" || x.Title != "Lua de Cristal" || x.Origin != "movie:45179" {
+		t.Errorf("an actor: %+v", x)
+	}
+	tvdb.ready, order = true, []string{"anilist"}
+	is("TVDB unchecked: its actors", actors...)
 }
