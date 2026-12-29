@@ -124,7 +124,7 @@ func main() {
 	admin := func() string { _, admin := cfg.PlayerPasswords(); return admin }
 	bluray := playerapi.NewBluray(cfg.PlayerInternalURL, admin)
 	dvd := &media.Discs{DVD: &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }},
-		Bluray: bluray, BlurayStills: bluray, IsBluray: media.IsBluray}
+		Bluray: bluray, BlurayStills: bluray, BluraySound: bluray, IsBluray: media.IsBluray}
 	// The player's sessions, each with its own state files, remote-control port and plain video.
 	var segments *app.Segments // made below, once the chapters' reader is
 	sessions := app.NewPlayerSessions(func() int { return settings.Get().PlayerSessions }, func(n int) *app.Playback {
@@ -148,10 +148,11 @@ func main() {
 		log.Printf("WARNING: No ffmpeg: the chapters get no thumbnails")
 	}
 	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
-	// the openings and end credits of the DVD titles, from their sound (ffmpeg)
+	// the openings and end credits of the titles, from their sound (ffmpeg)
 	var sound ports.Sound
 	if f, ok := dvd.DVDStills.(*media.FFmpegFrames); ok {
-		sound = f
+		dvd.DVDSound = f
+		sound = dvd
 	}
 	segments = app.NewSegments(catalog, dvd, sound, store.Metadata(), db)
 	thumbs.Name = func(d *domain.Disc) string { return compat.Str(library.ShownTitle(d)) }

@@ -1,6 +1,12 @@
 package playerapi
 
-import "testing"
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"streamiso/internal/ports"
+	"testing"
+)
 
 func TestParseBluray(t *testing.T) {
 	// the longest is an extra with no subtitles; the film has more languages
@@ -27,5 +33,41 @@ func TestParseBluray(t *testing.T) {
 	}
 	if _, err := parseBluray([]byte(`{"titles":[]}`)); err == nil {
 		t.Error("no titles, no error")
+	}
+}
+
+func TestBluraySound(t *testing.T) {
+	status, body := 200, "\x01\x00\xff\xff"
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/login":
+			w.Write([]byte(`{"token":"t"}`))
+		case "/api/bluray/sound":
+			asked = r.URL.RawQuery
+			w.WriteHeader(status)
+			w.Write([]byte(body))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer srv.Close()
+	b := NewBluray(srv.URL, func() string { return "x" })
+	spans := [][2]int64{{800*playlistSpan + 2580500, 800*playlistSpan + 2700000}}
+	pcm, err := b.Sound("/media/a b.iso", spans, 300, 8000)
+	if err != nil || len(pcm) != 2 || pcm[0] != 1 || pcm[1] != -1 {
+		t.Errorf("sound %v, %v", pcm, err)
+	}
+	if asked != "path=%2Fmedia%2Fa+b.iso&playlist=800&at=2580.500&seconds=300.0&rate=8000" {
+		t.Errorf("asked %s", asked)
+	}
+	var away *ports.Unavailable
+	status, body = 404, `{"message":"nothing there"}`
+	if _, err := b.Sound("/a", spans, 300, 8000); err == nil || errors.As(err, &away) {
+		t.Errorf("a title with no sound: %v", err)
+	}
+	body = `{"message":"not found"}` // a player without this call
+	if _, err := b.Sound("/a", spans, 300, 8000); !errors.As(err, &away) {
+		t.Errorf("an older player: %v", err)
 	}
 }

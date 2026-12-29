@@ -2,7 +2,7 @@ package domain
 
 import "sort"
 
-// Segment is where a DVD title's opening and end credits are, in seconds from its start, for the player's "Skip
+// Segment is where a DVD or Blu-ray title's opening and end credits are, in seconds from its start, for the player's "Skip
 // opening" and "Skip credits". IntroEnd 0: no opening found; Credits 0: no credits found. Next is the title
 // after it among the disc's episodes (0: none, the disc ends after it).
 type Segment struct {

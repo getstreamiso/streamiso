@@ -48,11 +48,22 @@ func (l DiscLangs) PlayerOptions() []string {
 
 // TrackLang is the language of the track VLC numbers id in a title of set: an audio track (audio true) or a
 // subtitle track. VLC numbers a DVD's tracks after their streams in the video: audio 0xBD80 on for AC-3
-// (0xBD88 DTS, 0xBDA0 LPCM) and 0xC0 on for MPEG, subtitles 0xBD20 on; -1 is no subtitles (SubtitlesOff). ok is
+// (0xBD88 DTS, 0xBDA0 LPCM) and 0xC0 on for MPEG, subtitles 0xBD20 on; a Blu-ray's as the disc does (PID). -1 is no
+// subtitles (SubtitlesOff). ok is
 // false when the disc does not say the track's language.
 func (s DVDSet) TrackLang(audio bool, id int64) (lang string, ok bool) {
 	if !audio && id < 0 {
 		return SubtitlesOff, true
+	}
+	for _, a := range s.Audio {
+		if audio && a.PID != 0 && a.PID == id {
+			return a.Lang, a.Lang != ""
+		}
+	}
+	for _, t := range s.Subtitles {
+		if !audio && t.PID != 0 && t.PID == id {
+			return t.Lang, t.Lang != ""
+		}
 	}
 	n := -1
 	switch {

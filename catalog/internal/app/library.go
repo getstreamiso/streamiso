@@ -334,9 +334,7 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 		if pending > 0 {
 			l.thumbs.Hurry(d.ID) // its page is open: its stills first
 		}
-		if isDVD(d) {
-			out["langs"] = l.resume.Langs(uid, d.FP)
-		}
+		out["langs"] = l.resume.Langs(uid, d.FP)
 		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "menu_languages": nonNil(layout.MenuLanguages), "episodes": l.episodes(d, layout, l.lib.Load()),
 			"thumbs": made, "thumbs_pending": pending}
 	}
@@ -512,10 +510,10 @@ func (l *Library) ForgetDetails(d *domain.Disc, match map[string]any) error {
 	return l.lib.Save(lib)
 }
 
-// SetLangs keeps the audio and subtitle languages a user chose for a DVD (see domain.DiscLangs): it opens with them.
+// SetLangs keeps the audio and subtitle languages a user chose for a DVD or a Blu-ray (see domain.DiscLangs): it opens with them.
 func (l *Library) SetLangs(d *domain.Disc, uid int64, langs domain.DiscLangs) error {
-	if !isDVD(d) {
-		return fail(400, "not_a_dvd", "Only a DVD opens with the languages chosen for it")
+	if d.Kind != "dvd" {
+		return fail(400, "not_a_dvd", "Only a DVD or a Blu-ray opens with the languages chosen for it")
 	}
 	if err := langs.Check(); err != nil {
 		return valueFailure(err)
