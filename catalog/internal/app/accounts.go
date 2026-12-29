@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -192,11 +193,13 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	if a.SetupNeeded() {
 		return nil, "", fail(409, "setup_required", "StreamISO is not set up yet")
 	}
-	if a.throttled(from) {
+	right, ok := a.attempt(from)
+	if !ok {
 		return nil, "", fail(429, "too_many_attempts", "Too many wrong passwords: try again in a few minutes")
 	}
 	u, hash, err := a.users.UserByUsername(strings.ToLower(strings.TrimSpace(name)))
 	if err != nil {
+		right()
 		return nil, "", err
 	}
 	switch {
@@ -206,6 +209,7 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 		}
 	case a.jellyfinOn():
 		if u, err = a.jellyfinLogin(name, password); err != nil {
+			right() // Jellyfin's failure, not a wrong password
 			return nil, "", err
 		}
 	default:
@@ -213,7 +217,6 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 		u = nil
 	}
 	if u == nil {
-		a.failed(from)
 		tried := strings.TrimSpace(name)
 		if len(tried) > 64 {
 			tried = tried[:64]
@@ -221,6 +224,7 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 		a.activity.Record(&domain.User{Username: tried}, domain.ActivityLoginFailed, nil, kind, c)
 		return nil, "", fail(401, "wrong_login", "Wrong name or password")
 	}
+	right()
 	token, _, err := a.newSession(u.ID, kind, c)
 	return u, token, err
 }
@@ -228,9 +232,37 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 // dummyHash is checked against for a name that has no account, made on first use.
 var dummyHash = sync.OnceValue(func() string { return domain.HashPassword("not a password") })
 
+// attempt counts a password as wrong before it is checked, so that many sent at once do not all pass the count;
+// right takes it back. ok is false after too many.
+func (a *Accounts) attempt(from string) (right func(), ok bool) {
+	a.failMu.Lock()
+	defer a.failMu.Unlock()
+	if a.tooMany(from) {
+		return nil, false
+	}
+	at := time.Now()
+	a.failures[from] = append(a.failures[from], at)
+	return func() {
+		a.failMu.Lock()
+		defer a.failMu.Unlock()
+		list := a.failures[from]
+		for i, t := range list {
+			if t.Equal(at) {
+				a.failures[from] = append(list[:i:i], list[i+1:]...)
+				return
+			}
+		}
+	}, true
+}
+
 func (a *Accounts) throttled(from string) bool {
 	a.failMu.Lock()
 	defer a.failMu.Unlock()
+	return a.tooMany(from)
+}
+
+// tooMany is throttled, with failMu held.
+func (a *Accounts) tooMany(from string) bool {
 	cut := time.Now().Add(-failureWindow)
 	kept := a.failures[from][:0]
 	for _, t := range a.failures[from] {
@@ -392,13 +424,19 @@ func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken strin
 	if u.JellyfinID != "" {
 		return jellyfinPassword()
 	}
+	right, ok := a.attempt("password:" + strconv.FormatInt(u.ID, 10))
+	if !ok {
+		return fail(429, "too_many_attempts", "Too many wrong passwords: try again in a few minutes")
+	}
 	_, hash, err := a.users.UserByUsername(u.Username)
 	if err != nil {
+		right()
 		return err
 	}
 	if !domain.PasswordMatches(current, hash) {
 		return fail(403, "wrong_password", "The current password is wrong")
 	}
+	right()
 	if err := domain.CheckPassword(next); err != nil {
 		return asFailure(err)
 	}
@@ -486,6 +524,11 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 	if c.Password != nil && u.JellyfinID != "" {
 		return nil, jellyfinPassword()
 	}
+	if c.Password != nil { // checked before anything changes
+		if err := domain.CheckPassword(*c.Password); err != nil {
+			return nil, asFailure(err)
+		}
+	}
 	if c.Username != nil {
 		n, err := domain.CleanUsername(*c.Username)
 		if err != nil {
@@ -499,8 +542,8 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 		}
 	}
 	if c.Name != nil {
-		if u, err = a.UpdateProfile(u, c.Name, nil); err != nil {
-			return nil, err
+		if u.Name, err = domain.CheckDisplayName(*c.Name); err != nil {
+			return nil, asFailure(err)
 		}
 	}
 	a.apply(u, c)
@@ -508,9 +551,6 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 		return nil, err
 	}
 	if c.Password != nil {
-		if err := domain.CheckPassword(*c.Password); err != nil {
-			return nil, asFailure(err)
-		}
 		if err := a.users.SetPasswordHash(id, domain.HashPassword(*c.Password)); err != nil {
 			return nil, err
 		}
