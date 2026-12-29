@@ -156,7 +156,7 @@ port 7360, to the network's broadcast address (`255.255.255.255` or one like `19
 second or two. Every server there answers, to the address and port the question came from:
 
 ```json
-{ "product": "StreamISO", "version": "0.8.0", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+{ "product": "StreamISO", "version": "0.8.1", "id": "4f1c…", "name": "StreamISO", "port": 8080,
   "hosts": ["streamiso.example.com"] }
 ```
 
@@ -265,7 +265,7 @@ failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `c
 `/api/tasks`, `/api/activity` and `/api/stats`.
 
 ```json
-{ "version": "0.8.0", "started": 1798330579, "uptime": 3600,
+{ "version": "0.8.1", "started": 1798330579, "uptime": 3600,
   "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
   "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
   "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
@@ -1041,7 +1041,7 @@ not be named). Answers like `GET /group`.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.8.0"}` for health checks.
+`{"ok": true, "version": "0.8.1"}` for health checks.
 
 ## The video stream
 
