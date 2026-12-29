@@ -495,7 +495,7 @@ What it needs:
       # ...the ones already there, and:
       - "/dev/dri:/dev/dri"
     device_cgroup_rules:
-      - "c 226:* rmw"
+      - "c 226:* rw"
 ```
 
 Both parts are needed: the first shows the chip to the player, the second lets the player open it. (`devices: ["/dev/dri"]`
@@ -840,8 +840,8 @@ see [`docs/API.md`](docs/API.md#accounts).
 ## Watching from another network (Tailscale)
 
 To watch away from home, put StreamISO behind [Tailscale](https://tailscale.com) (a private VPN between your own
-devices) instead of opening ports on the router: it has a login now, but the player's port still trusts its password
-alone.
+devices) instead of opening ports on the router: it has a login now, but the player's port still trusts
+whoever has a stream's address.
 
 1. Install Tailscale on the server and on the device you will watch on, and sign both into the same account. On a
    Windows server use the Tailscale app for Windows: with the [mirrored networking](#running-on-windows) set up above,
@@ -939,14 +939,14 @@ image. Whether you may use it depends on your country. Unprotected images work o
 
 ## Limitations and security
 
-- Everyone logs in, and each account sees only the libraries it was given (a Kids account, only what is rated for 12 years or younger) and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But the player password still travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
+- Everyone logs in, and each account sees only the libraries it was given (a Kids account, only what is rated for 12 years or younger) and edits only if allowed (see [`docs/API.md`](docs/API.md#accounts)). But a stream's address opens it, for 12 hours, to whoever has it. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
 - The player's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Other websites cannot use the API with a user's session (the cookie is `SameSite=Strict`), and the API
   refuses requests from pages on other origins unless they carry an app's login token, and requests that name the server by a
   public name it was not given in the server names of the settings, which a website could point at it (DNS rebinding). See
   [`docs/API.md`](docs/API.md#who-may-call-the-api).
-- Port 8081 (the player) is reachable by anyone on the network, and asks for the player's password, which the
-  player makes at random the first time and the catalog puts in the stream page's address.
+- Port 8081 (the player) is reachable by anyone on the network, and asks for a token, which the
+  catalog signs for one session and 12 hours and puts in the stream page's address.
 - Two sessions (discs playing at once) unless the settings say otherwise (Settings > Playback > Sessions, up to 8). The
   server encodes video live, so CPU use grows with resolution and with each session playing: the encoder threads of
   the settings are split between the sessions playing.

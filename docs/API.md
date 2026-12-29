@@ -60,13 +60,14 @@ of the avatar the user chose (below), or `null` for none.
 | `GET /api/info` | anyone, any origin | `{"product": "StreamISO", "version", "id", "name", "setup_needed", "jellyfin_login"}`, for an app to recognise the server (and to say that Jellyfin accounts work too). `id` is the same at every address the server is reached by, and across restarts; `name` is the settings' `server_name` |
 | `POST /api/quickconnect` | anyone, any origin | `{"device"?}`: a Quick Connect code for an app to show, `{"code", "secret", "expires"}` (below) |
 | `GET /api/quickconnect/<secret>` | anyone, any origin | `{"authorized": false}` while the code waits; once it is used, `{"authorized": true, "token", "user", "media_token"}`, only this once. `404 no_such_request` when it expired |
+| `POST /api/quickconnect/device` | a user | `{"code"}`: what the app showing it is, `{"name", "agent", "address"}`, for the user to say it is theirs before `authorize`. Errors as `authorize`, whose count of wrong codes it shares |
 | `POST /api/quickconnect/authorize` | a user | `{"code"}`: logs in, as oneself, the app showing it; `{"device"}`, its name. `404 bad_code`; after 5 wrong codes in 10 minutes, `429 too_many_attempts` |
 | `GET /api/me` | a user | The user, and a `media_token` |
 | `PUT /api/me` | a user | `{"name"?, "lang"?, "quality"?}`: changes one's own name shown, language or quality (the username is the administrator's to change). `quality` is the most one's discs play at: `""` (the server's settings), `"1080"`, `"720"`, `"480"` or `"360"` (`400 bad_quality`) |
 | `PUT /api/me/avatar` | a user | `{"avatar": "<id>"}`: takes an avatar of the gallery as one's own (`404 unknown_avatar` for one it does not have); `""` for none. Answers the user |
 | `GET /api/avatars` | a user | The avatars' gallery (below) |
 | `GET /api/avatars/<id>/image` | a user (or `?t=<media_token>`) | An avatar's picture |
-| `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) |
+| `POST /api/me/password` | a user | `{"current", "new"}`: changes one's own password and ends one's other sessions (browsers and apps; API keys stay) and invitations |
 | `GET /api/me/devices` | a user | `{"devices": [...]}`: one's browsers and apps, last used first (below) |
 | `DELETE /api/me/devices/<id>` | a user | Logs one of them out (`404 no_such_device` for anyone else's) |
 | `PUT /api/me/devices/<id>` | a user | `{"quality"}`: the most a disc opened from it plays at, as `PUT /api/me`'s; `""` for its user's. Answers the device |
@@ -78,7 +79,7 @@ of the avatar the user chose (below), or `null` for none.
 | `DELETE /api/keys/<id>` | administrator | Deletes a key |
 | `GET /api/users` | administrator | `{"users": [...]}`, by name |
 | `POST /api/users` | administrator | `{"username", "name"?, "password", "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new user (by default not an administrator, not an editor, not Kids, seeing every library). `libraries` keeps the ids of libraries there are |
-| `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions. One cannot take away one's own administrator rights (`409 own_admin`) |
+| `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions, API keys and invitations, and losing the administrator's rights ends the keys and invitations. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
 | `GET /api/invites` | administrator | `{"invites": [...]}`, the invitations that can still be used, newest first: `id`, `username` (`""`: the guest picks it), `name`, `admin`, `can_edit`, `all_libraries`, `libraries`, `kids`, `by` (who made it), `created`, `expires` |
 | `POST /api/invites` | administrator | `{"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now. A username taken answers `409 user_exists` |
@@ -90,7 +91,7 @@ of the avatar the user chose (below), or `null` for none.
 | `GET /api/folders?path=` | administrator | The folders inside `path` (the media root when it is missing), to choose a library's: `{"root": "/media", "path", "parent", "folders": [{"name", "path"}], "more"}`. `parent` is empty at the root; hidden folders are left out, and `more` says the list stopped at 2000. Only folders inside the media root, also through links (`400 folder_outside_media`, `404 folder_not_found`) |
 | `POST /api/settings/jellyfin/test` | administrator | `{"url"}`: checks a Jellyfin server's address before it is saved, `{"name", "version"}` (`502 jellyfin_unreachable`) |
 
-Names have 1 to 64 characters, passwords 4 to 256. Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
+Names have 1 to 64 characters, passwords 8 to 256 (one set when 4 were enough still logs in). Passwords are stored as PBKDF2-SHA256 (600,000 rounds, a
 random salt); sessions and keys as the SHA-256 of their token.
 
 A device, as these routes give it:
@@ -302,7 +303,7 @@ A restore answers `202 {"restarting": true, "backup": "<the copy of the database
 catalog starts again about a second later (on Linux in the same process; elsewhere it ends with code 3 for its
 service to start it). The page then waits for `/api/dashboard` to show a new `started`, or a 401 when its session
 is not in the restored database. Errors: `not_a_backup` and `newer_backup` (400), `restoring` (409), `backup_too_large`
-(413). The activity log keeps `backup_restored` (the file's name, "" for an upload) and `backup_deleted`.
+(413). The logins, API keys and invitations of the backup end: everyone logs in again. The activity log keeps `backup_restored` (the file's name, "" for an upload) and `backup_deleted`.
 
 ### Activity log
 
@@ -439,7 +440,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `own_account` | 409 | | Deleting one's own account |
 | `bad_username` | 400 | | A username that is not 3 to 32 letters (`a` to `z`) and digits |
 | `bad_display_name` | 400 | | A name that is empty or over 64 characters |
-| `bad_password` | 400 | | A password under 4 or over 256 characters |
+| `bad_password` | 400 | | A new password under 8 or over 256 characters |
 | `bad_setting` | 400 | `field` | A setting that is not one of its choices, or a malformed size or language |
 | `bad_host` | 400 | `host` | A name in `allowed_hosts` that is not a host name |
 | `bad_library` | 400 | `field`, `library` | A library of an unknown kind, too many libraries, or too many folders in one |
@@ -703,7 +704,7 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 | `POST /api/disc/<id>/poster` | `{"poster_path": "/abc.jpg", "tmdb_kind": "movie", "tmdb_id": 597}` | Uses that TMDB poster as the cover. A title other than the matched one becomes the match, with its details. Returns `{disc, covered}` |
 | `POST /api/disc/<id>/cover` | multipart form, file field `cover` (JPG, PNG, WebP, up to 8 MB) | Sets a custom cover |
 | `DELETE /api/disc/<id>/cover` | none | Removes the custom cover |
-| `POST /api/rescan` | none | Rescans the media folders. Returns `{count}` |
+| `POST /api/rescan` | none | Rescans the media folders, unless a scan ended less than 5 seconds ago. Returns `{count}` |
 
 ## Sessions
 
@@ -740,7 +741,8 @@ A session:
   "viewers": [
     {"user": {"id": 2, "name": "Bia"}, "device": {"id": 9, "kind": "app", "name": "Living room TV", "agent": "..."}, "since": 1798112827}
   ],
-  "together": false
+  "together": false,
+  "busy": true
 }
 ```
 
@@ -749,7 +751,8 @@ A session:
 login (as in the [list of devices](#accounts)), `null` for a media token. `together` is whether watching together
 is on ([Watching together](#watching-together)).
 
-A session playing a disc the user may not see answers `404 no_such_session` to everything but `play` and `stop`.
+A session playing a disc the user may not see answers `404 no_such_session` to everything but `play` and `stop`. In the
+list it is only `busy` (a disc is open), with no `disc`, `opened_by` or `viewers`.
 
 ## Playing
 
@@ -803,7 +806,9 @@ the automatic one), `year`, `season` and `disc` (the grouping fields, as in the 
 (`[{n, title, artist, start, length}]`, seconds). Nothing open: `title` and `id` are `null`.
 
 `url` is built from the `Host` the request used, so ask the server by the same address the video will be
-reached at (or set the settings' `player_url`). It contains the player password; it is meant for the viewer.
+reached at (or set the settings' `player_url`). It contains a token that opens
+this session's stream for 12 hours (with a player from before the tokens, its viewer password); it is meant for the
+viewer. A stream page that opened longer ago needs a new `url`.
 
 ### `GET /api/sessions/<id>/status`
 
@@ -876,6 +881,7 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 | `resume_apply` | none | Jump to the saved position, or the title and chapter asked for (once). Send before `start` |
 | `start` | none | Start a disc that was opened paused (once); a jump not made yet is made first |
 | `toggle` | none | Pause or play |
+| `play`, `pause` | none | Play or pause, and nothing when it already does |
 | `seek` | seconds, 0-86400 | Seek. For CDs the seconds count from the start of the current track |
 | `chapter_next`, `chapter_prev` | none | DVD chapters. For CDs these mean next and previous track (previous restarts the track when it is past 3 seconds) |
 | `track_next`, `track_prev` | none | CD only, same as above |
