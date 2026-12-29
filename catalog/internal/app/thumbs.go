@@ -35,7 +35,12 @@ type thumbAt struct {
 	title, chapter int // chapter 0: the whole title
 	span           [2]int64
 	also           [][2]int64 // for a title's still: other places in it, should the middle be dark
+	start          [2]int64   // for a title's still: the start of the middle's chapter, should the middle have no picture
 }
+
+// chapterLeast is the length, in seconds, under which a chapter gets no still: discs often end the film with a
+// chapter of a fraction of a second, with no picture to take.
+const chapterLeast = 1
 
 // thumbsWanted are the stills a DVD gets: every chapter of its main title, and one from the middle of each other
 // title of half a minute or more.
@@ -45,7 +50,7 @@ func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 	for _, t := range l.Titles {
 		if t.N == main {
 			for i, span := range t.Spans {
-				if span[1] > span[0] {
+				if span[1] > span[0] && !blink(&t, i) {
 					out = append(out, thumbAt{title: t.N, chapter: i + 1, span: span})
 				}
 			}
@@ -56,6 +61,12 @@ func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 		}
 		if mid, ok := spanAt(t.Spans, 0.5); ok {
 			at := thumbAt{title: t.N, span: mid}
+			for _, s := range t.Spans {
+				if s[0] <= mid[0] && mid[0] < s[1] {
+					at.start = s
+					break
+				}
+			}
 			for _, f := range []float64{0.35, 0.65} {
 				if s, ok := spanAt(t.Spans, f); ok {
 					at.also = append(at.also, s)
@@ -65,6 +76,18 @@ func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 		}
 	}
 	return out
+}
+
+// blink says whether a title's chapter i (from 0) is known to be shorter than chapterLeast.
+func blink(t *domain.DVDTitle, i int) bool {
+	if i >= len(t.Chapters) {
+		return false
+	}
+	end := t.Duration
+	if i+1 < len(t.Chapters) {
+		end = t.Chapters[i+1]
+	}
+	return end > t.Chapters[i] && end-t.Chapters[i] < chapterLeast
 }
 
 // spanAt is where a title is at fraction f of its length (by its chapters' bytes): from there to the end of that
@@ -252,8 +275,8 @@ func (t *Thumbs) Run() {
 	}
 }
 
-// disc makes a disc's missing stills; after three failures in a row (an encrypted image, for one) it leaves the
-// rest of them.
+// disc makes a disc's missing stills. After three failures in a row on a disc with no still at all (an encrypted
+// image, for one) it leaves the rest of them; a disc that gave some is tried to the end.
 func (t *Thumbs) disc(d *domain.Disc) {
 	l := t.layout(d)
 	if l == nil {
@@ -261,6 +284,10 @@ func (t *Thumbs) disc(d *domain.Disc) {
 	}
 	t.mu.Lock()
 	todo := t.missing(d, l)
+	some := false // the disc gave a still, now or before
+	for _, w := range thumbsWanted(l) {
+		some = some || t.covers.Art(d.ID, ThumbName(w.title, w.chapter)) != ""
+	}
 	t.current = t.Name(d)
 	if t.done+len(todo) > t.total {
 		t.total = t.done + len(todo)
@@ -275,6 +302,13 @@ func (t *Thumbs) disc(d *domain.Disc) {
 	for i, w := range todo {
 		name := ThumbName(w.title, w.chapter)
 		data, err := t.frames.Frame(d.Path, w.span[0], w.span[1])
+		if err != nil && w.start[1] > w.start[0] && w.start != w.span {
+			// a short title, or a gallery of stills: from its middle on there may be no whole picture. A chapter
+			// starts with one.
+			if first, err2 := t.frames.Frame(d.Path, w.start[0], w.start[1]); err2 == nil {
+				data, err = first, nil
+			}
+		}
 		// a black picture: a quarter of the chapter further (40 MB at most), then the next chapters of a title
 		tries := [][2]int64{{w.span[0] + min((w.span[1]-w.span[0])/4, 40<<20), w.span[1]}}
 		tries = append(tries, w.also...)
@@ -298,7 +332,7 @@ func (t *Thumbs) disc(d *domain.Disc) {
 		if err != nil {
 			fails++
 			log.Printf("WARNING: No thumbnail %s of '%s': %v", name, d.Title, err)
-			if fails == 3 {
+			if fails >= 3 && !some {
 				t.mu.Lock()
 				for _, r := range todo[i+1:] {
 					t.failed[d.ID+"/"+ThumbName(r.title, r.chapter)] = true
@@ -308,7 +342,7 @@ func (t *Thumbs) disc(d *domain.Disc) {
 				return
 			}
 		} else {
-			fails = 0
+			fails, some = 0, true
 		}
 	}
 }
