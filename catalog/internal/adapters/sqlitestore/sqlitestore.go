@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"os"
 	"sync"
 
 	_ "modernc.org/sqlite" // the "sqlite" driver, in pure Go: the catalog builds without cgo
@@ -43,6 +44,8 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	// It holds the password hashes and the services' keys. Some shared folders have no permissions to change.
+	_ = os.Chmod(path, 0o600)
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
 		db.Close()

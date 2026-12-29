@@ -80,9 +80,10 @@ const backupPrefix = "streamiso-"
 // Backup copies the database, whole and consistent, into a new file in dir (made if missing), and keeps the
 // newest keep backups there. It returns the new file's name.
 func (s *Store) Backup(ctx context.Context, dir string, keep int) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	_ = os.Chmod(dir, 0o700) // one made before; the copies hold what the database does
 	stamp := backupPrefix + time.Now().Format("20060102-150405")
 	name := stamp + ".db"
 	for i := 2; ; i++ { // two in the same second (the copy a restore makes first)
@@ -96,6 +97,7 @@ func (s *Store) Backup(ctx context.Context, dir string, keep int) (string, error
 		_ = os.Remove(path)
 		return "", err
 	}
+	_ = os.Chmod(path, 0o600)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return name, err
