@@ -60,3 +60,22 @@ func RelabelTracks(tracks []map[string]any, languages []string) []map[string]any
 	}
 	return out
 }
+
+// shortLangs are the ISO 639-1 codes of the three-letter ones a Blu-ray gives.
+var shortLangs = map[string]string{
+	"eng": "en", "spa": "es", "fra": "fr", "fre": "fr", "por": "pt", "deu": "de", "ger": "de", "ita": "it",
+	"jpn": "ja", "zho": "zh", "chi": "zh", "kor": "ko", "rus": "ru", "nld": "nl", "dut": "nl", "dan": "da",
+	"fin": "fi", "nor": "no", "nob": "nb", "swe": "sv", "pol": "pl", "ces": "cs", "cze": "cs", "hun": "hu",
+	"tur": "tr", "ara": "ar", "heb": "he", "ell": "el", "gre": "el", "tha": "th", "ind": "id", "msa": "ms",
+	"may": "ms", "ukr": "uk", "ron": "ro", "rum": "ro", "hrv": "hr", "slk": "sk", "slo": "sk", "slv": "sl",
+	"srp": "sr", "bul": "bg", "est": "et", "lav": "lv", "lit": "lt", "isl": "is", "ice": "is", "hin": "hi",
+	"vie": "vi", "cat": "ca",
+}
+
+// ShortLang is a language's two-letter code, or the code as it is when it has none here.
+func ShortLang(code string) string {
+	if s, ok := shortLangs[code]; ok {
+		return s
+	}
+	return code
+}

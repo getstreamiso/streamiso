@@ -17,6 +17,7 @@ type DVDTitle struct {
 	Chapters []float64 `json:"chapters"` // where each chapter starts, in seconds from the title's start
 	// Spans are where each chapter's video is in the image: its first and last byte (for a frame of it)
 	Spans [][2]int64 `json:"-"`
+	Clips int        `json:"-"` // how many pieces a Blu-ray's title is made of; 0 for a DVD's
 }
 
 // DVDVideo is the picture of a title set.
@@ -72,18 +73,40 @@ func (l *DVDLayout) Title(n int64) *DVDTitle {
 	return &l.Titles[n-1]
 }
 
-// MainTitle is the number of the longest title (the film, mostly), 0 when there is none.
+// MainTitle is the number of the longest title (the film, mostly), 0 when there is none; a Blu-ray's extras do not
+// count (see extra).
 func (l *DVDLayout) MainTitle() int {
 	best, n := 0.0, 0
 	if l == nil {
 		return 0
 	}
 	for _, t := range l.Titles {
-		if t.Duration > best {
+		if t.Duration > best && !l.extra(&t) {
 			best, n = t.Duration, t.N
 		}
 	}
 	return n
+}
+
+// tracks is how many sound tracks and subtitles a title has.
+func (l *DVDLayout) tracks(t *DVDTitle) int {
+	set := l.Sets[t.Set]
+	return len(set.Audio) + len(set.Subtitles)
+}
+
+// extra tells whether a Blu-ray's title is surely an extra: it has less than half the languages of another title at
+// least half as long. The longest title may be one (a commentary with its own picture), while the film or the
+// episodes come in every language of the disc.
+func (l *DVDLayout) extra(t *DVDTitle) bool {
+	if !l.Bluray {
+		return false
+	}
+	for i := range l.Titles {
+		if o := &l.Titles[i]; o.Duration >= t.Duration/2 && o.Duration >= 8*60 && l.tracks(t)*2 < l.tracks(o) {
+			return true
+		}
+	}
+	return false
 }
 
 // EpisodeTitles are the titles of a series disc that look like its episodes, in the disc's order: those whose
@@ -107,11 +130,23 @@ func (l *DVDLayout) EpisodeTitles(typical float64) []int {
 		sort.Float64s(long)
 		typical = long[len(long)/2]
 	}
+	// a Blu-ray's title put together from many more pieces than the others is a selection of scenes, not an episode
+	clips := []int{}
+	for _, t := range l.Titles {
+		if t.Duration >= typical*0.6 && t.Duration <= typical*1.5 {
+			clips = append(clips, t.Clips)
+		}
+	}
+	sort.Ints(clips)
+	pieces := 0
+	if len(clips) > 0 {
+		pieces = clips[(len(clips)-1)/2]*3 + 2
+	}
 	var out []int
 	var last *DVDTitle
 	for i := range l.Titles {
 		t := &l.Titles[i]
-		if t.Duration < typical*0.6 || t.Duration > typical*1.5 || t.Duration < 8*60 {
+		if l.extra(t) || t.Clips > pieces || t.Duration < typical*0.6 || t.Duration > typical*1.5 || t.Duration < 8*60 {
 			continue
 		}
 		if last != nil && last.Set == t.Set && math.Abs(last.Duration-t.Duration) < 1 && len(last.Chapters) == len(t.Chapters) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ type memState struct {
 
 func (m *memState) Read() string                                 { return m.s }
 func (m *memState) Write(s string, opts ...string) error         { m.s, m.opts = s, opts; return nil }
+func (m *memState) Has(o string) bool                            { return slices.Contains(m.opts, o) }
 func (m *memState) Signal(string) error                          { return nil }
 func (m *memState) BlurayTracks(string) (a, s []string, ok bool) { return nil, nil, false }
 func (noVideo) Available() bool                                  { return false }
@@ -311,5 +313,50 @@ func TestDiscLanguages(t *testing.T) {
 	}
 	if strings.Join(state.opts, " ") != "menu-language=es audio-language=pt sub-language=none" {
 		t.Errorf("opened with %q", state.opts)
+	}
+}
+
+// A Blu-ray opened as it is keeps its menus, and no place in it; at a title it has none, and is resumed there.
+func TestBlurayAtATitle(t *testing.T) {
+	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.CreateUser(&domain.User{Name: "Ana", Admin: true}, "x"); err != nil { // user 1
+		t.Fatal(err)
+	}
+	catalog := NewCatalog(oneDisc{})
+	library := NewLibrary(db.Library(), noMeta{}, db.UserDiscs(), &memCovers{}, catalog, nil)
+	p := NewPlayback(nil, &memState{}, db.UserDiscs(), nil, noVideo{}, catalog, library)
+	d := &domain.Disc{ID: "b1", FP: "fpb", Kind: "dvd", Format: "bluray", Title: "Glee", State: "bluray:/media/g.iso", Path: "/media/g.iso"}
+	p.UseDVDMenus(oneLayout{})
+
+	if _, err := p.Play(d, false, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	p.pending.set = false
+	p.rememberPosition(d, int64(900), int64(3441), int64(1))
+	if p.state.Has(noMenus) || len(p.resume.Resume(1, "fpb")) != 0 {
+		t.Error("opened as it is: without its menus, or its position was kept")
+	}
+
+	if _, err := p.Play(d, false, &StartAt{Title: 1, Chapter: 2}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if !p.state.Has(noMenus) || !p.state.Has("title=1") || !p.state.Has("chapter=2") {
+		t.Error("at a title: with its menus, or not there")
+	}
+	p.pending.set = false
+	p.rememberPosition(d, int64(900), int64(3441), int64(1))
+	if len(p.resume.Resume(1, "fpb")) == 0 {
+		t.Fatal("at a title: its position was not kept")
+	}
+
+	if _, err := p.Play(d, true, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, res, _ := p.pendingFor(d); !p.state.Has("title=1") || !p.state.Has("start=895") || res == nil || res.Title != 1 {
+		t.Errorf("resumed at %+v", res)
 	}
 }

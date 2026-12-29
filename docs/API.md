@@ -557,7 +557,8 @@ the cast, as `[{id, name, role, kind, photo}]`. `kind` is `director`, `creator` 
 `credits` lists the data sources whose terms ask to be named where their data shows: `"tvdb"` when the page shows
 a series' synopsis, runtime or episodes from TheTVDB (with its logo and a link to thetvdb.com). Empty otherwise.
 
-A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an image that cannot be read):
+A DVD or Blu-ray image adds `dvd`, what its IFO files say, or what the player reads of a Blu-ray (absent for an image that cannot be read, or a
+Blu-ray not read yet while the player is down):
 
 ```json
 { "main": 1, "titles": [ { "n": 1, "duration": 3441.43, "chapters": [0, 363.5, 794.6], "angles": 1,
@@ -568,7 +569,7 @@ A DVD image adds `dvd`, what its IFO files say (absent for a Blu-ray, or an imag
   "menu_languages": ["en", "pt"] }
 ```
 
-`main` is the longest title. `n` is the title as the player numbers it, `duration` and `chapters` (where each
+`main` is the longest title (of a Blu-ray, leaving out those in far fewer languages than the others: extras). `n` is the title as the player numbers it, `duration` and `chapters` (where each
 starts) are in seconds. `lang` is an ISO 639-1 code, `""` when the disc does not say. An audio `kind` is `""`,
 `commentary` or `visually_impaired`; a subtitle `kind` is `""`, `captions`, `forced`, `commentary`, `children`
 or `large`.
@@ -588,7 +589,7 @@ and `by_hand` whether the user numbered them (below).
 the middle of each other title of 30 seconds or more (`t<title>`). `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`). `menu_languages` are the languages the disc has its menus in.
 
-A DVD image also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",
+A DVD image, not a Blu-ray, also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",
 "subtitles": "off"}`; `""`: none chosen), and `default_langs`, the settings' `dvd_menu_language`, `dvd_audio_language` and `dvd_subtitle_language` that
 apply to a language not chosen (`""`: the disc decides). The disc opens with them (see `PUT /api/disc/<id>/langs`).
 
@@ -760,9 +761,9 @@ that session, whatever plays in it.
 Body (optional): `{"resume": true}` to continue where it was left (5 seconds earlier). Without it, the disc
 starts over and any saved position is cleared.
 
-A DVD image can open at a title, and a chapter of it, instead: `{"title": 2}` or `{"title": 1, "chapter": 3}`
+A DVD or Blu-ray image can open at a title, and a chapter of it, instead: `{"title": 2}` or `{"title": 1, "chapter": 3}`
 (both from 1, as in `GET /api/disc/<id>`; `resume` is then ignored). A title or chapter the disc does not have, or
-a Blu-ray or CD, answers 400 `no_such_title`.
+a CD, answers 400 `no_such_title`. A Blu-ray opened at a title, or resumed, plays without its menus.
 
 `{"together": true}` (with any of the above) opens the disc with watching together on (below), as
 `PUT /api/sessions/<id>/together` would right after; the answer then also has `"together": true`.
@@ -775,7 +776,7 @@ a Blu-ray or CD, answers 400 `no_such_title`.
 the built-in web player page; another client can ignore it.
 
 `format` is `"bluray"` for a Blu-ray image, else `null`. A Blu-ray's `kind` is `"dvd"`: it plays the same way, with
-its menus. It never resumes (`resume` is ignored). The `menu` command opens the disc's pop-up menu, and `return`
+its menus, unless it is opened at a title or resumed. Its position is kept only then. The `menu` command opens the disc's pop-up menu, and `return`
 answers 400.
 
 ### `GET /api/sessions/<id>`
@@ -831,7 +832,7 @@ it changes, the next disc opened by itself (the settings' `autoplay_next`), and 
 `state` is VLC's own: `playing`, `paused`, `stopped`, `idle`, and so on. The subtitle entry with id `-1` means
 "off".
 
-A Blu-ray adds `menus`: `title` (its Top menu) and `popup` (its pop-up menu), for the `menu` command; its program
+A Blu-ray adds `menus`, empty when it plays without them (`menu` then answers `400 unknown_menu`), else `title` (its Top menu) and `popup` (its pop-up menu), for the `menu` command; its program
 draws every other menu itself. A DVD has none: the `menu` command opens its main menu. The other menus a DVD's IFO
 files list (Root, Chapters, Audio...) are programs of the disc that may jump anywhere, so they are not offered.
 

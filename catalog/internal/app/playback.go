@@ -162,6 +162,22 @@ func (p *Playback) UseScreen(screen ports.Screen, screens func() (disc, bluray [
 // UseDVDMenus lets the player offer each menu a DVD has (see DVDMenus).
 func (p *Playback) UseDVDMenus(dvd ports.DVDMenus) { p.dvd = dvd }
 
+// noMenus is the player's option that opens a Blu-ray straight in a title, without its menus.
+const noMenus = "menus=off"
+
+// blurayAt is the player's options to open a Blu-ray at res, without its menus. It opens right there: a jump made
+// while it is paused, before it plays, leaves it without sound. The last one makes each opening new to the player,
+// which otherwise keeps a disc open at the same place as it is.
+func blurayAt(res *resumeAt) []string {
+	options := []string{noMenus, fmt.Sprintf("title=%d", max(res.Title, 1))}
+	if res.Chapter > 1 {
+		options = append(options, fmt.Sprintf("chapter=%d", res.Chapter))
+	} else if res.Time > 0 {
+		options = append(options, fmt.Sprintf("start=%d", res.Time))
+	}
+	return append(options, fmt.Sprintf("opening=%d", time.Now().UnixNano()))
+}
+
 // isDVD: d is a DVD, which VLC plays with its menus (not a Blu-ray).
 func isDVD(d *domain.Disc) bool { return d != nil && d.Kind == "dvd" && d.Format != "bluray" }
 
@@ -255,8 +271,8 @@ func (p *Playback) rememberPosition(d *domain.Disc, pos, length, title any) {
 	if wait, res, ok := p.pendingFor(d); ok && (wait || res != nil) {
 		return // still starting up: the position says nothing yet
 	}
-	if d.Format == "bluray" {
-		// The disc's own (BD-J) program picks what plays, and VLC reports every playlist as title 1, so a
+	if d.Format == "bluray" && !p.state.Has(noMenus) {
+		// With its menus, the disc's own (BD-J) program picks what plays, and VLC reports every playlist as title 1, so a
 		// saved time could not be found again: reopening would jump inside the studio logo or a trailer.
 		return
 	}
@@ -443,6 +459,9 @@ func (p *Playback) applyResume(d *domain.Disc) error {
 	if d.Kind == "cd" {
 		return p.player.SeekTo(res.Time)
 	}
+	if d.Format == "bluray" {
+		return nil // it opened there (see blurayAt)
+	}
 	// wait until the player has opened the disc: paused (or playing) in whatever it starts with. Not its length,
 	// which a DVD's opening part may give as 0 for good.
 	for i := 0; i < 40; i++ {
@@ -512,7 +531,7 @@ var errNoSuchTitle = fail(400, "no_such_title", "The disc has no such title or c
 // startAt is where a title's chapter starts, as the disc's IFO files say: the chapter the player jumps to (0: none,
 // the title's start) and its time in whole seconds. A title opened at its start skips the stubs it may begin with.
 func (p *Playback) startAt(d *domain.Disc, at *StartAt) (chapter, seconds int64, err error) {
-	if p.dvd == nil || d.Kind != "dvd" || d.Format == "bluray" {
+	if p.dvd == nil || d.Kind != "dvd" {
 		return 0, 0, errNoSuchTitle
 	}
 	layout, err := p.dvd.Layout(d.Path)
@@ -545,9 +564,6 @@ func (p *Playback) Play(d *domain.Disc, resume bool, start *StartAt, uid int64) 
 func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64, options ...string) (map[string]any, error) {
 	entry := p.resume.Resume(uid, d.FP)
 	var res *resumeAt
-	if d.Format == "bluray" {
-		resume = false // see rememberPosition
-	}
 	if start != nil {
 		chapter, at, err := p.startAt(d, start)
 		if err != nil {
@@ -580,6 +596,9 @@ func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64, extra ...strin
 		options = p.resume.Langs(uid, d.FP).PlayerOptions()
 	}
 	options = append(options, extra...)
+	if d.Format == "bluray" && res != nil {
+		options = blurayAt(res)
+	}
 	if err := p.state.Write(d.State, options...); err != nil {
 		return nil, err
 	}
@@ -666,7 +685,9 @@ func (p *Playback) Status() (map[string]any, error) {
 		if err == nil && d != nil {
 			p.watchEnd(d, st)
 		}
-		if err == nil && d != nil && d.Format == "bluray" {
+		if err == nil && d != nil && d.Format == "bluray" && p.state.Has(noMenus) {
+			st["menus"] = []string{}
+		} else if err == nil && d != nil && d.Format == "bluray" {
 			p.nameBlurayTracks(d, st)
 			st["menus"] = domain.BlurayMenus
 		}
@@ -813,6 +834,9 @@ func (p *Playback) Command(payload map[string]any) error {
 				return nil
 			})
 		case "menu", "return":
+			if d != nil && d.Format == "bluray" && p.state.Has(noMenus) {
+				return &domain.ValueError{Code: "unknown_menu", Msg: "Unknown menu"}
+			}
 			if d != nil && d.Format == "bluray" {
 				// The disc's own program draws every menu but two: the pop-up menu (the remote's Pop-up key,
 				// the default) and the main menu (Top menu), which the player calls as for a DVD (openMenu).

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,12 @@ func (st *State) Read() string {
 	}
 	first, _, _ := strings.Cut(string(data), "\n")
 	return compat.Strip(first)
+}
+
+// Has says whether what is open was opened with option: one of the lines after the first.
+func (st *State) Has(option string) bool {
+	data, err := os.ReadFile(filepath.Join(st.dir, "current"))
+	return err == nil && slices.Contains(strings.Split(string(data), "\n")[1:], option)
 }
 
 // BlurayTracks reads bluray-tracks.json, which the player's launcher writes to the player-info volume when it
