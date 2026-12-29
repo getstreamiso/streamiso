@@ -188,12 +188,14 @@ func (p *Playback) moveTo(from, to int) bool {
 // skip plays the item after (by +1) or before (-1) the one playing.
 func (p *Playback) skip(by int) error {
 	p.qMu.Lock()
-	q := p.queue
+	q, at := p.queue, 0
+	if q != nil {
+		at = q.at
+	}
 	p.qMu.Unlock()
 	if q == nil {
 		return errNoQueue
 	}
-	at := q.at
 	if at+by < 0 || at+by >= len(q.Items) {
 		return fail(409, "playlist_edge", "There is no item there in the playlist")
 	}

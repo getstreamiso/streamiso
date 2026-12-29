@@ -96,12 +96,15 @@ func (a *Accounts) codeTaken(code string) bool {
 func (a *Accounts) PollQuickConnect(secret string) (*QuickConnectAnswer, error) {
 	a.qcMu.Lock()
 	a.sweepQuickConnect(time.Now())
-	q := a.quickConnect[secret]
-	if q != nil && q.userID != 0 {
-		delete(a.quickConnect, secret)
+	found := a.quickConnect[secret]
+	var q quickConnect // a copy: AuthorizeQuickConnect may change it once the lock is given back
+	if found != nil {
+		if q = *found; q.userID != 0 {
+			delete(a.quickConnect, secret)
+		}
 	}
 	a.qcMu.Unlock()
-	if q == nil {
+	if found == nil {
 		return nil, fail(404, "no_such_request", "This code expired: ask for a new one")
 	}
 	if q.userID == 0 {
