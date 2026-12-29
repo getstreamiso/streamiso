@@ -3,10 +3,14 @@ package httpx
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
-	"streamiso/internal/ports"
+	"net/url"
 	"time"
+
+	"streamiso/internal/ports"
 )
 
 var httpClient = &http.Client{}
@@ -29,6 +33,11 @@ func do(req *http.Request, headers map[string]string, timeout time.Duration, lim
 	c.Timeout = timeout
 	resp, err := c.Do(req)
 	if err != nil {
+		// net/http's error holds the whole address, with the API key some services take in it
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = fmt.Errorf("%s %s: %w", req.Method, req.URL.Host, ue.Err)
+		}
 		return nil, err
 	}
 	defer resp.Body.Close()
