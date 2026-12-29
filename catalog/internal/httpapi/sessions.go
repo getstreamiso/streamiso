@@ -22,6 +22,22 @@ func (s *Server) player(w http.ResponseWriter, r *http.Request) *app.Playback {
 	return p
 }
 
+// seen runs a handler of a session unless it plays a disc the user may not see (another library's, or one not
+// for a Kids account): that session answers as if there were none.
+func (s *Server) seen(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p := s.player(w, r)
+		if p == nil {
+			return
+		}
+		if d := p.Playing(); d != nil && !s.library.Visible(userOf(r), d) {
+			answerError(w, app.NoSuchSession())
+			return
+		}
+		h(w, r)
+	}
+}
+
 func (s *Server) playerSessionView(ps *app.PlayerSession) map[string]any {
 	out := map[string]any{"id": ps.ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": ps.Together}
 	if d := ps.Disc; d != nil {

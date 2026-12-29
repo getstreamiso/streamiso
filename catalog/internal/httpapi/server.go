@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,21 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(compat.MarshalJSON(v, ""), '\n'))
+}
+
+// writeBigJSON is writeJSON for an answer worth compressing, the library's: a tenth of the size on a TV's Wi-Fi.
+func writeBigJSON(w http.ResponseWriter, r *http.Request, v any) {
+	w.Header().Set("Vary", "Accept-Encoding")
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		writeJSON(w, 200, v)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.WriteHeader(200)
+	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	_, _ = z.Write(append(compat.MarshalJSON(v, ""), '\n'))
+	_ = z.Close()
 }
 
 // jsonError answers {"error": msg, "code": code}: the message in English, and the code the pages translate
@@ -325,18 +341,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/playlists/{pid}/items", s.need(anyone, s.handlePlaylistChange))
 	mux.HandleFunc("POST /api/playlists/{pid}/play", s.need(anyone, s.handlePlaylistPlay))
 	mux.HandleFunc("GET /api/sessions", s.need(anyone, s.handleSessions))
-	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.handleSession))
+	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.seen(s.handleSession)))
 	mux.HandleFunc("POST /api/sessions/{sid}/play/{id}", s.need(anyone, s.handlePlay))
 	mux.HandleFunc("POST /api/sessions/{sid}/stop", s.need(anyone, s.handleStop))
-	mux.HandleFunc("GET /api/sessions/{sid}/status", s.need(anyone, s.handlePlayerStatus))
-	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.handlePlayerCmd))
-	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.handleStreamHLS))
-	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.handleHLSFile))
+	mux.HandleFunc("GET /api/sessions/{sid}/status", s.need(anyone, s.seen(s.handlePlayerStatus)))
+	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.seen(s.handlePlayerCmd)))
+	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.seen(s.handleStreamHLS)))
+	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.seen(s.handleHLSFile)))
 	// watching together (syncplay.go)
-	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.handleGroup))
-	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.handleChat))
-	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.handleControl))
-	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.handleTogether))
+	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.seen(s.handleGroup)))
+	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.seen(s.handleChat)))
+	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.seen(s.handleControl)))
+	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.seen(s.handleTogether)))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 	// DLNA: the TVs' own players (dlna.go)
 	s.handleDLNA(mux)
@@ -348,6 +364,7 @@ func (s *Server) Handler() http.Handler {
 				htmlError(w, 500)
 			}
 		}()
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !s.checkHost(w, r) || !s.guard(w, r) {
 			return
 		}

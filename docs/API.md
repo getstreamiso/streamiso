@@ -749,6 +749,8 @@ A session:
 login (as in the [list of devices](#accounts)), `null` for a media token. `together` is whether watching together
 is on ([Watching together](#watching-together)).
 
+A session playing a disc the user may not see answers `404 no_such_session` to everything but `play` and `stop`.
+
 ## Playing
 
 ### `POST /api/play/<disc>`, `POST /api/sessions/<id>/play/<disc>`

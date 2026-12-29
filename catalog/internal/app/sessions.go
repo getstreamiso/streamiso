@@ -97,8 +97,11 @@ func (s *PlayerSessions) find(id string) (*playerSession, error) {
 			return ps, nil
 		}
 	}
-	return nil, fail(404, "no_such_session", "There is no such session")
+	return nil, NoSuchSession()
 }
+
+// NoSuchSession is the 404 of a session there is not.
+func NoSuchSession() error { return fail(404, "no_such_session", "There is no such session") }
 
 // Playback is the player of a session, or a 404 no_such_session.
 func (s *PlayerSessions) Playback(id string) (*Playback, error) {

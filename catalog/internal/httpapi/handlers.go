@@ -35,7 +35,7 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 			libraries = append(libraries, map[string]string{"id": l.ID, "name": l.Name, "kind": l.Kind, "icon": l.Icon})
 		}
 	}
-	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
+	writeBigJSON(w, r, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "folders": folders,
 		"libraries": libraries, "because": s.library.Because(u, discs),
 		"tmdb": s.metadata.TMDB(), "musicbrainz": s.metadata.MusicBrainz(), "playing": playing, "media_token": s.accounts.MediaToken(userOf(r).ID)})
 }
@@ -323,6 +323,9 @@ func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
 			htmlError(w, 413)
 			return
 		}
+	}
+	if r.MultipartForm != nil { // the server removes only what its own request holds, and this is a copy (need)
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
 	}
 	f, _, err := r.FormFile("cover")
 	if err != nil {

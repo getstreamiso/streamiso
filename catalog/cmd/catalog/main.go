@@ -267,7 +267,8 @@ func main() {
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port
-	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second,
+		IdleTimeout: 2 * time.Minute}
 	// A restore starts the server again: it stops answering (5 s for what is under way), closes the database
 	// and runs itself anew, which puts the backup in place.
 	restart, stopped := make(chan struct{}, 1), make(chan struct{})

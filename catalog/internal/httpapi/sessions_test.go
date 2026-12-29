@@ -109,6 +109,19 @@ func TestSessionsAPI(t *testing.T) {
 		t.Errorf("the viewers: %s", body)
 	}
 
+	// an account that does not see the disc does not see the session playing it either
+	_, made, _ := call(h, "POST", "/api/users", `{"username":"Kim","name":"Kim","password":"pass3","kids":true}`, admin)
+	_, _, kim := call(h, "POST", "/api/auth/login", `{"username":"kim","password":"pass3"}`, "")
+	if kim == "" {
+		t.Fatalf("the Kids account: %s", made)
+	}
+	for _, c := range [][2]string{{"GET", ""}, {"GET", "/status"}, {"GET", "/group"}, {"GET", "/hls/index.m3u8"},
+		{"POST", "/hls"}, {"POST", "/command"}, {"POST", "/chat"}, {"PUT", "/control"}, {"PUT", "/together"}} {
+		if code, body, _ := call(h, c[0], "/api/sessions/1"+c[1], "{}", kim); code != 404 || !strings.Contains(body, "no_such_session") {
+			t.Errorf("%s %s of a disc not for the user: %d %s", c[0], c[1], code, body)
+		}
+	}
+
 	// what the splash screen shows
 	if field(t, body, "player", "name") != "Heat" || field(t, body, "player", "year") != 1995.0 ||
 		field(t, body, "player", "cover") != "/api/cover/d1?v=3" || field(t, body, "player", "cover_fill") != true {
