@@ -13,6 +13,7 @@ import (
 	"log"
 	"sort"
 	"sync"
+	"time"
 
 	"streamiso/internal/domain"
 	"streamiso/internal/fingerprint"
@@ -27,6 +28,10 @@ const (
 	creditsWindow = 300.0 // and of its end, for the credits
 	compareWith   = 8     // episodes each episode is compared with
 )
+
+// How long the search waits for a player that is away, all in all, and between its tries: after the server starts,
+// the search may run before the player answers.
+var playerWait, playerTry = time.Minute, 3 * time.Second
 
 // Segments finds and keeps where the titles' openings and credits are.
 type Segments struct {
@@ -126,7 +131,8 @@ type printed struct {
 }
 
 // Task is the "segments" task: the openings and credits of the discs not searched yet (or with an older search). A
-// Blu-ray is read by the player: when that is away, the disc waits for the next run.
+// Blu-ray is read by the player: when that is away for longer than playerWait, the disc waits for the
+// next run.
 func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string]any, error) {
 	if s == nil || s.sound == nil {
 		return map[string]any{"skipped": "no_ffmpeg"}, nil
@@ -141,14 +147,26 @@ func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string
 			pending = append(pending, d)
 		}
 	}
-	layouts := map[string]*domain.DVDLayout{}
+	layouts, wait := map[string]*domain.DVDLayout{}, playerWait
 	layout := func(d *domain.Disc) *domain.DVDLayout {
 		if l, ok := layouts[d.ID]; ok {
 			return l
 		}
 		l, err := s.dvd.Layout(d.Path)
+		var away *ports.Unavailable
+		for errors.As(err, &away) && wait > 0 && ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+			case <-time.After(playerTry):
+			}
+			wait -= playerTry
+			l, err = s.dvd.Layout(d.Path)
+		}
 		if err != nil {
 			l = nil
+			if away != nil {
+				log.Printf("WARNING: The openings of '%s' wait for the player: %v", d.Rel, err)
+			}
 		}
 		layouts[d.ID] = l
 		return l

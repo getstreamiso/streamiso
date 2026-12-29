@@ -38,6 +38,7 @@ func NewBluray(playerURL string, adminPassword func() string) *Bluray {
 // times this, plus milliseconds (a DVD's are bytes of the image). A day in milliseconds fits.
 const playlistSpan = 1_000_000_000
 
+// Layout reads a Blu-ray's titles. The error is a ports.Unavailable when the player is away.
 func (b *Bluray) Layout(path string) (*domain.DVDLayout, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -51,7 +52,7 @@ func (b *Bluray) Layout(path string) (*domain.DVDLayout, error) {
 	}
 	data, status, err := b.get(b.api.client, "/api/bluray?path="+url.QueryEscape(path))
 	if err != nil {
-		return nil, err
+		return nil, &ports.Unavailable{Msg: err.Error()}
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("the player answered %d for the Blu-ray", status)
