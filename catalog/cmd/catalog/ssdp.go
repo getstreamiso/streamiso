@@ -39,26 +39,43 @@ func runSSDP() {
 	var device dlna.Device
 	var on bool
 	var read time.Time
+	failed := 0
 	client := &http.Client{Timeout: 5 * time.Second}
-	// who the server is, asked again every 30 s: a 404 is DLNA off in its settings
+	// Who the server is, asked again every 30 s: a 404 is DLNA off in its settings. Searches are answered with what is
+	// known meanwhile, and a catalog that misses one or two (busy, or starting again) is not gone yet.
+	ask := func() {
+		resp, err := client.Get(catalog + "/dlna/device.xml")
+		var d dlna.Device
+		status := 0
+		if err == nil {
+			data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+			resp.Body.Close()
+			if status = resp.StatusCode; status == 200 {
+				d, err = dlna.ParseDevice(data)
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case err == nil && status == 200:
+			device, on, failed = d, true, 0
+		case status == 404:
+			on, failed = false, 0
+		default:
+			log.Printf("DLNA: the catalog: status %d, %v", status, err)
+			if failed++; failed >= 3 {
+				on = false
+			}
+		}
+	}
+	ask()
+	read = time.Now()
 	current := func() (dlna.Device, bool) {
 		mu.Lock()
 		defer mu.Unlock()
-		if time.Since(read) < 30*time.Second {
-			return device, on
-		}
-		read, on = time.Now(), false
-		resp, err := client.Get(catalog + "/dlna/device.xml")
-		if err != nil {
-			log.Printf("DLNA: the catalog: %v", err)
-			return device, on
-		}
-		defer resp.Body.Close()
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		if resp.StatusCode == 200 {
-			if d, err := dlna.ParseDevice(data); err == nil {
-				device, on = d, true
-			}
+		if time.Since(read) >= 30*time.Second {
+			read = time.Now()
+			go ask()
 		}
 		return device, on
 	}

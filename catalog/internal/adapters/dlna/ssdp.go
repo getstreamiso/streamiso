@@ -78,14 +78,22 @@ func (s *SSDP) Serve(conn *net.UDPConn, interval time.Duration) error {
 		}
 	}()
 	buf := make([]byte, 2048)
+	answering := make(chan struct{}, 32) // the answers waiting to go: a flood of searches does not pile them up
+	failures := 0
 	for {
 		n, from, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
-			return err
+			if failures++; failures > 10 {
+				return err
+			}
+			log.Printf("DLNA: reading a search: %v", err)
+			time.Sleep(time.Duration(failures) * 100 * time.Millisecond)
+			continue
 		}
+		failures = 0
 		if !s.On() || !home(from.IP) {
 			continue
 		}
@@ -94,7 +102,13 @@ func (s *SSDP) Serve(conn *net.UDPConn, interval time.Duration) error {
 			continue
 		}
 		for _, answer := range s.Answers(st, s.local(from.IP)) {
+			select {
+			case answering <- struct{}{}:
+			default:
+				continue
+			}
 			go func(a []byte) {
+				defer func() { <-answering }()
 				time.Sleep(time.Duration(min(mx, 1)) * 100 * time.Millisecond)
 				if _, err := conn.WriteToUDP(a, from); err != nil {
 					log.Printf("DLNA: answering %s: %v", from, err)
