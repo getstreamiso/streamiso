@@ -194,7 +194,7 @@ The settings live in the database, and change only from the settings screen or t
 | `tvdb_episode_order` | The order of TVDB's episodes: `aired` (as on TV) or `dvd` |
 | `musicbrainz_contact` | Contact sent to MusicBrainz in the `User-Agent` (CD lookups). MusicBrainz refuses most searches without one, so "Search as" for CDs needs it |
 | `stream_resolution`, `bluray_resolution` | Largest picture for a DVD and for a Blu-ray, `WxH` (even, 160x120 to 7680x4320); an empty Blu-ray size uses the DVD one |
-| `stream_fps` | Frames per second, 10 to 60 |
+| `stream_fps` | The most frames per second, 10 to 60; 0 (the default) for as many as the disc has |
 | `stream_bitrate`, `bluray_bitrate` | Video bit rate in kbit/s, 300 to 100000 (the second above 720 lines) |
 | `video_encoder` | What encodes the video, one of `choices.video_encoder`: `auto` (the default) and `gpu` use the server's graphics chip when it works, else the CPU; `cpu` is always the CPU. Beside `settings`, the answer has `encoder`: `gpu` is what the player found of the chip (`ok`, `failed`, `none`: the container has no device, `off`: not looked for) and `in_use` what encoded last (`gpu`, `cpu`); both are empty while the player has not said |
 | `encoder_threads`, `stream_keyint` | Encoder threads on the CPU (1 to 64) and frames between key frames (0 to 600, 0 = one a second) |

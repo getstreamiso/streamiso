@@ -225,6 +225,34 @@ func TestSettingsSurviveReopening(t *testing.T) {
 	}
 }
 
+// The frames a second stored as every disc's rate do not become a limit; one set since stays.
+func TestMigrationDropsTheFixedRate(t *testing.T) {
+	path := files(t)
+	s := open(t, path)
+	want := domain.DefaultSettings()
+	want.StreamFPS, want.StreamBitrate = 30, 5000
+	if err := s.SaveSettings(want); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("PRAGMA user_version = 15"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	for _, fps := range []int{0, 25} { // 25: set after the migration
+		s = open(t, path)
+		got := domain.DefaultSettings()
+		if _, err := s.LoadSettings(&got); err != nil || got.StreamFPS != fps || got.StreamBitrate != 5000 {
+			t.Errorf("got %d frames a second, %d kbit/s: %v", got.StreamFPS, got.StreamBitrate, err)
+		}
+		got.StreamFPS = 25
+		if err := s.SaveSettings(got); err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+	}
+}
+
 // A database of schema 2 keeps its sessions, as browsers' sessions, when the sessions table is rebuilt.
 func TestMigrationKeepsSessions(t *testing.T) {
 	f := files(t)
