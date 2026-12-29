@@ -39,7 +39,7 @@ func (s *Server) seen(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) playerSessionView(ps *app.PlayerSession) map[string]any {
-	out := map[string]any{"id": ps.ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": ps.Together}
+	out := map[string]any{"id": ps.ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": ps.Together, "busy": ps.Disc != nil}
 	if d := ps.Disc; d != nil {
 		out["disc"] = map[string]any{"id": d.ID, "title": s.library.ShownTitle(d), "kind": d.Kind}
 	}
@@ -60,11 +60,15 @@ func (s *Server) playerSessionView(ps *app.PlayerSession) map[string]any {
 	return out
 }
 
-// handleSessions lists the sessions: {"sessions": [...]}.
+// handleSessions lists the sessions: {"sessions": [...]}. One that plays a disc the user may not see is only "busy".
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	list := s.sessions.List()
 	out := make([]any, len(list))
 	for i := range list {
+		if d := list[i].Disc; d != nil && !s.library.Visible(userOf(r), d) {
+			out[i] = map[string]any{"id": list[i].ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": false, "busy": true}
+			continue
+		}
 		out[i] = s.playerSessionView(&list[i])
 	}
 	writeJSON(w, 200, map[string]any{"sessions": out})

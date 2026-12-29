@@ -19,7 +19,7 @@ func TestBackups(t *testing.T) {
 	s.UseBackups(dir, func(ctx context.Context) (string, error) { return db.Backup(ctx, dir, 8) },
 		func() { restarted <- struct{}{} })
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
 	name, err := db.Backup(context.Background(), dir, 8)
 	if err != nil {
 		t.Fatal(err)

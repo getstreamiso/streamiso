@@ -294,19 +294,37 @@ func (s *Server) handleQuickConnectPoll(w http.ResponseWriter, r *http.Request) 
 		"media_token": s.accounts.MediaToken(a.User.ID)})
 }
 
+// quickConnectCode is the {"code"} typed, its digits only: "123 456", "123-456".
+func quickConnectCode(payload map[string]any) string {
+	return strings.Map(func(c rune) rune {
+		if c >= '0' && c <= '9' {
+			return c
+		}
+		return -1
+	}, str(payload, "code"))
+}
+
+// handleQuickConnectDevice tells what the app showing {"code"} is, before it is let in: {"name", "agent", "address"}.
+func (s *Server) handleQuickConnectDevice(w http.ResponseWriter, r *http.Request) {
+	payload, ok := jsonBody(w, r)
+	if !ok {
+		return
+	}
+	c, err := s.accounts.QuickConnectDevice(userOf(r), quickConnectCode(payload))
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"name": c.Name, "agent": c.Agent, "address": c.Addr})
+}
+
 // handleQuickConnectAuthorize lets in the app showing {"code"}, as the caller; gives {"device"}, its name.
 func (s *Server) handleQuickConnectAuthorize(w http.ResponseWriter, r *http.Request) {
 	payload, ok := jsonBody(w, r)
 	if !ok {
 		return
 	}
-	code := strings.Map(func(c rune) rune { // "123 456", "123-456"
-		if c >= '0' && c <= '9' {
-			return c
-		}
-		return -1
-	}, str(payload, "code"))
-	device, err := s.accounts.AuthorizeQuickConnect(userOf(r), code)
+	device, err := s.accounts.AuthorizeQuickConnect(userOf(r), quickConnectCode(payload))
 	if err != nil {
 		answerError(w, err)
 		return

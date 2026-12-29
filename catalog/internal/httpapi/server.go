@@ -194,6 +194,7 @@ func getJSON(r *http.Request) (any, error) {
 // jsonBody reads the JSON body as an object (nil when it is not one). false means the response
 // (413) was already sent.
 func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	defer bodyWithin(w, time.Minute)()
 	v, err := getJSON(r)
 	if err == errTooLarge {
 		htmlError(w, 413)
@@ -201,6 +202,16 @@ func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	}
 	m, _ := v.(map[string]any)
 	return m, true
+}
+
+// bodyWithin gives the client that long to send the request's body: one that sends it drop by drop holds a
+// connection for good. The func it gives takes the limit back, once the body was read.
+func bodyWithin(w http.ResponseWriter, limit time.Duration) func() {
+	c := http.NewResponseController(w)
+	if c.SetReadDeadline(time.Now().Add(limit)) != nil {
+		return func() {} // not a connection (a test's recorder)
+	}
+	return func() { _ = c.SetReadDeadline(time.Time{}) }
 }
 
 // disc is the disc the path names, if the user may see it; nil means the 404 was already sent.
@@ -262,6 +273,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/quickconnect", s.handleQuickConnect)
 	mux.HandleFunc("GET /api/quickconnect/{secret}", s.handleQuickConnectPoll)
 	mux.HandleFunc("POST /api/quickconnect/authorize", s.need(anyone, s.handleQuickConnectAuthorize))
+	mux.HandleFunc("POST /api/quickconnect/device", s.need(anyone, s.handleQuickConnectDevice))
 	mux.HandleFunc("GET /api/me", s.need(anyone, s.handleMe))
 	mux.HandleFunc("PUT /api/me", s.need(anyone, s.handleMePut))
 	mux.HandleFunc("POST /api/me/password", s.need(anyone, s.handleMePassword))
@@ -360,11 +372,17 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("ERROR: %s %s: %v", r.Method, r.URL.Path, rec)
+				log.Printf("ERROR: %s %q: %v", r.Method, r.URL.Path, rec)
 				htmlError(w, 500)
 			}
 		}()
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin") // an invitation's address holds its token
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			// no other site shows these pages in a frame, to have its visitors click on them unaware
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'")
+			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		if !s.checkHost(w, r) || !s.guard(w, r) {
 			return
 		}

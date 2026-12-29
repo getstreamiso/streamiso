@@ -16,7 +16,7 @@ import (
 
 func TestLoginThrottleAtOnce(t *testing.T) {
 	h := authServer(t, config.Config{})
-	call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret-longer"}`, "")
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	codes := map[int]int{}
@@ -38,9 +38,9 @@ func TestLoginThrottleAtOnce(t *testing.T) {
 
 func TestRightPasswordsAreNotCounted(t *testing.T) {
 	h := authServer(t, config.Config{})
-	call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret"}`, "")
+	call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret-longer"}`, "")
 	for i := 0; i <= maxFailuresForTest; i++ {
-		if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"ana","password":"secret"}`, ""); code != 200 {
+		if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"ana","password":"secret-longer"}`, ""); code != 200 {
 			t.Fatalf("right password number %d: %d %s", i+1, code, body)
 		}
 	}
@@ -48,21 +48,21 @@ func TestRightPasswordsAreNotCounted(t *testing.T) {
 
 func TestChangePasswordThrottle(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret"}`, "")
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret-longer"}`, "")
 	for i := 0; i < maxFailuresForTest; i++ {
-		if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"nope","password":"other1"}`, ana); code != 403 {
+		if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"nope","password":"other1-longer"}`, ana); code != 403 {
 			t.Fatalf("a wrong current password: %d %s", code, body)
 		}
 	}
-	if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"secret","password":"other1"}`, ana); code != 429 {
+	if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"secret-longer","password":"other1-longer"}`, ana); code != 429 {
 		t.Errorf("after too many: %d %s", code, body)
 	}
 }
 
 func TestRefusedUpdateChangesNothing(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"username":"bia","name":"Bia","password":"pass1"}`, ana)
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret-longer"}`, "")
+	call(h, "POST", "/api/users", `{"username":"bia","name":"Bia","password":"pass1-longer"}`, ana)
 	if code, body, _ := call(h, "PUT", "/api/users/2", `{"name":"Beatriz","admin":true,"password":"x"}`, ana); code != 400 {
 		t.Fatalf("a bad password: %d %s", code, body)
 	}
@@ -73,7 +73,7 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 
 func TestMediaTokenStays(t *testing.T) {
 	h := authServer(t, config.Config{})
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret"}`, "")
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","password":"secret-longer"}`, "")
 	expires := func() string {
 		return strings.Split(field(t, mustGet(t, h, "/api/me", ana), "media_token").(string), ".")[1]
 	}

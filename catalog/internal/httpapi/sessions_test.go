@@ -69,9 +69,9 @@ func TestSessionsAPI(t *testing.T) {
 	})
 	s.library.UsePlaying(s.sessions.OpenedBy)
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, admin)
-	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1-longer"}`, admin)
+	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","name":"bia","password":"pass1-longer","device":"Living room TV"}`, "null", "", "")
 	tv := field(t, body, "token").(string)
 
 	body = mustGet(t, h, "/api/sessions", admin)
@@ -103,6 +103,12 @@ func TestSessionsAPI(t *testing.T) {
 		field(t, body, "player", "id") != "d1" || !strings.Contains(field(t, body, "player", "url").(string), ":8081/1/?") {
 		t.Errorf("the session playing: %s", body)
 	}
+	call(h, "PUT", "/api/users/2", `{"all_libraries":false,"libraries":[]}`, admin)
+	if _, list, _ := callApp(h, "GET", "/api/sessions", "", "null", tv, ""); field(t, list, "sessions", "0", "busy") != true ||
+		field(t, list, "sessions", "0", "disc") != nil || strings.Contains(list, "Ana") {
+		t.Errorf("someone who may not see the disc sees: %s", list)
+	}
+	call(h, "PUT", "/api/users/2", `{"all_libraries":true}`, admin)
 	viewers := field(t, body, "viewers").([]any)
 	if len(viewers) != 2 || field(t, body, "viewers", "0", "user", "name") != "Bia" ||
 		field(t, body, "viewers", "0", "device", "name") != "Living room TV" || field(t, body, "viewers", "1", "user", "name") != "Ana" {
@@ -110,8 +116,8 @@ func TestSessionsAPI(t *testing.T) {
 	}
 
 	// an account that does not see the disc does not see the session playing it either
-	_, made, _ := call(h, "POST", "/api/users", `{"username":"Kim","name":"Kim","password":"pass3","kids":true}`, admin)
-	_, _, kim := call(h, "POST", "/api/auth/login", `{"username":"kim","password":"pass3"}`, "")
+	_, made, _ := call(h, "POST", "/api/users", `{"username":"Kim","name":"Kim","password":"pass3-longer","kids":true}`, admin)
+	_, _, kim := call(h, "POST", "/api/auth/login", `{"username":"kim","password":"pass3-longer"}`, "")
 	if kim == "" {
 		t.Fatalf("the Kids account: %s", made)
 	}
@@ -135,8 +141,8 @@ func TestSessionsAPI(t *testing.T) {
 	if body := mustGet(t, h, "/api/sessions/2", admin); !strings.Contains(field(t, body, "player", "url").(string), ":8081/2/?") {
 		t.Errorf("the second session's stream page: %s", body)
 	}
-	_, body, _ = call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2"}`, admin)
-	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","name":"cris","password":"pass2","device":"Tablet"}`, "null", "", "")
+	_, body, _ = call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2-longer"}`, admin)
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","name":"cris","password":"pass2-longer","device":"Tablet"}`, "null", "", "")
 	cris := field(t, body, "token").(string)
 	if code, body, _ := callApp(h, "POST", "/api/play/d1", "{}", "null", cris, ""); code != 409 || !strings.Contains(body, "no_free_session") {
 		t.Errorf("a third disc: %d %s", code, body)

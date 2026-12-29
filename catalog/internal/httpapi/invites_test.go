@@ -20,7 +20,7 @@ func TestInvites(t *testing.T) {
 	if code, _, _ := call(h, "GET", "/invite/x", "", ""); code != 302 {
 		t.Errorf("an invitation's page before the setup answered %d, want a redirect to /setup", code)
 	}
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
 
 	if code, _, _ := call(h, "POST", "/api/invites", `{"username":"ANA"}`, admin); code != 409 {
 		t.Errorf("an invitation for a username taken answered %d, want 409", code)
@@ -61,13 +61,13 @@ func TestInvites(t *testing.T) {
 		!strings.Contains(body, "bad_password") {
 		t.Errorf("a short password: %d %s", code, body)
 	}
-	code, body, bia := call(h, "POST", "/api/invite/"+token, `{"username":"eve","name":"Bia Souza","password":"pass1","lang":"pt-BR"}`, "")
+	code, body, bia := call(h, "POST", "/api/invite/"+token, `{"username":"eve","name":"Bia Souza","password":"pass1-longer","lang":"pt-BR"}`, "")
 	if code != 200 || bia == "" || field(t, body, "username") != "bia" || field(t, body, "name") != "Bia Souza" ||
 		field(t, body, "lang") != "pt-BR" || field(t, body, "admin") != false || field(t, body, "kids") != true ||
 		field(t, body, "all_libraries") != false || field(t, body, "can_edit") != true {
 		t.Fatalf("Bia's sign-up: %d %s", code, body)
 	}
-	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"BIA","password":"pass1"}`, ""); code != 200 ||
+	if code, body, _ := call(h, "POST", "/api/auth/login", `{"username":"BIA","password":"pass1-longer"}`, ""); code != 200 ||
 		field(t, body, "name") != "Bia Souza" {
 		t.Errorf("Bia's login with her username: %d %s", code, body)
 	}
@@ -76,7 +76,7 @@ func TestInvites(t *testing.T) {
 			t.Errorf("GET %s, spent or made up: %d %s", path, code, body)
 		}
 	}
-	if code, _, _ := call(h, "POST", "/api/invite/"+token, `{"password":"pass1"}`, ""); code != 404 {
+	if code, _, _ := call(h, "POST", "/api/invite/"+token, `{"password":"pass1-longer"}`, ""); code != 404 {
 		t.Errorf("a spent invitation answered %d", code)
 	}
 	if code, _, _ := call(h, "GET", "/api/invites", "", bia); code != 403 {
@@ -84,10 +84,10 @@ func TestInvites(t *testing.T) {
 	}
 
 	// an invitation with no username: the guest picks one, but not one taken; with no name, the username shows
-	if code, body, _ := call(h, "POST", "/api/invite/"+openToken, `{"username":"Bia","password":"pass2"}`, ""); code != 409 {
+	if code, body, _ := call(h, "POST", "/api/invite/"+openToken, `{"username":"Bia","password":"pass2-longer"}`, ""); code != 409 {
 		t.Errorf("a guest taking Bia's username: %d %s", code, body)
 	}
-	if code, body, _ := call(h, "POST", "/api/invite/"+openToken, `{"username":"Caio","password":"pass2"}`, ""); code != 200 ||
+	if code, body, _ := call(h, "POST", "/api/invite/"+openToken, `{"username":"Caio","password":"pass2-longer"}`, ""); code != 200 ||
 		field(t, body, "username") != "caio" || field(t, body, "name") != "caio" || field(t, body, "all_libraries") != true {
 		t.Errorf("Caio's sign-up: %d %s", code, body)
 	}
@@ -111,7 +111,7 @@ func TestInvites(t *testing.T) {
 func TestUsernamesAndLibraries(t *testing.T) {
 	srv := newAuthServer(t, config.Config{})
 	h := srv.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana Lima","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana Lima","password":"secret-longer"}`, "")
 	call(h, "PUT", "/api/settings", `{"libraries":[{"name":"Filmes","kind":"video","folders":["/media/f"]},{"name":"Infantil","kind":"video","folders":["/media/i"]}]}`, admin)
 	_, body, _ := call(h, "GET", "/api/settings", "", admin)
 	filmes, _ := field(t, body, "settings", "libraries", "0", "id").(string)
@@ -126,23 +126,23 @@ func TestUsernamesAndLibraries(t *testing.T) {
 	}
 
 	for _, bad := range []string{"bia souza", "bia!", "bé"} {
-		if code, body, _ := call(h, "POST", "/api/users", `{"username":"`+bad+`","password":"pass1"}`, admin); code != 400 ||
+		if code, body, _ := call(h, "POST", "/api/users", `{"username":"`+bad+`","password":"pass1-longer"}`, admin); code != 400 ||
 			!strings.Contains(body, "bad_username") {
 			t.Errorf("username %q: %d %s", bad, code, body)
 		}
 	}
-	code, body, _ := call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1","all_libraries":false,"libraries":["`+infantil+`","nothere1"],"kids":true}`, admin)
+	code, body, _ := call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1-longer","all_libraries":false,"libraries":["`+infantil+`","nothere1"],"kids":true}`, admin)
 	if code != 200 || field(t, body, "username") != "bia" || field(t, body, "all_libraries") != false ||
 		field(t, body, "libraries", "0") != infantil || field(t, body, "libraries", "1") != nil || field(t, body, "kids") != true {
 		t.Fatalf("create Bia: %d %s", code, body)
 	}
-	if code, _, _ := call(h, "POST", "/api/users", `{"username":"BIA","password":"pass1"}`, admin); code != 409 {
+	if code, _, _ := call(h, "POST", "/api/users", `{"username":"BIA","password":"pass1-longer"}`, admin); code != 409 {
 		t.Errorf("a second bia answered %d", code)
 	}
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Bia Lima","password":"pass1"}`, ""); code != 401 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Bia Lima","password":"pass1-longer"}`, ""); code != 401 {
 		t.Errorf("a login by a name shown answered %d", code)
 	}
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1"}`, "")
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1-longer"}`, "")
 	if code, body, _ := call(h, "PUT", "/api/me", `{"name":"Bia Lima"}`, bia); code != 200 || field(t, body, "name") != "Bia Lima" ||
 		field(t, body, "username") != "bia" {
 		t.Errorf("Bia's name shown: %d %s", code, body)

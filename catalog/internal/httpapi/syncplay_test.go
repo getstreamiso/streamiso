@@ -23,9 +23,9 @@ func TestWatchingTogether(t *testing.T) {
 		return app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
 	})
 	h := s.Handler()
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, ana)
-	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","password":"pass1","device":"Living room TV"}`, "null", "", "")
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1-longer"}`, ana)
+	_, body, _ := callApp(h, "POST", "/api/auth/token", `{"username":"bia","password":"pass1-longer","device":"Living room TV"}`, "null", "", "")
 	bia := field(t, body, "token").(string)
 	group := func(token, after string) string { // Bia's TV by its token, Ana's browser by its cookie
 		t.Helper()
@@ -153,8 +153,8 @@ func TestWatchingTogether(t *testing.T) {
 	}
 
 	// a remote control (?remote=1) reads the session without being one of its viewers
-	call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2"}`, ana)
-	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","password":"pass2","device":"Phone"}`, "null", "", "")
+	call(h, "POST", "/api/users", `{"username":"Cris","name":"Cris","password":"pass2-longer"}`, ana)
+	_, body, _ = callApp(h, "POST", "/api/auth/token", `{"username":"cris","password":"pass2-longer","device":"Phone"}`, "null", "", "")
 	cris := field(t, body, "token").(string)
 	viewer := func() bool {
 		_, body, _ := call(h, "GET", "/api/sessions", "", ana)
