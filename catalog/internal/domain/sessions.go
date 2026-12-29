@@ -68,6 +68,19 @@ func CleanDeviceName(name string) string {
 // MediaTokenLife is how long a media token works. Clients get a new one with the library (GET /api/discs).
 const MediaTokenLife = 24 * time.Hour
 
+// StreamTokenLife is how long a stream's token opens it: longer than any film with its pauses, as a page or a TV that
+// lost the stream opens it again with the same one.
+const StreamTokenLife = 12 * time.Hour
+
+// StreamToken lets a viewer open the stream of one of the player's sessions until expires (Unix seconds):
+// "v1.<session>.<expires>.<signature>", signed with the player's admin password (ViewerTokens.cs in streamiso-player).
+func StreamToken(admin, session string, expires int64) string {
+	body := "v1." + session + "." + strconv.FormatInt(expires, 10)
+	m := hmac.New(sha256.New, []byte(admin))
+	m.Write([]byte("viewer." + body))
+	return body + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
 // MediaToken lets the user's <img> and <video> load covers and the plain video until expires (Unix seconds):
 // "<user>.<expires>.<signature>", signed with the server's secret. It opens nothing else.
 func MediaToken(secret []byte, uid, expires int64) string {

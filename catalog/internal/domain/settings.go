@@ -251,6 +251,7 @@ func (s Settings) ForPlayer() map[string]any {
 		"encoder": s.VideoEncoder, "threads": s.EncoderThreads, "keyint": s.StreamKeyint, "profile": s.H264Profile,
 		"deinterlace": s.Deinterlace, "menu_language": s.DVDMenuLanguage, "audio_language": s.DVDAudioLanguage,
 		"subtitle_language": s.DVDSubtitleLanguage, "sessions": s.PlayerSessions,
+		"viewer_tokens": true, // the streams open with a StreamToken: the player's viewer password opens none
 	}
 }
 

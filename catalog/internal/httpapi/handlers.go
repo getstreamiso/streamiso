@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
@@ -316,6 +317,7 @@ func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
 	if d == nil {
 		return
 	}
+	defer bodyWithin(w, 2*time.Minute)()
 	r.Body = http.MaxBytesReader(w, r.Body, maxContentLength)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var mbe *http.MaxBytesError
@@ -356,7 +358,8 @@ func (s *Server) handleCoverDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"count": s.catalog.Get(true).Len()})
+	// at most one every few seconds: a scan reads every folder, and anyone may ask for it
+	writeJSON(w, 200, map[string]any{"count": s.catalog.Rescan(5 * time.Second).Len()})
 }
 
 // ---------------------------------------------------------------------------------- lookups
@@ -536,9 +539,19 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+// streamPassword opens a session's stream page: a token of that session that lapses. A player from before the tokens
+// gets its viewer password, the same for everyone.
+func (s *Server) streamPassword(sid string) string {
+	viewer, admin := s.cfg.PlayerPasswords()
+	if !s.cfg.PlayerTakesTokens() {
+		return viewer
+	}
+	return domain.StreamToken(admin, sid, time.Now().Add(domain.StreamTokenLife).Unix())
+}
+
 // streamURL is the address of a session's stream page, as the client reaches the server.
 func (s *Server) streamURL(sid string, r *http.Request) string {
-	viewer, _ := s.cfg.PlayerPasswords()
+	viewer := s.streamPassword(sid)
 	query := "usr=" + url.QueryEscape(s.cfg.PlayerUser) + "&pwd=" + url.QueryEscape(viewer) + "&cast=1"
 	if public := s.settings.Get().PlayerURL; public != "" {
 		return public + "/" + sid + "/?" + query
