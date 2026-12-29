@@ -119,6 +119,22 @@ func ApplyRestore(dbFile string) (bool, error) {
 	return true, nil
 }
 
+// ForgetLogins ends every login, API key and invitation of a database just restored: the ones ended since the backup
+// was made would work again. The media tokens go too, with their secret.
+func (s *Store) ForgetLogins() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{"DELETE FROM sessions", "DELETE FROM invites", "DELETE FROM secrets WHERE name = 'media'"} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // RecordRestore writes, into the restored database, the activity log's line StageRestore kept.
 func (s *Store) RecordRestore(dbFile string) error {
 	b, err := os.ReadFile(restoreLine(dbFile))

@@ -29,6 +29,7 @@ func (p *endPlayer) Playback(bool) (map[string]any, error) {
 	return map[string]any{"state": p.st["state"], "time": int64(0)}, nil
 }
 func (p *endPlayer) Pause() error { p.toggles++; return nil }
+func (p *endPlayer) Play() error  { return p.Pause() }
 
 func TestNextDiscPlaysByItself(t *testing.T) {
 	disc := func(id, title string, libs ...string) *domain.Disc {

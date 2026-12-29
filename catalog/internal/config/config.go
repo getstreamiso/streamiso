@@ -136,13 +136,26 @@ func initial() domain.Settings {
 // PlayerPasswords are the passwords the player made for its stream page and its admin calls (see
 // src/Settings.cs in streamiso-player, Secrets); both are empty until the player has started once.
 func (c Config) PlayerPasswords() (viewer, admin string) {
+	s := c.playerSecrets()
+	return s.Viewer, s.Admin
+}
+
+// PlayerTakesTokens tells whether the player opens its streams with domain.StreamToken (an older one does not).
+func (c Config) PlayerTakesTokens() bool {
+	s := c.playerSecrets()
+	return s.ViewerTokens && s.Admin != ""
+}
+
+type playerSecrets struct {
+	Viewer, Admin string
+	ViewerTokens  bool `json:"viewer_tokens"`
+}
+
+func (c Config) playerSecrets() playerSecrets {
+	var saved playerSecrets
 	data, err := os.ReadFile(filepath.Join(c.PlayerInfoDir, "secrets.json"))
-	if err != nil {
-		return "", ""
+	if err != nil || json.Unmarshal(data, &saved) != nil {
+		return playerSecrets{}
 	}
-	var saved struct{ Viewer, Admin string }
-	if json.Unmarshal(data, &saved) != nil {
-		return "", ""
-	}
-	return saved.Viewer, saved.Admin
+	return saved
 }

@@ -164,10 +164,11 @@ func UsernameFrom(name string, taken func(string) bool) string {
 	return u
 }
 
-// CheckPassword returns a ValueError for a password that cannot be used.
+// CheckPassword returns a ValueError for a new password that cannot be used. The ones set before, when 4 characters
+// were enough, still log in.
 func CheckPassword(pw string) error {
-	if len(pw) < 4 || len(pw) > 256 {
-		return &ValueError{Code: "bad_password", Msg: "Use a password of 4 to 256 characters"}
+	if utf8.RuneCountInString(pw) < 8 || len(pw) > 256 {
+		return &ValueError{Code: "bad_password", Msg: "Use a password of 8 to 256 characters"}
 	}
 	return nil
 }

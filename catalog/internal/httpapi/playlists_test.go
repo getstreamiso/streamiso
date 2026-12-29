@@ -18,9 +18,9 @@ func TestPlaylistsAPI(t *testing.T) {
 	})
 	s.UsePlaylists(app.NewPlaylists(db, s.catalog, s.library))
 	h := s.Handler()
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1"}`, ana)
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1"}`, "")
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1-longer"}`, ana)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1-longer"}`, "")
 
 	if code, body, _ := call(h, "GET", "/api/playlists", "", ana); code != 200 || len(field(t, body, "playlists").([]any)) != 0 {
 		t.Fatalf("none yet: %d %s", code, body)

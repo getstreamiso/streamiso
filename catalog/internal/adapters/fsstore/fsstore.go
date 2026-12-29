@@ -31,11 +31,20 @@ func writeFile(path string, value []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, value, 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp") // its own: two may write at once
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o644); err != nil {
+	tmp := f.Name()
+	defer os.Remove(tmp) // when it did not get to its place
+	_, err = f.Write(value)
+	if closed := f.Close(); err == nil {
+		err = closed
+	}
+	if err == nil {
+		err = os.Chmod(tmp, 0o644)
+	}
+	if err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
@@ -79,7 +88,7 @@ func (m *Metadata) Store(id string, meta map[string]any) error {
 	if err := os.MkdirAll(m.cfg.MetaDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(m.path(id), compat.MarshalJSON(meta, ""), 0o644)
+	return writeFile(m.path(id), compat.MarshalJSON(meta, ""))
 }
 
 func (m *Metadata) Has(id string) bool {
@@ -197,8 +206,16 @@ func (c *Covers) SaveCustom(fp, ext string, data []byte) error {
 	if err := os.MkdirAll(c.cfg.CustomCoverDir, 0o755); err != nil {
 		return err
 	}
-	c.DeleteCustom(fp)
-	return os.WriteFile(filepath.Join(c.cfg.CustomCoverDir, fp+ext), data, 0o644)
+	// the new one whole first: with the disk full, the cover of before stays
+	if err := writeFile(filepath.Join(c.cfg.CustomCoverDir, fp+ext), data); err != nil {
+		return err
+	}
+	for _, e := range customExts {
+		if e != ext {
+			_ = os.Remove(filepath.Join(c.cfg.CustomCoverDir, fp+e))
+		}
+	}
+	return nil
 }
 
 func (c *Covers) DeleteCustom(fp string) {

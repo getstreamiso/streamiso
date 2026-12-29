@@ -43,6 +43,7 @@ func (p *queuePlayer) Playback(bool) (map[string]any, error) {
 	return map[string]any{"state": p.st["state"], "time": p.st["time"]}, nil
 }
 func (p *queuePlayer) Pause() error { p.mu.Lock(); p.toggles++; p.mu.Unlock(); return nil }
+func (p *queuePlayer) Play() error  { return p.Pause() }
 
 type playlistsFixture struct {
 	db       *sqlitestore.Store

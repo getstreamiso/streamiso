@@ -229,7 +229,10 @@ func (v *Client) Nav(direction string) error {
 	return &domain.ValueError{Code: "bad_command", Msg: "unknown direction"}
 }
 
+// Pause toggles, as VLC's own; Play only ever plays.
 func (v *Client) Pause() error { return v.do("pause") }
+
+func (v *Client) Play() error { return v.do("play") }
 
 func (v *Client) SeekTo(seconds int64) error {
 	if seconds < 0 {

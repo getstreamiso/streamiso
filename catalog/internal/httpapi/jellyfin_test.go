@@ -66,7 +66,7 @@ func TestJellyfinLogin(t *testing.T) {
 	srv := httptest.NewServer(jf)
 	defer srv.Close()
 	h := authServer(t, config.Config{})
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
 
 	// off by default
 	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Carla","name":"Carla","password":"jf-pass"}`, ""); code != 401 {
@@ -102,7 +102,7 @@ func TestJellyfinLogin(t *testing.T) {
 		t.Errorf("Carla with a wrong password answered %d", code)
 	}
 	// her password is Jellyfin's
-	if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"jf-pass","new":"newpass"}`, carla); code != 409 || !strings.Contains(body, "jellyfin_account") {
+	if code, body, _ := call(h, "POST", "/api/me/password", `{"current":"jf-pass","new":"newpass-longer"}`, carla); code != 409 || !strings.Contains(body, "jellyfin_account") {
 		t.Errorf("Carla changing her password here: %d %s", code, body)
 	}
 
@@ -126,7 +126,7 @@ func TestJellyfinLogin(t *testing.T) {
 	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"other"}`, ""); code != 401 {
 		t.Errorf("Jellyfin's Ana logged in as StreamISO's Ana: %d", code)
 	}
-	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"secret"}`, ""); code != 200 {
+	if code, _, _ := call(h, "POST", "/api/auth/login", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, ""); code != 200 {
 		t.Errorf("StreamISO's Ana with her own password answered %d", code)
 	}
 
@@ -144,7 +144,7 @@ func TestJellyfinLogin(t *testing.T) {
 			carlaID = strconv.FormatInt(u.ID, 10)
 		}
 	}
-	if code, body, _ := call(h, "PUT", "/api/users/"+carlaID, `{"password":"newpass"}`, admin); code != 409 || !strings.Contains(body, "jellyfin_account") {
+	if code, body, _ := call(h, "PUT", "/api/users/"+carlaID, `{"password":"newpass-longer"}`, admin); code != 409 || !strings.Contains(body, "jellyfin_account") {
 		t.Errorf("giving Carla a password: %d %s", code, body)
 	}
 

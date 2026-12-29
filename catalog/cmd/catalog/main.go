@@ -21,9 +21,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"syscall"
 	"time"
 	_ "time/tzdata" // the time zones, for TZ (the scheduled tasks' times of day): the image has none
 
@@ -72,16 +74,22 @@ func main() {
 		log.Fatalf("The data folder %s: %v", cfg.DataDir, err)
 	}
 	// a backup restored from the settings waits for this start to replace the database
-	if restored, err := sqlitestore.ApplyRestore(cfg.DBFile); err != nil {
+	restored, err := sqlitestore.ApplyRestore(cfg.DBFile)
+	if err != nil {
 		log.Fatalf("The database: %v", err)
 	} else if restored {
-		log.Printf("The database was restored from a backup")
+		log.Printf("The database was restored from a backup: everyone logs in again")
 	}
 	db, err := sqlitestore.Open(cfg.DBFile)
 	if err != nil {
 		log.Fatalf("The database: %v", err)
 	}
 	defer db.Close()
+	if restored {
+		if err := db.ForgetLogins(); err != nil {
+			log.Fatalf("The database: ending the backup's logins: %v", err)
+		}
+	}
 	if err := db.RecordRestore(cfg.DBFile); err != nil {
 		log.Printf("WARNING: The activity log's line of the restore: %v", err)
 	}
@@ -134,6 +142,7 @@ func main() {
 		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
 		p.UseAutoNext(func() bool { return settings.Get().AutoplayNext })
 		p.UseActivity(activity)
+		p.ShareStatus(400 * time.Millisecond)
 		p.UseDVDMenus(dvd)
 		p.UseSegments(func(disc string, title int) (domain.Segment, bool) { return segments.For(disc, title) })
 		return p
@@ -189,6 +198,8 @@ func main() {
 	if err != nil {
 		log.Printf("New files are found by the scheduled scan only: %v", err)
 		watcher = nil
+	} else {
+		catalog.SetRescan(app.WatchedRescanTTL)
 	}
 	// After each scan: DVDs not looked up yet are looked up on TMDB (needs a key), CDs on MusicBrainz (no key);
 	// after one that found a change, the tasks run after a scan (the chapters' thumbnails still to make), and
@@ -267,7 +278,8 @@ func main() {
 	api.UseAvatars(avatars)
 	api.UsePlaylists(app.NewPlaylists(db, catalog, library))
 	addr := "0.0.0.0:" + cfg.Port
-	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 30 * time.Second,
+		IdleTimeout: 2 * time.Minute}
 	// A restore starts the server again: it stops answering (5 s for what is under way), closes the database
 	// and runs itself anew, which puts the backup in place.
 	restart, stopped := make(chan struct{}, 1), make(chan struct{})
@@ -280,8 +292,16 @@ func main() {
 		default:
 		}
 	})
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, os.Interrupt) // docker stop, Ctrl+C
+	again := false
 	go func() {
-		<-restart
+		select {
+		case <-restart:
+			again = true
+		case s := <-stop:
+			log.Printf("Stopping (%v)", s)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = srv.Shutdown(ctx)
 		cancel()
@@ -294,5 +314,7 @@ func main() {
 	}
 	<-stopped
 	db.Close()
-	startAgain()
+	if again {
+		startAgain()
+	}
 }

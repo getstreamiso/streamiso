@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,21 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(compat.MarshalJSON(v, ""), '\n'))
+}
+
+// writeBigJSON is writeJSON for an answer worth compressing, the library's: a tenth of the size on a TV's Wi-Fi.
+func writeBigJSON(w http.ResponseWriter, r *http.Request, v any) {
+	w.Header().Set("Vary", "Accept-Encoding")
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		writeJSON(w, 200, v)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.WriteHeader(200)
+	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	_, _ = z.Write(append(compat.MarshalJSON(v, ""), '\n'))
+	_ = z.Close()
 }
 
 // jsonError answers {"error": msg, "code": code}: the message in English, and the code the pages translate
@@ -178,6 +194,7 @@ func getJSON(r *http.Request) (any, error) {
 // jsonBody reads the JSON body as an object (nil when it is not one). false means the response
 // (413) was already sent.
 func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	defer bodyWithin(w, time.Minute)()
 	v, err := getJSON(r)
 	if err == errTooLarge {
 		htmlError(w, 413)
@@ -185,6 +202,16 @@ func jsonBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	}
 	m, _ := v.(map[string]any)
 	return m, true
+}
+
+// bodyWithin gives the client that long to send the request's body: one that sends it drop by drop holds a
+// connection for good. The func it gives takes the limit back, once the body was read.
+func bodyWithin(w http.ResponseWriter, limit time.Duration) func() {
+	c := http.NewResponseController(w)
+	if c.SetReadDeadline(time.Now().Add(limit)) != nil {
+		return func() {} // not a connection (a test's recorder)
+	}
+	return func() { _ = c.SetReadDeadline(time.Time{}) }
 }
 
 // disc is the disc the path names, if the user may see it; nil means the 404 was already sent.
@@ -246,6 +273,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/quickconnect", s.handleQuickConnect)
 	mux.HandleFunc("GET /api/quickconnect/{secret}", s.handleQuickConnectPoll)
 	mux.HandleFunc("POST /api/quickconnect/authorize", s.need(anyone, s.handleQuickConnectAuthorize))
+	mux.HandleFunc("POST /api/quickconnect/device", s.need(anyone, s.handleQuickConnectDevice))
 	mux.HandleFunc("GET /api/me", s.need(anyone, s.handleMe))
 	mux.HandleFunc("PUT /api/me", s.need(anyone, s.handleMePut))
 	mux.HandleFunc("POST /api/me/password", s.need(anyone, s.handleMePassword))
@@ -325,18 +353,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/playlists/{pid}/items", s.need(anyone, s.handlePlaylistChange))
 	mux.HandleFunc("POST /api/playlists/{pid}/play", s.need(anyone, s.handlePlaylistPlay))
 	mux.HandleFunc("GET /api/sessions", s.need(anyone, s.handleSessions))
-	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.handleSession))
+	mux.HandleFunc("GET /api/sessions/{sid}", s.need(anyone, s.seen(s.handleSession)))
 	mux.HandleFunc("POST /api/sessions/{sid}/play/{id}", s.need(anyone, s.handlePlay))
 	mux.HandleFunc("POST /api/sessions/{sid}/stop", s.need(anyone, s.handleStop))
-	mux.HandleFunc("GET /api/sessions/{sid}/status", s.need(anyone, s.handlePlayerStatus))
-	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.handlePlayerCmd))
-	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.handleStreamHLS))
-	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.handleHLSFile))
+	mux.HandleFunc("GET /api/sessions/{sid}/status", s.need(anyone, s.seen(s.handlePlayerStatus)))
+	mux.HandleFunc("POST /api/sessions/{sid}/command", s.need(anyone, s.seen(s.handlePlayerCmd)))
+	mux.HandleFunc("POST /api/sessions/{sid}/hls", s.need(anyone, s.seen(s.handleStreamHLS)))
+	mux.HandleFunc("GET /api/sessions/{sid}/hls/{name}", s.needMedia(s.seen(s.handleHLSFile)))
 	// watching together (syncplay.go)
-	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.handleGroup))
-	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.handleChat))
-	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.handleControl))
-	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.handleTogether))
+	mux.HandleFunc("GET /api/sessions/{sid}/group", s.need(anyone, s.seen(s.handleGroup)))
+	mux.HandleFunc("POST /api/sessions/{sid}/chat", s.need(anyone, s.seen(s.handleChat)))
+	mux.HandleFunc("PUT /api/sessions/{sid}/control", s.need(anyone, s.seen(s.handleControl)))
+	mux.HandleFunc("PUT /api/sessions/{sid}/together", s.need(anyone, s.seen(s.handleTogether)))
 	mux.HandleFunc("POST /api/rescan", s.need(anyone, s.handleRescan))
 	// DLNA: the TVs' own players (dlna.go)
 	s.handleDLNA(mux)
@@ -344,10 +372,17 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("ERROR: %s %s: %v", r.Method, r.URL.Path, rec)
+				log.Printf("ERROR: %s %q: %v", r.Method, r.URL.Path, rec)
 				htmlError(w, 500)
 			}
 		}()
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin") // an invitation's address holds its token
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			// no other site shows these pages in a frame, to have its visitors click on them unaware
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'")
+			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		if !s.checkHost(w, r) || !s.guard(w, r) {
 			return
 		}

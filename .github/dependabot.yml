@@ -1,0 +1,24 @@
+# One pull request a month for each kind of dependency, and one at once for a security fix.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: "/catalog"
+    schedule:
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: "/catalog"
+    schedule:
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]

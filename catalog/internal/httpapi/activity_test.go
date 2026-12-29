@@ -18,10 +18,10 @@ func TestActivityLog(t *testing.T) {
 	s.accounts.UseActivity(activity)
 	s.UseActivity(activity)
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
-	call(h, "POST", "/api/users", `{"username":"bia","name":"Bia","password":"pass1"}`, admin)
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
+	call(h, "POST", "/api/users", `{"username":"bia","name":"Bia","password":"pass1-longer"}`, admin)
 	call(h, "POST", "/api/auth/login", `{"username":"bia","password":"wrong"}`, "")
-	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1"}`, "")
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1-longer"}`, "")
 	call(h, "PUT", "/api/settings", `{"activity_days":30}`, admin)
 
 	read := func(query, cookie string) (int, []domain.Activity, bool) {
@@ -83,7 +83,7 @@ func TestStats(t *testing.T) {
 	s.accounts.UseActivity(activity)
 	s.UseActivity(activity)
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
 	ana, _ := db.UserByID(1)
 	activity.Record(ana, domain.ActivityPlay, &domain.Disc{ID: "heat", Title: "HEAT"}, "", app.Client{})
 	activity.Record(ana, domain.ActivityFinished, &domain.Disc{ID: "heat", Title: "HEAT"}, "", app.Client{})
@@ -109,7 +109,7 @@ func TestDashboard(t *testing.T) {
 	book.Write([]byte("WARNING: The task updates failed: HTTP Error 403\nall well\n"))
 	s.UseDashboard(book, time.Now().Add(-time.Hour))
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
 	code, body, _ := call(h, "GET", "/api/dashboard", "", admin)
 	var out struct {
 		Uptime   int64          `json:"uptime"`
@@ -134,7 +134,7 @@ func TestLogs(t *testing.T) {
 		return []logbook.Line{{At: 1, Level: "error", Text: "encoder: ffmpeg failed"}, {At: 1, Level: "info", Text: "web on port 8080"}}, nil
 	})
 	h := s.Handler()
-	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret"}`, "")
+	_, _, admin := call(h, "POST", "/api/setup", `{"username":"ana","name":"Ana","password":"secret-longer"}`, "")
 	for path, want := range map[string]int{"/api/logs": 2, "/api/logs?min=warning": 1, "/api/logs?source=player": 2,
 		"/api/logs?source=player&min=warning": 1} {
 		code, body, _ := call(h, "GET", path, "", admin)

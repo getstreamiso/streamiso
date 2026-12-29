@@ -71,6 +71,10 @@ func libRec(lib map[string]any, fp string) map[string]any {
 
 const rescanTTL = 30 * time.Second // between automatic rescans
 
+// WatchedRescanTTL is the time between them while the folders are watched (adapters/fswatch), which finds most
+// changes at once: they are only for what it cannot see, such as another machine's changes on a network share.
+const WatchedRescanTTL = 5 * time.Minute
+
 // Catalog is the last scan of the media folders, done again when it is older than 30 seconds.
 type Catalog struct {
 	scanner ports.MediaScanner
@@ -79,6 +83,7 @@ type Catalog struct {
 	cat       *domain.Catalog
 	scannedAt time.Time
 	scanning  bool // a rescan runs in the background
+	ttl       time.Duration
 
 	scanMu sync.Mutex // one scan at a time
 
@@ -88,7 +93,7 @@ type Catalog struct {
 }
 
 func NewCatalog(scanner ports.MediaScanner) *Catalog {
-	return &Catalog{scanner: scanner, cat: domain.NewCatalog()}
+	return &Catalog{scanner: scanner, cat: domain.NewCatalog(), ttl: rescanTTL}
 }
 
 // Get is the catalog. The first call, or a forced one, scans the folders and waits for it. Later, once the last
@@ -102,12 +107,30 @@ func (c *Catalog) Get(force bool) *domain.Catalog {
 		return c.scan(force)
 	}
 	cat := c.cat
-	if time.Since(c.scannedAt) > rescanTTL && !c.scanning {
+	if time.Since(c.scannedAt) > c.ttl && !c.scanning {
 		c.scanning = true
 		go c.scan(false)
 	}
 	c.mu.Unlock()
 	return cat
+}
+
+// SetRescan changes the time between automatic rescans.
+func (c *Catalog) SetRescan(ttl time.Duration) {
+	c.mu.Lock()
+	c.ttl = ttl
+	c.mu.Unlock()
+}
+
+// Rescan scans the folders now, unless the last scan ended less than that long ago.
+func (c *Catalog) Rescan(atMost time.Duration) *domain.Catalog {
+	c.mu.Lock()
+	recent, cat := !c.scannedAt.IsZero() && time.Since(c.scannedAt) < atMost, c.cat
+	c.mu.Unlock()
+	if recent {
+		return cat
+	}
+	return c.Get(true)
 }
 
 // scan reads the folders, unless a scan that ended while this one waited for its turn is recent enough.
@@ -120,7 +143,7 @@ func (c *Catalog) scan(force bool) *domain.Catalog {
 		c.mu.Unlock()
 	}()
 	c.mu.Lock()
-	if !force && !c.scannedAt.IsZero() && time.Since(c.scannedAt) <= rescanTTL {
+	if !force && !c.scannedAt.IsZero() && time.Since(c.scannedAt) <= c.ttl {
 		cat := c.cat
 		c.mu.Unlock()
 		return cat

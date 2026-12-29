@@ -216,8 +216,16 @@ func NewDLNAPlayer(sessions *PlayerSessions, library *Library) *DLNAPlayer {
 // at its first part. It returns the session and its playback once the disc plays.
 func (x *DLNAPlayer) Open(d *domain.Disc, u *domain.User) (string, *Playback, error) {
 	s := x.sessions
+	// held until the session has the disc, not until it plays: that takes seconds, and nobody else could open one
 	s.picking.Lock()
-	defer s.picking.Unlock()
+	picking := true
+	picked := func() {
+		if picking {
+			picking = false
+			s.picking.Unlock()
+		}
+	}
+	defer picked()
 	id, err := s.Pick(u, nil)
 	if err != nil {
 		return "", nil, err
@@ -227,9 +235,10 @@ func (x *DLNAPlayer) Open(d *domain.Disc, u *domain.User) (string, *Playback, er
 		return "", nil, err
 	}
 	if cur := p.Playing(); cur != nil && cur.ID == d.ID {
+		picked()
 		// a renderer that paused, and comes back: the disc was paused while it did not read
 		if st, err := p.player.Playback(false); err == nil && st["state"] == "paused" {
-			_ = p.player.Pause()
+			_ = p.player.Play()
 		}
 		return id, p, nil
 	}
@@ -250,6 +259,7 @@ func (x *DLNAPlayer) Open(d *domain.Disc, u *domain.User) (string, *Playback, er
 	}); err != nil {
 		return "", nil, err
 	}
+	picked()
 	// It opened paused: it plays once the player has it open, and a moment more (a jump to a title that the
 	// disc's first program has not let go yet is lost), as the web page waits for its picture.
 	for i := 0; i < 60; i++ {

@@ -206,6 +206,17 @@ func (s *Store) DeleteUserSessions(uid int64, except string) error {
 	return err
 }
 
+// DeleteUserAccess ends the invitations an account made and, with keys, its API keys.
+func (s *Store) DeleteUserAccess(uid int64, keys bool) error {
+	if keys {
+		if _, err := s.db.Exec("DELETE FROM sessions WHERE user_id = ? AND kind = 'key'", uid); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.Exec("DELETE FROM invites WHERE by_user = ?", uid)
+	return err
+}
+
 // ---------------------------------------------------------------------------------- secrets
 
 // Secret is the server's secret of that name, made by fresh the first time it is asked for.

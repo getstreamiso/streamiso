@@ -36,6 +36,7 @@ func (p *dlnaPlayer) SeekTo(s int64) error {
 	return nil
 }
 func (p *dlnaPlayer) Pause() error { p.mu.Lock(); p.pauses++; p.mu.Unlock(); return nil }
+func (p *dlnaPlayer) Play() error  { return p.Pause() }
 
 // A plain video of three segments, in a folder.
 type dlnaVideo struct{ dir string }
@@ -110,7 +111,7 @@ func TestDLNA(t *testing.T) {
 	dp.Linger, dp.Settle = 50*time.Millisecond, time.Millisecond
 	s.UseDLNA(dp)
 	h := s.Handler()
-	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
 
 	if w := dlnaCall(h, "GET", "/dlna/device.xml", "", "192.168.0.20"); w.Code != 404 {
 		t.Errorf("off: %d", w.Code)

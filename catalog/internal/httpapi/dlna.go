@@ -119,7 +119,7 @@ func (s *Server) handleDLNA(mux *http.ServeMux) {
 	}
 	home := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !homeAddress(r.RemoteAddr) || proxied(r) {
+			if !homeAddress(r.RemoteAddr) || proxied(r) || fromPage(r) {
 				htmlError(w, 403)
 				return
 			}
@@ -143,6 +143,12 @@ func proxied(r *http.Request) bool {
 	}
 	_, err := netip.ParseAddr(HostName(r.Host))
 	return err != nil
+}
+
+// fromPage: a request a web page of another site made, in a browser at home. A TV's player says neither of these.
+func fromPage(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	return foreign(r) || (site != "" && site != "same-origin" && site != "none")
 }
 
 // homeAddress: a request from an address of a home network (see discovery.Home).
@@ -311,7 +317,7 @@ func (s *Server) writeSegment(w http.ResponseWriter, file string, p *app.Playbac
 		case <-finished:
 			paused <- false
 		case <-time.After(3 * time.Second):
-			_ = p.Command(map[string]any{"action": "toggle"})
+			_ = p.Command(map[string]any{"action": "pause"})
 			<-finished
 			paused <- true
 		}
@@ -319,7 +325,7 @@ func (s *Server) writeSegment(w http.ResponseWriter, file string, p *app.Playbac
 	_, err = io.Copy(w, f)
 	close(finished)
 	if <-paused && err == nil {
-		_ = p.Command(map[string]any{"action": "toggle"}) // reading again (gone: it stays paused, and closes in a while)
+		_ = p.Command(map[string]any{"action": "play"}) // reading again (gone: it stays paused, and closes in a while)
 	}
 	return err == nil
 }
