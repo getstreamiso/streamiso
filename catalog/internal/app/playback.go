@@ -61,6 +61,7 @@ type Playback struct {
 	shareFor  time.Duration
 	status    map[string]any
 	statusAt  time.Time
+	statusErr error         // what reading it gave, for who waited meanwhile
 	statusGen uint64        // the changes when it was read
 	changes   atomic.Uint64 // counts the commands and the discs opened: the state from before them is not given
 
@@ -711,17 +712,23 @@ func (p *Playback) Status() (map[string]any, error) {
 	if p.shareFor <= 0 {
 		return p.readStatus()
 	}
+	asked := time.Now()
 	p.statusMu.Lock()
 	defer p.statusMu.Unlock()
+	// A player that does not answer takes seconds to say so. Who waited meanwhile gets the same answer: each asking
+	// in turn, they would wait for the sum of all.
+	if p.statusErr != nil && p.statusAt.After(asked) {
+		return nil, p.statusErr
+	}
 	if p.status != nil && p.statusGen == p.changes.Load() && time.Since(p.statusAt) < p.shareFor {
 		return maps.Clone(p.status), nil
 	}
 	gen := p.changes.Load()
 	st, err := p.readStatus()
+	p.status, p.statusErr, p.statusGen, p.statusAt = maps.Clone(st), err, gen, time.Now()
 	if err != nil {
 		return nil, err
 	}
-	p.status, p.statusGen, p.statusAt = maps.Clone(st), gen, time.Now()
 	return st, nil
 }
 

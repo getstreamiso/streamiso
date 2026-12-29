@@ -13,3 +13,5 @@ func New(changed func(), quiet time.Duration) (*Watcher, error) { return nil, Er
 func (w *Watcher) Set(roots []string) {}
 
 func (w *Watcher) Close() {}
+
+func (w *Watcher) Partial() bool { return true }

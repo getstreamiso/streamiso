@@ -69,7 +69,8 @@ func libRec(lib map[string]any, fp string) map[string]any {
 
 // ---------------------------------------------------------------------------------- catalog
 
-const rescanTTL = 30 * time.Second // between automatic rescans
+// RescanTTL is the time between automatic rescans.
+const RescanTTL = 30 * time.Second
 
 // WatchedRescanTTL is the time between them while the folders are watched (adapters/fswatch), which finds most
 // changes at once: they are only for what it cannot see, such as another machine's changes on a network share.
@@ -93,11 +94,11 @@ type Catalog struct {
 }
 
 func NewCatalog(scanner ports.MediaScanner) *Catalog {
-	return &Catalog{scanner: scanner, cat: domain.NewCatalog(), ttl: rescanTTL}
+	return &Catalog{scanner: scanner, cat: domain.NewCatalog(), ttl: RescanTTL}
 }
 
 // Get is the catalog. The first call, or a forced one, scans the folders and waits for it. Later, once the last
-// scan is older than rescanTTL, the folders are scanned again in the background and Get answers with the last
+// scan is older than RescanTTL, the folders are scanned again in the background and Get answers with the last
 // scan meanwhile: a scan opens every new image, which on a large library or a network share takes a while, and
 // the player's status, asked every second, must not wait for it.
 func (c *Catalog) Get(force bool) *domain.Catalog {

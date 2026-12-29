@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,5 +62,35 @@ func TestStatusIsShared(t *testing.T) {
 	}
 	if _ = p.Command(map[string]any{"action": "play"}); player.plays != 1 {
 		t.Error("play did not play")
+	}
+}
+
+// A player that hangs: who asks meanwhile gets its answer, and does not wait in line for one more each.
+type hungPlayer struct {
+	ports.Player
+	reads atomic.Int32
+}
+
+func (p *hungPlayer) Status() (map[string]any, error) {
+	p.reads.Add(1)
+	time.Sleep(200 * time.Millisecond)
+	return nil, errors.New("no answer")
+}
+
+func TestStatusOfAPlayerThatHangs(t *testing.T) {
+	player := &hungPlayer{}
+	p := NewPlayback(player, openState{}, nil, nil, nil, NewCatalog(noScan{}), nil)
+	p.ShareStatus(time.Millisecond)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := p.Status(); err == nil {
+				t.Error("no error")
+			}
+		})
+	}
+	wg.Wait()
+	if n := player.reads.Load(); n > 3 {
+		t.Errorf("asked %d times", n)
 	}
 }

@@ -204,11 +204,22 @@ type DLNAPlayer struct {
 	mu      sync.Mutex
 	streams map[string]int         // the streams of each session
 	timers  map[string]*time.Timer // the sessions to close
+	opening map[string]*sync.Mutex // of each session: held while a disc opens in it, until it plays
+}
+
+// openingOf is the session's lock in opening.
+func (x *DLNAPlayer) openingOf(id string) *sync.Mutex {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.opening[id] == nil {
+		x.opening[id] = &sync.Mutex{}
+	}
+	return x.opening[id]
 }
 
 func NewDLNAPlayer(sessions *PlayerSessions, library *Library) *DLNAPlayer {
 	return &DLNAPlayer{sessions: sessions, library: library, Linger: 90 * time.Second, Settle: 1500 * time.Millisecond, streams: map[string]int{},
-		timers: map[string]*time.Timer{}}
+		timers: map[string]*time.Timer{}, opening: map[string]*sync.Mutex{}}
 }
 
 // Open plays a disc for a user with no menus: in the session the user's DLNA opened it in, if it still plays it
@@ -236,12 +247,19 @@ func (x *DLNAPlayer) Open(d *domain.Disc, u *domain.User) (string, *Playback, er
 	}
 	if cur := p.Playing(); cur != nil && cur.ID == d.ID {
 		picked()
+		// another connection of the renderer that is opening it: a play now would come before its jump
+		o := x.openingOf(id)
+		o.Lock()
+		defer o.Unlock()
 		// a renderer that paused, and comes back: the disc was paused while it did not read
 		if st, err := p.player.Playback(false); err == nil && st["state"] == "paused" {
 			_ = p.player.Play()
 		}
 		return id, p, nil
 	}
+	o := x.openingOf(id)
+	o.Lock()
+	defer o.Unlock()
 	var start *StartAt
 	entry := x.library.resume.Resume(u.ID, d.FP)
 	resume := len(entry) > 0

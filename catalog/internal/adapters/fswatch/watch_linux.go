@@ -58,6 +58,13 @@ func (w *Watcher) Set(roots []string) {
 	}
 }
 
+// Partial says some folders are not watched: the system's limit was reached.
+func (w *Watcher) Partial() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.warned
+}
+
 // Close stops watching.
 func (w *Watcher) Close() {
 	w.d.stop()

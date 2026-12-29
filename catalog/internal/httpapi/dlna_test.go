@@ -201,3 +201,67 @@ func TestDLNA(t *testing.T) {
 		t.Errorf("a bad account: %d %s", code, body)
 	}
 }
+
+// openingPlayer opens paused, as VLC does, and notes in which order it jumps and plays.
+type openingPlayer struct {
+	ports.Player
+	mu    sync.Mutex
+	state string
+	did   []string
+}
+
+func (p *openingPlayer) do(what, state string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.did, p.state = append(p.did, what), state
+	return nil
+}
+func (p *openingPlayer) Playback(bool) (map[string]any, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return map[string]any{"state": p.state, "time": int64(0)}, nil
+}
+func (p *openingPlayer) SeekTo(int64) error    { return p.do("seek", "paused") }
+func (p *openingPlayer) SetTitle(int64) error  { return p.do("title", "paused") }
+func (p *openingPlayer) Title() (int64, error) { return 1, nil }
+func (p *openingPlayer) Pause() error          { return p.do("pause", "paused") }
+func (p *openingPlayer) Play() error           { return p.do("play", "playing") }
+
+// A renderer opens a few connections at once: the second waits for the disc to start, and does not start it itself.
+func TestDLNASecondConnectionWaits(t *testing.T) {
+	s, db := newAuthServerDB(t, config.Config{PlayerPort: "8081"})
+	s.catalog = app.NewCatalog(dlnaDiscs{})
+	md := app.NewMetadata(func() app.MetadataConfig { return app.MetadataConfig{} }, nil, nil, sessMeta{}, db.Library(), dlnaCovers{}, s.catalog)
+	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), dlnaCovers{}, s.catalog, md)
+	player := &openingPlayer{state: "paused"}
+	s.sessions = app.NewPlayerSessions(func() int { return 1 }, func(int) *app.Playback {
+		return app.NewPlayback(player, &sessState{}, db.UserDiscs(), dlnaCovers{}, dlnaVideo{t.TempDir()}, s.catalog, s.library)
+	})
+	dp := app.NewDLNAPlayer(s.sessions, s.library)
+	dp.Settle = 300 * time.Millisecond
+	disc := s.catalog.Get(true).Get("d1")
+	u := &domain.User{ID: 1, Name: "Ana", Admin: true, AllLibraries: true}
+	begin := time.Now()
+	var wg sync.WaitGroup
+	for i := range 2 {
+		wg.Go(func() {
+			time.Sleep(time.Duration(i) * 100 * time.Millisecond) // the second comes while the disc settles
+			if _, _, err := dp.Open(disc, u); err != nil {
+				t.Error(err)
+			}
+			if d := time.Since(begin); d < dp.Settle {
+				t.Errorf("connection %d went on after %v, before the disc started", i, d)
+			}
+		})
+	}
+	wg.Wait()
+	plays := 0
+	for _, w := range player.did {
+		if w == "play" {
+			plays++
+		}
+	}
+	if plays != 1 {
+		t.Errorf("what the player was told: %v", player.did)
+	}
+}
