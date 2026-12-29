@@ -2,7 +2,7 @@
 # Built from the repository root (see the catalog service in docker-compose.yml).
 
 # The web page, from its repository (github.com/getstreamiso/streamiso-web): type-checked, tested and bundled
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 ARG WEB_REF=master
 ADD https://github.com/getstreamiso/streamiso-web.git#${WEB_REF} /web
 WORKDIR /web
@@ -11,7 +11,7 @@ RUN npm ci --no-audit --no-fund && npm run build
 # ffmpeg for the chapters' thumbnails and the openings' and credits' sound, built with only what they need: reading
 # an MPEG program stream (a piece of a DVD's video), decoding MPEG-1/2 video and the DVD's sound (AC-3, MPEG audio,
 # LPCM), picking and scaling a frame, writing a JPEG or plain samples. Static, a few MB.
-FROM alpine:3.23 AS ffmpeg
+FROM alpine:3.25 AS ffmpeg
 RUN apk add --no-cache build-base nasm curl xz
 ARG FFMPEG=8.0.1
 # Of the file signed by FFmpeg's release key. A new version needs its own.
@@ -29,7 +29,7 @@ RUN ./configure --prefix=/opt/ffmpeg --disable-everything --disable-autodetect -
  && make -j"$(nproc)" && make install && strip /opt/ffmpeg/bin/ffmpeg
 
 # The service
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY catalog/go.mod catalog/go.sum ./
 RUN go mod download
@@ -37,7 +37,7 @@ COPY catalog/cmd ./cmd
 COPY catalog/internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /catalog ./cmd/catalog
 
-FROM alpine:3.23 AS final
+FROM alpine:3.25 AS final
 # The security fixes since the base image was made
 RUN apk upgrade --no-cache
 
