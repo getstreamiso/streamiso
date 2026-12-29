@@ -37,7 +37,9 @@ COPY catalog/cmd ./cmd
 COPY catalog/internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /catalog ./cmd/catalog
 
-FROM alpine:3.23
+FROM alpine:3.23 AS final
+# The security fixes since the base image was made
+RUN apk upgrade --no-cache
 
 # HTTPS certificates for TMDB, MusicBrainz and the Cover Art Archive
 RUN apk add --no-cache ca-certificates
