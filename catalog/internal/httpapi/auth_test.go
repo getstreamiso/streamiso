@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"streamiso/internal/adapters/jellyfin"
 	"streamiso/internal/adapters/sqlitestore"
@@ -409,6 +410,10 @@ func TestMediaToken(t *testing.T) {
 	h := s.Handler()
 	_, _, admin := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret"}`, "")
 	media := field(t, mustGet(t, h, "/api/me", admin), "media_token").(string)
+	// the covers' addresses carry it: they stay the same all through an hour
+	if until, _ := strconv.ParseInt(strings.Split(media, ".")[1], 10, 64); until%3600 != 0 || until < time.Now().Unix()+24*3600 {
+		t.Errorf("the media token ends at %d", until)
+	}
 	ok := s.needMedia(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, userOf(r).Name) })
 	get := func(target, cookie string) (int, string) {
 		r := httptest.NewRequest("GET", target, nil)

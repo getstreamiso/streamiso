@@ -145,7 +145,7 @@ An app (a TV, a phone) talks to the API as a browser page of another origin, or 
 3. Send it on every call as `Authorization: Bearer <token>`. A `401` means the login ended: ask for the password
    again. `POST /api/auth/logout` with it ends it.
 4. Covers (`/api/cover/<id>`) and the plain video (`/api/sessions/<id>/hls/...`) are loaded by `<img>` and `<video>`, which
-   cannot send the header: add `t=<media_token>` to their URLs. A media token is good for 24 hours and opens only
+   cannot send the header: add `t=<media_token>` to their URLs. A media token is good for at least 24 hours and opens only
    those; a new one comes with every `GET /api/discs` and `GET /api/me`. The URL `POST /api/sessions/<id>/hls` answers
    carries one already, and the playlist it names passes it on to its segments.
 

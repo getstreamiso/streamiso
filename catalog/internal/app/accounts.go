@@ -278,9 +278,11 @@ func (a *Accounts) Who(token string, bearer bool, addr string) (*domain.User, *d
 	return u, ss
 }
 
-// MediaToken is a token for the user's covers and plain video, for a day (domain.MediaToken).
+// MediaToken is a token for the user's covers and plain video, for a day (domain.MediaToken). It is the same all through
+// an hour: the covers' addresses carry it, and with a new one at each answer a TV loaded every cover again.
 func (a *Accounts) MediaToken(uid int64) string {
-	return domain.MediaToken(a.mediaSecret(), uid, now()+int64(domain.MediaTokenLife/time.Second))
+	const hour = 3600
+	return domain.MediaToken(a.mediaSecret(), uid, (now()/hour+1)*hour+int64(domain.MediaTokenLife/time.Second))
 }
 
 // MediaUser is the user of a media token, or nil.
