@@ -165,7 +165,7 @@ func (p *Playback) UseDVDMenus(dvd ports.DVDMenus) { p.dvd = dvd }
 // noMenus is the player's option that opens a Blu-ray straight in a title, without its menus.
 const noMenus = "menus=off"
 
-// blurayAt is the player's options to open a Blu-ray at res, without its menus. It opens right there: a jump made
+// blurayAt is the player's options to open a Blu-ray at res, without its menus (besides its languages). It opens right there: a jump made
 // while it is paused, before it plays, leaves it without sound. The last one makes each opening new to the player,
 // which otherwise keeps a disc open at the same place as it is.
 func blurayAt(res *resumeAt) []string {
@@ -181,21 +181,20 @@ func blurayAt(res *resumeAt) []string {
 // isDVD: d is a DVD, which VLC plays with its menus (not a Blu-ray).
 func isDVD(d *domain.Disc) bool { return d != nil && d.Kind == "dvd" && d.Format != "bluray" }
 
-// rememberLang keeps the language of the track just chosen on a DVD (an audio track, else a subtitle one) as the
+// rememberLang keeps the language of the track just chosen on a DVD or a Blu-ray (an audio track, else a subtitle one) as the
 // one its viewer wants for the disc: it opens with it next time. Nothing is kept in a menu, or for a track whose
 // language the disc does not say.
 func (p *Playback) rememberLang(d *domain.Disc, audio bool, id int64) {
 	uid := p.owner.Load()
-	if p.dvd == nil || !isDVD(d) || uid == 0 {
+	if p.dvd == nil || d == nil || d.Kind != "dvd" || uid == 0 {
 		return
 	}
 	layout, err := p.dvd.Layout(d.Path)
 	if err != nil {
 		return
 	}
-	n, err := p.player.Title()
-	t := layout.Title(n)
-	if err != nil || t == nil {
+	t := p.titlePlaying(d, layout)
+	if t == nil {
 		return
 	}
 	lang, ok := layout.Sets[t.Set].TrackLang(audio, id)
@@ -211,6 +210,23 @@ func (p *Playback) rememberLang(d *domain.Disc, audio bool, id int64) {
 	if err := p.resume.SetLangs(uid, d.FP, langs); err != nil {
 		log.Printf("WARNING: Could not keep the languages chosen for a disc: %v", err)
 	}
+}
+
+// titlePlaying is the title the player is in, nil in a menu or when it cannot tell: a Blu-ray with its menus calls
+// every title 1, so its length says which one it is.
+func (p *Playback) titlePlaying(d *domain.Disc, layout *domain.DVDLayout) *domain.DVDTitle {
+	if d.Format == "bluray" && !p.state.Has(noMenus) {
+		length, err := p.player.Length()
+		if f, ok := compat.ToFloat(length); err == nil && ok {
+			return layout.TitleOfLength(f)
+		}
+		return nil
+	}
+	n, err := p.player.Title()
+	if err != nil {
+		return nil
+	}
+	return layout.Title(n)
 }
 
 // openMenu opens a DVD's main menu: the Title menu (the player's "menu-title", as the Menu button of VLC's own
@@ -592,12 +608,13 @@ func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64, extra ...strin
 	p.pendMu.Unlock()
 	p.fitScreen(d) // before VLC starts, so it opens at the right size
 	var options []string
-	if isDVD(d) {
+	if d.Kind == "dvd" {
 		options = p.resume.Langs(uid, d.FP).PlayerOptions()
 	}
-	options = append(options, extra...)
 	if d.Format == "bluray" && res != nil {
-		options = blurayAt(res)
+		options = append(options, blurayAt(res)...)
+	} else {
+		options = append(options, extra...)
 	}
 	if err := p.state.Write(d.State, options...); err != nil {
 		return nil, err
@@ -721,14 +738,15 @@ func (p *Playback) Status() (map[string]any, error) {
 	return st, nil
 }
 
-// UseSegments gives the openings and credits of the DVD titles.
+// UseSegments gives the openings and credits of the DVD and Blu-ray titles.
 func (p *Playback) UseSegments(find func(disc string, title int) (domain.Segment, bool)) {
 	p.segments = find
 }
 
-// segment is the opening and credits of the DVD title playing, as its status says.
+// segment is the opening and credits of the title playing, as its status says. A Blu-ray with its menus has none:
+// the player does not know which title it is in.
 func (p *Playback) segment(d *domain.Disc, st map[string]any) (domain.Segment, bool) {
-	if p.segments == nil || d.Kind != "dvd" || d.Format == "bluray" {
+	if p.segments == nil || d.Kind != "dvd" || (d.Format == "bluray" && !p.state.Has(noMenus)) {
 		return domain.Segment{}, false
 	}
 	title := int(compat.Int(st["title"]))

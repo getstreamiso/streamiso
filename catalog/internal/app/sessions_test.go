@@ -360,3 +360,90 @@ func TestBlurayAtATitle(t *testing.T) {
 		t.Errorf("resumed at %+v", res)
 	}
 }
+
+// A Blu-ray has the languages its viewer chose, with its menus or at a title; its tracks go by their PIDs, and its
+// openings and credits only without its menus.
+type blurayPlayer struct {
+	ports.Player
+	length int64
+	title  int64
+}
+
+func (b *blurayPlayer) Title() (int64, error)   { return b.title, nil }
+func (b *blurayPlayer) Length() (any, error)    { return b.length, nil }
+func (b *blurayPlayer) SetAudio(int64) error    { return nil }
+func (b *blurayPlayer) SetSubtitle(int64) error { return nil }
+func (b *blurayPlayer) SetTitle(n int64) error  { b.title = n; return nil }
+func (b *blurayPlayer) Status() (map[string]any, error) {
+	return map[string]any{"state": "playing", "title": b.title, "length": b.length, "time": int64(0)}, nil
+}
+
+type blurayLayout struct{}
+
+func (blurayLayout) Layout(string) (*domain.DVDLayout, error) {
+	set := func(lang string) domain.DVDSet {
+		return domain.DVDSet{Audio: []domain.DVDAudio{{Lang: "en", PID: 4352}, {Lang: "pt", PID: 4353}},
+			Subtitles: []domain.DVDSubtitle{{Lang: lang, PID: 4608}}}
+	}
+	return &domain.DVDLayout{Bluray: true,
+		Titles: []domain.DVDTitle{{N: 1, Set: 1, Duration: 2885, Chapters: []float64{0}}, {N: 2, Set: 2, Duration: 2656, Chapters: []float64{0}},
+			{N: 3, Set: 3, Duration: 2656.4, Chapters: []float64{0}}},
+		Sets: map[int]domain.DVDSet{1: set("pt"), 2: set("es"), 3: set("fr")}}, nil
+}
+
+func TestBlurayLanguagesAndSkip(t *testing.T) {
+	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.CreateUser(&domain.User{Name: "Ana", Admin: true}, "x"); err != nil { // user 1
+		t.Fatal(err)
+	}
+	catalog, state := NewCatalog(oneDisc{}), &memState{}
+	library := NewLibrary(db.Library(), noMeta{}, db.UserDiscs(), &memCovers{}, catalog, nil)
+	player := &blurayPlayer{length: 2885, title: 1}
+	p := NewPlayback(player, state, db.UserDiscs(), nil, noVideo{}, catalog, library)
+	p.UseDVDMenus(blurayLayout{})
+	p.UseSegments(func(string, int) (domain.Segment, bool) { return domain.Segment{Credits: 2800, Next: 2}, true })
+	d := &domain.Disc{ID: "b1", FP: "fpb", Kind: "dvd", Format: "bluray", Title: "Glee", State: "bluray:/media/g.iso", Path: "/media/g.iso"}
+
+	if err := library.SetLangs(d, 1, domain.DiscLangs{Audio: "pt", Subtitles: domain.SubtitlesOff}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Play(d, false, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(state.opts, " ") != "audio-language=pt sub-language=none" {
+		t.Errorf("with its menus, opened with %q", state.opts)
+	}
+	p.rememberLang(d, false, 4608) // the title of that length
+	if got := p.resume.Langs(1, "fpb").Subtitles; got != "pt" {
+		t.Errorf("with its menus, kept %q", got)
+	}
+	player.length = 2656 // two titles of that length, in different languages
+	p.rememberLang(d, false, 4608)
+	if got := p.resume.Langs(1, "fpb").Subtitles; got != "pt" {
+		t.Errorf("kept %q for a title it cannot tell", got)
+	}
+	if err := p.skipPart(d, "credits"); err == nil {
+		t.Error("skipped the credits of a title it cannot tell")
+	}
+
+	if _, err := p.Play(d, false, &StartAt{Title: 2}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Has("audio-language=pt") || !state.Has("sub-language=pt") || !state.Has(noMenus) || !state.Has("title=2") {
+		t.Errorf("at a title, opened with %q", state.opts)
+	}
+	player.title = 2
+	p.rememberLang(d, false, 4608)
+	p.rememberLang(d, true, 4352)
+	if got := p.resume.Langs(1, "fpb"); got.Subtitles != "es" || got.Audio != "en" {
+		t.Errorf("at a title, kept %+v", got)
+	}
+	player.title = 1
+	if err := p.skipPart(d, "credits"); err != nil || player.title != 2 {
+		t.Errorf("the credits led to title %d: %v", player.title, err)
+	}
+}

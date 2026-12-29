@@ -638,14 +638,15 @@ Tip: edit from a desktop or phone. Typing with a TV remote is painful; on the TV
 
 ## Skipping the opening and the credits
 
-The scheduled task **Find openings and credits** (after each scan, and from **Run now**) looks for them in every DVD:
+The scheduled task **Find openings and credits** (after each scan, and from **Run now**) looks for them in every DVD and Blu-ray:
 
 - **Series**: the episodes of a season share their opening and often their closing music. The task takes the sound
   of the first 10 minutes and the last 5 of each episode (ffmpeg, mono at 8 kHz), turns it into a fingerprint (a
   32-bit word every eighth of a second, as Chromaprint and Jellyfin's Intro Skipper plugin do), and compares each
   episode with up to 8 others of the same series, on its discs and its other seasons' discs, for the longest stretch
   of the same sound: 15 seconds to 3 minutes for an opening. Episodes are of one series when TMDB says so, or, without
-  TMDB, when they are on the same disc.
+  TMDB, when they are on the same disc. A Blu-ray's sound comes from the player, which must be running, and takes
+  longer: it reads a good part of each episode, a few GB, from the disc's image.
 - **Credits**: the closing music found the same way; else the last chapter, when it is short (20 seconds to 3
   minutes, and no more than a sixth of the episode). For a film (40 minutes or more), the last chapter of 30 seconds
   to 10 minutes.
@@ -757,8 +758,12 @@ What to expect:
   or an extra from its page, or where it was left, it plays that title straight, without the disc's menus.
 - **Resume** works for what was opened that way. With its menus, the disc's own program picks what plays and libVLC
   does not say which title it is, so no position is kept.
-- **Not yet:** each viewer's audio and subtitle languages, skipping the opening and the credits, and going on by itself: at the end
-  of a title the disc stops, unless a playlist goes on.
+- **Each viewer's audio and subtitle languages,** chosen on the disc's page or by switching the track while watching, as a
+  DVD's. The settings' DVD languages apply to a Blu-ray too when none was chosen. With its menus, what is
+  switched is kept only when the length of what plays tells which title it is.
+- **Skip opening and Skip credits** show without the menus (see
+  [Skipping the opening and the credits](#skipping-the-opening-and-the-credits)); with them, the player does not know the title.
+- **Not yet:** going on by itself: at the end of a title the disc stops, unless a playlist goes on.
 - **Seeking, chapters, audio and subtitle tracks** work during the film. With menus, VLC names every track after the
   disc's first clip (often English only), so the player reads the languages of the disc's main title with
   `bd_list_titles` when it opens the disc, and the catalog names the tracks with them (the `player-info` volume).
@@ -958,12 +963,7 @@ apps with the web page's library tabs and disc page, one address per server in e
 (also in the DVD order), with the data sources' order set on their own settings screen, several discs at once,
 each in a session of its own, who is watching now and the next episode on the home page, the next disc played by
 itself, the playback speed, and watching together (SyncPlay: invitation, who watches and controls, chat and reactions,
-also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, the mixes and radio, and DLNA.
-
-**Blu-ray as far as the DVDs go**
-
-- Each viewer's audio and subtitle languages applied when it opens
-- Skipping the opening and the credits (from the sound of its titles)
+also on the TVs), the phone as a remote, playlists, collections, browsing by letter, rows by genre, "Because you watched", the scan as soon as a file is added, the activity log, the statistics, the dashboard, restoring a backup, the logs on screen, the quality per user or device, the quality that follows the network, skipping the opening and the credits, the artist and album pages, the lyrics, the mixes and radio, DLNA, and a Blu-ray's languages, opening and credits as a DVD's.
 
 **Administration**
 

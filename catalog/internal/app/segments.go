@@ -1,6 +1,6 @@
 package app
 
-// The openings and end credits of the DVDs' titles, for the player's "Skip opening" and "Skip credits". A series'
+// The openings and end credits of the DVDs' and Blu-rays' titles, for the player's "Skip opening" and "Skip credits". A series'
 // episodes share their opening's sound, and often their credits': the first 10 minutes and the last 5 of each
 // episode become sound prints (package fingerprint), kept, and each episode is compared with up to 8 others of the
 // series (those of its own disc first) for the stretches they share. A film's credits are its last chapter, when
@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -124,14 +125,15 @@ type printed struct {
 	p     ports.TitlePrints
 }
 
-// Task is the "segments" task: the openings and credits of the DVDs not searched yet (or with an older search).
+// Task is the "segments" task: the openings and credits of the discs not searched yet (or with an older search). A
+// Blu-ray is read by the player: when that is away, the disc waits for the next run.
 func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string]any, error) {
 	if s == nil || s.sound == nil {
 		return map[string]any{"skipped": "no_ffmpeg"}, nil
 	}
 	var all, pending []*domain.Disc
 	for _, d := range s.catalog.Current() {
-		if d.Kind != "dvd" || d.Format == "bluray" {
+		if d.Kind != "dvd" {
 			continue
 		}
 		all = append(all, d)
@@ -160,6 +162,7 @@ func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string
 			progress(float64(step) / float64(steps))
 		}
 	}
+	waiting := map[string]bool{} // the discs whose player is away
 	for _, d := range pending {
 		if ctx.Err() != nil {
 			return map[string]any{"discs": 0}, nil
@@ -176,6 +179,11 @@ func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string
 			}
 			if err := s.prints(d, l.Title(int64(n))); err != nil {
 				log.Printf("WARNING: The sound of '%s', title %d: %v", d.Rel, n, err)
+				var away *ports.Unavailable
+				if errors.As(err, &away) {
+					waiting[d.ID] = true
+					break
+				}
 			}
 			if ctx.Err() != nil {
 				return map[string]any{"discs": 0}, nil
@@ -191,7 +199,7 @@ func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string
 		}
 		tick()
 		l := layout(d)
-		if l == nil {
+		if l == nil || waiting[d.ID] {
 			continue
 		}
 		var list map[int]domain.Segment

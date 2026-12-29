@@ -223,7 +223,7 @@ Work the server does on its own, as Jellyfin's scheduled tasks (administrators o
 | `scan` | Scans the libraries and reads each DVD's IFO files (titles, chapters, extras, languages) | every 6 hours |
 | `metadata` | Fetches again what TMDB says of every DVD (keeping its match and poster), looks up the ones not looked up, downloads the cast's photos | every 168 hours |
 | `thumbs` | Makes the chapters' stills still missing | after a scan with changes |
-| `segments` | Finds the DVDs' openings and end credits (series by their sound, films by their last chapter), for the player's Skip buttons; skipped without ffmpeg | after a scan with changes |
+| `segments` | Finds the DVDs' and Blu-rays' openings and end credits (series by their sound, films by their last chapter), for the player's Skip buttons; skipped without ffmpeg | after a scan with changes |
 | `avatars` | Makes the avatars' gallery (below); skipped without a TMDB key | every 24 hours |
 | `cleanup` | Deletes downloaded images nothing uses (discs no longer in a library, people on no disc, stills no longer made, avatars no longer in the gallery); skipped while a library folder is away | every 168 hours |
 | `backup` | Copies the database to `DATA_DIR/backups`, keeping the newest 7 | daily at 03:00 |
@@ -572,7 +572,7 @@ Blu-ray not read yet while the player is down):
 `main` is the longest title (of a Blu-ray, leaving out those in far fewer languages than the others: extras). `n` is the title as the player numbers it, `duration` and `chapters` (where each
 starts) are in seconds. `lang` is an ISO 639-1 code, `""` when the disc does not say. An audio `kind` is `""`,
 `commentary` or `visually_impaired`; a subtitle `kind` is `""`, `captions`, `forced`, `commentary`, `children`
-or `large`.
+or `large`. A Blu-ray's tracks add `pid`, their number in the disc's streams, which is their `id` in the status too.
 
 `episodes` is `null` for a film. For a series (matched to a TV series on TMDB) it numbers the titles that look like
 episodes, in order, after the episodes of the season's discs before it:
@@ -589,7 +589,7 @@ and `by_hand` whether the user numbered them (below).
 the middle of each other title of 30 seconds or more (`t<title>`). `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`). `menu_languages` are the languages the disc has its menus in.
 
-A DVD image, not a Blu-ray, also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",
+A DVD or Blu-ray image also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",
 "subtitles": "off"}`; `""`: none chosen), and `default_langs`, the settings' `dvd_menu_language`, `dvd_audio_language` and `dvd_subtitle_language` that
 apply to a language not chosen (`""`: the disc decides). The disc opens with them (see `PUT /api/disc/<id>/langs`).
 
@@ -695,7 +695,7 @@ none. Like the cover, it takes the cookie or `?t=<media_token>`.
 | `PUT /api/collection/<key>` | `{"name": "Dinosaurs", "discs": ["<id>", …]}` or `{"reset": true}` | Names a collection (its `key`, URL-encoded) and says which discs it holds: those left out leave it, others join it (DVDs, Blu-rays and CDs alike), and the ones the user cannot see stay as they are. The name is kept for TMDB's collection too, so a film of it added later joins. `reset` leaves its discs in the collections TMDB gives them. Answers `{"key"}`, the collection's key from now on (`""` when it is no more). `400 collection_name_missing`, `404 no_such_collection` |
 | `POST /api/disc/<id>/watched` | `{"watched": true}` | Sets or clears the watched/listened flag |
 | `POST /api/disc/<id>/favorite` | `{"favorite": true}` | Makes the disc one of the user's favorites, or not |
-| `PUT /api/disc/<id>/langs` | `{"menu": "en", "audio": "pt", "subtitles": "off"}` | DVD only (else `400 not_a_dvd`). The menu, audio and subtitle languages the disc opens with for the user: a two- or three-letter code, `""` for the settings' (`dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language`), or `"off"` for no subtitles; `400 bad_setting` otherwise. Choosing an audio or subtitle track while the disc plays (the `audio` and `subtitle` commands) keeps its language here too, for the user who opened it. Returns what was kept |
+| `PUT /api/disc/<id>/langs` | `{"menu": "en", "audio": "pt", "subtitles": "off"}` | A DVD or a Blu-ray (else `400 not_a_dvd`). The menu, audio and subtitle languages the disc opens with for the user: a two- or three-letter code, `""` for the settings' (`dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language`), or `"off"` for no subtitles; `400 bad_setting` otherwise. Choosing an audio or subtitle track while the disc plays (the `audio` and `subtitle` commands) keeps its language here too, for the user who opened it. Returns what was kept |
 | `POST /api/disc/<id>/resume/clear` | none | Forgets where the disc was left (`resume` becomes `null`), so it leaves "Continue watching" and starts over |
 | `GET /api/disc/<id>/matches?query=` | none | "Search as": what TMDB (DVD, needs a TMDB key) or MusicBrainz (CD, needs a contact for MusicBrainz) finds for `query` (by default, what the disc is searched as), for the user to pick one; nothing changes. `{query, matches[], thumb_url}`: a DVD's matches are `{tmdb_kind, tmdb_id, title, year, poster_path, overview}`, with `season` and `disc` when `query` says them ("Simpsons season 6 disc 2": the season comes first, with its own year, poster and overview; a year may be said too) (images: `thumb_url` + `poster_path`), a CD's `{mbid, title, artist, year, thumb}` (`thumb`: a small cover on the Cover Art Archive, which may have none) |
 | `POST /api/disc/<id>/match` | `{"tmdb_kind": "movie", "tmdb_id": 597}` (DVD) or `{"mbid": "..."}` (CD), and `"cover": false` to keep the cover; `"season"` and `"disc"` (DVD) as the match had them | Makes that match the disc's details: its title, year, genres and synopsis replace the edits of those four fields (the sort title and cover setting stay, and the season and disc unless given). Unless `cover` is `false`, its poster or album cover becomes the cover, in place of an uploaded one. Background lookups never search again for a match picked this way. Returns `{cover, disc}`, `cover` telling whether a cover came with it |
@@ -846,7 +846,7 @@ Audio CD (one continuous stream split into tracks):
 `track` is a zero-based index, `time` and `length` are relative to that track, `abs` is the position in the
 whole disc.
 
-A DVD title whose opening or end credits the `segments` task found adds `skip`:
+A DVD title whose opening or end credits the `segments` task found, or a Blu-ray's played without its menus, adds `skip`:
 
 ```json
 "skip": { "intro": [0, 81.1], "credits": 1306.6, "next": 3 }

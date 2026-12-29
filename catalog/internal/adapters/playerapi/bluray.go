@@ -1,6 +1,7 @@
 package playerapi
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,12 +15,15 @@ import (
 	"time"
 
 	"streamiso/internal/domain"
+	"streamiso/internal/ports"
 )
 
 // Bluray reads Blu-ray images through the player, which has libbluray and a full ffmpeg: their titles (as the
-// layout a DVD's IFO files give) and stills of them. It implements ports.DVDMenus and ports.Frames.
+// layout a DVD's IFO files give), stills and the sound of them. It implements ports.DVDMenus, ports.Frames and
+// ports.Sound.
 type Bluray struct {
 	api   *HLS
+	slow  *http.Client // for the sound, which takes the player minutes to read
 	mu    sync.Mutex
 	cache map[string]*domain.DVDLayout
 }
@@ -27,7 +31,7 @@ type Bluray struct {
 func NewBluray(playerURL string, adminPassword func() string) *Bluray {
 	api := New("", playerURL, adminPassword)
 	api.client = &http.Client{Timeout: 30 * time.Second}
-	return &Bluray{api: api, cache: map[string]*domain.DVDLayout{}}
+	return &Bluray{api: api, slow: &http.Client{Timeout: 16 * time.Minute}, cache: map[string]*domain.DVDLayout{}}
 }
 
 // playlistSpan is the room a playlist has in the numbers of a chapter's span: a Blu-ray's spans are its playlist
@@ -45,7 +49,7 @@ func (b *Bluray) Layout(path string) (*domain.DVDLayout, error) {
 	if l, ok := b.cache[key]; ok {
 		return l, nil
 	}
-	data, status, err := b.get("/api/bluray?path=" + url.QueryEscape(path))
+	data, status, err := b.get(b.api.client, "/api/bluray?path="+url.QueryEscape(path))
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +111,7 @@ func parseBluray(data []byte) (*domain.DVDLayout, error) {
 // Frame takes a still from a span of a Blu-ray's title (see playlistSpan).
 func (b *Bluray) Frame(path string, from, _ int64) ([]byte, error) {
 	at := strconv.FormatFloat(float64(from%playlistSpan)/1000, 'f', 3, 64)
-	data, status, err := b.get(fmt.Sprintf("/api/bluray/still?path=%s&playlist=%d&at=%s", url.QueryEscape(path), from/playlistSpan, at))
+	data, status, err := b.get(b.api.client, fmt.Sprintf("/api/bluray/still?path=%s&playlist=%d&at=%s", url.QueryEscape(path), from/playlistSpan, at))
 	if err != nil {
 		return nil, err
 	}
@@ -117,8 +121,34 @@ func (b *Bluray) Frame(path string, from, _ int64) ([]byte, error) {
 	return data, nil
 }
 
+// Sound gives the sound of spans of a Blu-ray's title, one after the other in it (see playlistSpan): at most seconds
+// from where the first starts. The error is a ports.Unavailable when the player is away.
+func (b *Bluray) Sound(path string, spans [][2]int64, seconds float64, rate int) ([]int16, error) {
+	if len(spans) == 0 {
+		return nil, errors.New("no sound there")
+	}
+	from := spans[0][0]
+	at := strconv.FormatFloat(float64(from%playlistSpan)/1000, 'f', 3, 64)
+	data, status, err := b.get(b.slow, fmt.Sprintf("/api/bluray/sound?path=%s&playlist=%d&at=%s&seconds=%.1f&rate=%d",
+		url.QueryEscape(path), from/playlistSpan, at, seconds, rate))
+	if err != nil {
+		return nil, &ports.Unavailable{Msg: err.Error()}
+	}
+	if status == 404 && strings.Contains(string(data), "nothing there") {
+		return nil, errors.New("the player found no sound")
+	}
+	if status != 200 || len(data) < 2 { // an older player, or one starting: asked again another time
+		return nil, &ports.Unavailable{Msg: fmt.Sprintf("the player answered %d for the sound", status)}
+	}
+	pcm := make([]int16, len(data)/2)
+	for i := range pcm {
+		pcm[i] = int16(binary.LittleEndian.Uint16(data[2*i:]))
+	}
+	return pcm, nil
+}
+
 // get is an admin call whose answer is not a small JSON object.
-func (b *Bluray) get(path string) ([]byte, int, error) {
+func (b *Bluray) get(client *http.Client, path string) ([]byte, int, error) {
 	b.api.mu.Lock()
 	if b.api.password() == "" {
 		b.api.mu.Unlock()
@@ -135,11 +165,11 @@ func (b *Bluray) get(path string) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := b.api.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	return data, resp.StatusCode, err
 }

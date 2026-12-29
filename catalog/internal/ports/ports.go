@@ -311,7 +311,7 @@ type Player interface {
 	PartMenu() error
 }
 
-// Sound gives the sound of pieces of a disc image's video (each a first and a last byte, read in turn): at most
+// Sound gives the sound of pieces of a disc image's video (chapters' domain.DVDTitle.Spans, in turn): at most
 // seconds of it, mono, at rate samples a second.
 type Sound interface {
 	Sound(path string, spans [][2]int64, seconds float64, rate int) ([]int16, error)

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -35,12 +36,15 @@ type DVDAudio struct {
 	Channels int    `json:"channels"`
 	Lang     string `json:"lang"` // ISO 639-1 ("pt"), "" when the disc does not say
 	Kind     string `json:"kind"` // "", "commentary", "visually_impaired"
+	// PID is the number a Blu-ray gives the track in its streams, and VLC too (0 on a DVD, see TrackLang)
+	PID int64 `json:"pid,omitempty"`
 }
 
 // DVDSubtitle is one subtitle track of a title set.
 type DVDSubtitle struct {
 	Lang string `json:"lang"`
 	Kind string `json:"kind"` // "", "captions", "forced", "commentary", "children", "large"
+	PID  int64  `json:"pid,omitempty"`
 }
 
 // DVDSet is what a title set holds besides its titles.
@@ -50,7 +54,6 @@ type DVDSet struct {
 	Subtitles []DVDSubtitle `json:"subtitles"`
 }
 
-// Title is the title numbered n (from 1), or nil.
 // FirstChapter is the chapter (from 1) a title really starts at: past the stubs of less than a second some discs
 // begin a title with, which VLC stops in (a title of only such chapters starts at its first).
 func (t *DVDTitle) FirstChapter() int64 {
@@ -66,6 +69,28 @@ func (t *DVDTitle) FirstChapter() int64 {
 	return 1
 }
 
+// TitleOfLength is the title that lasts length seconds (within one), nil when none does or when several that do
+// differ in their languages: which one a Blu-ray with its menus plays, for VLC does not say.
+func (l *DVDLayout) TitleOfLength(length float64) *DVDTitle {
+	if l == nil {
+		return nil
+	}
+	var found *DVDTitle
+	for i := range l.Titles {
+		t := &l.Titles[i]
+		if math.Abs(t.Duration-length) > 1 {
+			continue
+		}
+		if found != nil && !slices.Equal(l.Sets[found.Set].Audio, l.Sets[t.Set].Audio) ||
+			found != nil && !slices.Equal(l.Sets[found.Set].Subtitles, l.Sets[t.Set].Subtitles) {
+			return nil
+		}
+		found = t
+	}
+	return found
+}
+
+// Title is the title numbered n (from 1), or nil.
 func (l *DVDLayout) Title(n int64) *DVDTitle {
 	if l == nil || n < 1 || int(n) > len(l.Titles) {
 		return nil
