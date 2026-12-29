@@ -198,7 +198,9 @@ func (t *TVDB) get(path string) ([]byte, error) {
 		var he *ports.HTTPError
 		if errors.As(err, &he) && he.Code == 401 && try == 0 {
 			t.mu.Lock()
-			t.token = "" // expired: log in again once
+			if t.token == token { // expired: log in again once, unless another call just did
+				t.token = ""
+			}
 			t.mu.Unlock()
 			continue
 		}
@@ -372,15 +374,32 @@ func (f *Fanart) Characters(ref ports.TitleRef) ([]ports.Character, error) {
 
 // Images downloads the pictures (JPEG or PNG), up to 5 MB each, over HTTPS only (or the test servers' HTTP).
 type Images struct {
-	AllowHTTP bool
+	AllowHTTP bool // any host too: for the tests
+}
+
+// imageHosts are where the services the pictures come from keep them. Only these are asked: an address in a service's
+// answer could name another machine of the home network.
+var imageHosts = []string{"tmdb.org", "anilist.co", "thetvdb.com", "fanart.tv"}
+
+func (im *Images) allowed(u *url.URL) bool {
+	if im.AllowHTTP {
+		return u.Scheme == "http" || u.Scheme == "https"
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, h := range imageHosts {
+		if u.Scheme == "https" && u.Port() == "" && (host == h || strings.HasSuffix(host, "."+h)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (im *Images) Fetch(rawURL string) ([]byte, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "https" && !(im.AllowHTTP && u.Scheme == "http")) {
+	if err != nil || !im.allowed(u) {
 		return nil, errors.New("not a picture's address: " + rawURL)
 	}
-	data, err := httpx.Get(rawURL, map[string]string{"User-Agent": "streamiso/" + config.Version}, timeout, 5<<20)
+	data, err := httpx.GetFrom(im.allowed, rawURL, map[string]string{"User-Agent": "streamiso/" + config.Version}, timeout, 5<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +444,10 @@ func (f *Fanart) Art(ref ports.TitleRef) (logos, backdrops []ports.ArtImage, err
 			_ = json.Unmarshal(raw[k], &list) // missing or not a list: none
 			var group []ports.ArtImage
 			for _, a := range list {
-				if !strings.HasPrefix(a.URL, "https://") && !strings.HasPrefix(a.URL, "http://") {
+				if rest, ok := strings.CutPrefix(a.URL, "http://"); ok {
+					a.URL = "https://" + rest // the old ones; the site has them there too
+				}
+				if !strings.HasPrefix(a.URL, "https://") {
 					continue
 				}
 				likes, _ := strconv.Atoi(a.Likes)

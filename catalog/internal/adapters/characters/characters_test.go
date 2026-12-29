@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -284,5 +285,20 @@ func TestTVDBSeriesAndSeasons(t *testing.T) {
 	}
 	if eps, err := tv.Season("78874", 1, "absolute", "en-US"); eps != nil || err != nil {
 		t.Errorf("not an order: %v %v", eps, err)
+	}
+}
+
+func TestImagesOnlyFromTheServices(t *testing.T) {
+	im := &Images{}
+	for addr, want := range map[string]bool{
+		"https://image.tmdb.org/t/p/w500/a.jpg": true, "https://s4.anilist.co/a.png": true,
+		"https://artworks.thetvdb.com/a.jpg": true, "https://assets.fanart.tv/a.png": true,
+		"http://assets.fanart.tv/a.png": false, "https://192.168.0.1/a.png": false, "https://evilfanart.tv/a.png": false,
+		"https://fanart.tv.example.com/a.png": false, "https://assets.fanart.tv:8443/a.png": false,
+	} {
+		u, _ := url.Parse(addr)
+		if im.allowed(u) != want {
+			t.Errorf("%s: %v", addr, !want)
+		}
 	}
 }

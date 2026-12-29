@@ -16,6 +16,7 @@ import (
 	"streamiso/internal/domain"
 	"streamiso/internal/ports"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,7 +25,7 @@ type Client struct {
 	Contact     func() string // put in the User-Agent, as MusicBrainz asks; read on each call
 }
 
-// Pause waits as long as MusicBrainz asks between two requests.
+// Pause leaves room between two albums looked up in a row; each request waits for its own turn (waitTurn).
 func (c *Client) Pause() { time.Sleep(mbDelay) }
 
 func (c *Client) userAgent() string {
@@ -34,7 +35,35 @@ func (c *Client) userAgent() string {
 	return "StreamISO/" + config.Version
 }
 
+// turn is when MusicBrainz may be asked next, for the whole server: several lookups at once share its one request a
+// second, and it refuses who goes over.
+var turn struct {
+	sync.Mutex
+	next time.Time
+}
+
+func waitTurn() {
+	turn.Lock()
+	now := time.Now()
+	at := turn.next
+	if at.Before(now) {
+		at = now
+	}
+	turn.next = at.Add(mbDelay)
+	turn.Unlock()
+	time.Sleep(at.Sub(now))
+}
+
+// maxAnswer is far more than any answer in JSON takes.
+const maxAnswer = 8 << 20
+
 func (c *Client) get(rawURL string, timeout time.Duration, limit int64) ([]byte, error) {
+	if strings.HasPrefix(rawURL, c.URL+"/") {
+		waitTurn()
+		if limit == 0 {
+			limit = maxAnswer
+		}
+	}
 	return httpx.Get(rawURL, map[string]string{"User-Agent": c.userAgent(), "Accept": userAgentAccpt}, timeout, limit)
 }
 
@@ -217,17 +246,12 @@ func (c *Client) SearchAlbums(title, artist string) ([]ports.AlbumHit, error) {
 	if title == "" {
 		return nil, nil
 	}
-	first := true
 	for _, v := range Variants(title) {
 		artists := []string{""}
 		if artist != "" && !v.Strict {
 			artists = []string{artist, ""}
 		}
 		for _, a := range artists {
-			if !first {
-				time.Sleep(mbDelay)
-			}
-			first = false
 			hits, err := c.searchAll(v.Query, a, v.Strict, 15)
 			if err != nil || len(hits) > 0 {
 				return hits, err
@@ -273,17 +297,12 @@ func (c *Client) LookupAlbum(title, artist string) (*ports.AlbumHit, error) {
 	if title == "" {
 		return nil, nil
 	}
-	first := true
 	for _, v := range Variants(title) {
 		artists := []string{""}
 		if artist != "" && !v.Strict {
 			artists = []string{artist, ""}
 		}
 		for _, a := range artists {
-			if !first {
-				time.Sleep(mbDelay) // MusicBrainz: at most one request per second
-			}
-			first = false
 			hit, err := c.search(v.Query, a, v.Strict)
 			if err != nil || hit != nil {
 				return hit, err
@@ -318,7 +337,6 @@ func (c *Client) FetchCover(mbid string) ([]byte, error) {
 	if err != nil || data != nil {
 		return data, err
 	}
-	time.Sleep(mbDelay)
 	u := c.URL + "/release?" + "release-group=" + url.QueryEscape(mbid) + "&fmt=json&limit=25"
 	body, err := c.get(u, 15*time.Second, 0)
 	if err != nil {
