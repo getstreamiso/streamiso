@@ -10,3 +10,6 @@ __pycache__/
 
 # Raw screen recording (35 MB); the README uses the optimized GIF next to it
 assets/screenshots/demo.mp4
+
+# The catalog built by hand (go build)
+/catalog/catalog
