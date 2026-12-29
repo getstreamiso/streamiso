@@ -87,6 +87,8 @@ type Users interface {
 	DeleteSessionByID(id int64) error
 	SetSessionQuality(id int64, quality string) error  // the quality a device asks for ("": its user's)
 	DeleteUserSessions(uid int64, except string) error // a user's logins but one ("" for none); API keys stay
+	// DeleteUserAccess ends the invitations an account made and, with keys, its API keys.
+	DeleteUserAccess(uid int64, keys bool) error
 
 	// Invitations are stored under the hash of their token, as sessions are.
 	CreateInvite(hash string, inv *domain.Invite) error           // sets its ID
@@ -300,7 +302,8 @@ type Player interface {
 	Title() (int64, error)    // the DVD title playing, from 1 (0 in a menu)
 	SetChapter(n int64) error // from 1, in the title playing
 	Nav(direction string) error
-	Pause() error
+	Pause() error // pauses what plays, and plays what is paused
+	Play() error  // plays what is paused; nothing when it plays already
 	SeekTo(seconds int64) error
 	SetVolume(percent int64) error
 	SetRate(percent int64) error // the playback speed: 100 is normal (domain.MinRate to MaxRate)

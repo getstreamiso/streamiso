@@ -32,6 +32,8 @@ type Accounts struct {
 	mu       sync.Mutex // one setup at a time
 	failMu   sync.Mutex
 	failures map[string][]time.Time // by client address
+	swept    time.Time              // when the old failures of every address were last dropped
+	checking chan struct{}          // the passwords being checked: each takes a CPU for a good part of a second
 
 	mediaSecret func() []byte
 	serverID    func() string
@@ -50,7 +52,8 @@ type Client struct {
 }
 
 func NewAccounts(users ports.Users) *Accounts {
-	a := &Accounts{users: users, failures: map[string][]time.Time{}, quickConnect: map[string]*quickConnect{}}
+	a := &Accounts{users: users, failures: map[string][]time.Time{}, quickConnect: map[string]*quickConnect{},
+		checking: make(chan struct{}, 2)}
 	a.mediaSecret = sync.OnceValue(func() []byte {
 		v, err := users.Secret("media", func() []byte {
 			b := make([]byte, 32)
@@ -204,7 +207,7 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	}
 	switch {
 	case u != nil && u.JellyfinID == "": // StreamISO's own account
-		if !domain.PasswordMatches(password, hash) {
+		if !a.matches(password, hash) {
 			u = nil
 		}
 	case a.jellyfinOn():
@@ -213,7 +216,7 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 			return nil, "", err
 		}
 	default:
-		domain.PasswordMatches(password, dummyHash()) // the same time as a wrong password
+		a.matches(password, dummyHash()) // the same time as a wrong password
 		u = nil
 	}
 	if u == nil {
@@ -227,6 +230,14 @@ func (a *Accounts) Login(name, password, kind string, c Client) (*domain.User, s
 	right()
 	token, _, err := a.newSession(u.ID, kind, c)
 	return u, token, err
+}
+
+// matches is domain.PasswordMatches, two at a time: many logins at once, from many addresses, leave the CPU to the
+// discs playing.
+func (a *Accounts) matches(password, hash string) bool {
+	a.checking <- struct{}{}
+	defer func() { <-a.checking }()
+	return domain.PasswordMatches(password, hash)
 }
 
 // dummyHash is checked against for a name that has no account, made on first use.
@@ -264,6 +275,14 @@ func (a *Accounts) throttled(from string) bool {
 // tooMany is throttled, with failMu held.
 func (a *Accounts) tooMany(from string) bool {
 	cut := time.Now().Add(-failureWindow)
+	if time.Since(a.swept) > failureWindow { // the addresses that never came back
+		a.swept = time.Now()
+		for k, list := range a.failures {
+			if len(list) == 0 || !list[len(list)-1].After(cut) {
+				delete(a.failures, k)
+			}
+		}
+	}
 	kept := a.failures[from][:0]
 	for _, t := range a.failures[from] {
 		if t.After(cut) {
@@ -419,7 +438,8 @@ func (a *Accounts) SetDeviceQuality(by *domain.User, id int64, quality string) (
 	return ss, nil
 }
 
-// ChangePassword changes one's own password, given the current one, and closes one's other sessions.
+// ChangePassword changes one's own password, given the current one, and ends one's other sessions and
+// invitations. One's API keys stay: the scripts that use them know nothing of the password.
 func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken string) error {
 	if u.JellyfinID != "" {
 		return jellyfinPassword()
@@ -433,7 +453,7 @@ func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken strin
 		right()
 		return err
 	}
-	if !domain.PasswordMatches(current, hash) {
+	if !a.matches(current, hash) {
 		return fail(403, "wrong_password", "The current password is wrong")
 	}
 	right()
@@ -447,7 +467,10 @@ func (a *Accounts) ChangePassword(u *domain.User, current, next, keepToken strin
 	if keepToken != "" {
 		keep = domain.TokenHash(keepToken)
 	}
-	return a.users.DeleteUserSessions(u.ID, keep)
+	if err := a.users.DeleteUserSessions(u.ID, keep); err != nil {
+		return err
+	}
+	return a.users.DeleteUserAccess(u.ID, false)
 }
 
 // ---------------------------------------------------------------------------------- the administrator's
@@ -546,9 +569,16 @@ func (a *Accounts) Update(by *domain.User, id int64, c UserChange) (*domain.User
 			return nil, asFailure(err)
 		}
 	}
+	was := u.Admin
 	a.apply(u, c)
 	if err := a.users.UpdateUser(u); err != nil {
 		return nil, err
+	}
+	// what only an administrator makes, and what someone who had the account may have made
+	if (was && !u.Admin) || (c.Password != nil && id != by.ID) {
+		if err := a.users.DeleteUserAccess(id, true); err != nil {
+			return nil, err
+		}
 	}
 	if c.Password != nil {
 		if err := a.users.SetPasswordHash(id, domain.HashPassword(*c.Password)); err != nil {

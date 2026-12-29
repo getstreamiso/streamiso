@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -50,6 +51,18 @@ type Playback struct {
 	// owner is the user who opened the disc: the position saved is theirs (0 after a restart, until someone
 	// opens a disc again).
 	owner atomic.Int64
+
+	// startMu: one page at a time jumps to where the disc opens, and starts it. Two at once (two viewers) could start
+	// it in the middle of the other's jump, and it played from its beginning.
+	startMu sync.Mutex
+
+	// The state, shared by who asks for it within shareFor (see ShareStatus).
+	statusMu  sync.Mutex
+	shareFor  time.Duration
+	status    map[string]any
+	statusAt  time.Time
+	statusGen uint64        // the changes when it was read
+	changes   atomic.Uint64 // counts the commands and the discs opened: the state from before them is not given
 
 	pendMu  sync.Mutex
 	pending struct {
@@ -465,6 +478,13 @@ func (p *Playback) cdCommand(d *domain.Disc, action any, payload map[string]any)
 
 // applyResume jumps to the saved position (once). The disc is still paused meanwhile.
 func (p *Playback) applyResume(d *domain.Disc) error {
+	p.startMu.Lock()
+	defer p.startMu.Unlock()
+	return p.jumpToResume(d)
+}
+
+// jumpToResume is applyResume with startMu held.
+func (p *Playback) jumpToResume(d *domain.Disc) error {
 	_, res, ok := p.pendingFor(d)
 	if !ok || res == nil {
 		return nil
@@ -513,10 +533,12 @@ func (p *Playback) applyResume(d *domain.Disc) error {
 
 // startPlayback lets a disc that was opened paused start playing (once).
 func (p *Playback) startPlayback(d *domain.Disc) error {
+	p.startMu.Lock()
+	defer p.startMu.Unlock()
 	wait, res, ok := p.pendingFor(d)
 	waiting := ok && wait
 	if ok && res != nil { // the jump was not asked for (a page that missed it): made now, before it plays
-		if err := p.applyResume(d); err != nil {
+		if err := p.jumpToResume(d); err != nil {
 			return err
 		}
 	}
@@ -525,7 +547,7 @@ func (p *Playback) startPlayback(d *domain.Disc) error {
 		return err
 	}
 	if st["state"] == "paused" && (waiting || timeOr0(st["time"]) <= 2) {
-		if err := p.player.Pause(); err != nil {
+		if err := p.player.Play(); err != nil {
 			return err
 		}
 	}
@@ -602,6 +624,8 @@ func (p *Playback) play(d *domain.Disc, resume bool, start *StartAt, uid int64, 
 // options for it besides the languages (see Launcher.cs in streamiso-player).
 func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64, extra ...string) (map[string]any, error) {
 	p.autoStart.Store(false)
+	p.changes.Add(1)
+	defer p.changes.Add(1)
 	p.owner.Store(uid)
 	p.pendMu.Lock()
 	p.pending.set, p.pending.State, p.pending.Wait, p.pending.Resume = true, d.State, true, res
@@ -624,6 +648,7 @@ func (p *Playback) open(d *domain.Disc, res *resumeAt, uid int64, extra ...strin
 
 // Stop closes the disc, and the plain video if it runs.
 func (p *Playback) Stop() error {
+	defer p.changes.Add(1)
 	p.clearQueue()
 	if err := p.state.Write(""); err != nil {
 		return err
@@ -677,8 +702,30 @@ func (p *Playback) nameBlurayTracks(d *domain.Disc, st map[string]any) {
 	}
 }
 
-// Status is the player's state; it also saves where the disc is, for resuming.
+// ShareStatus gives the same state to everyone who asks within that long: each viewer asks every second, and each
+// time it was read again from the player, with a connection and eight questions.
+func (p *Playback) ShareStatus(within time.Duration) { p.shareFor = within }
+
+// Status is the player's state; it also saves where the disc is, for resuming. The map is the caller's to change.
 func (p *Playback) Status() (map[string]any, error) {
+	if p.shareFor <= 0 {
+		return p.readStatus()
+	}
+	p.statusMu.Lock()
+	defer p.statusMu.Unlock()
+	if p.status != nil && p.statusGen == p.changes.Load() && time.Since(p.statusAt) < p.shareFor {
+		return maps.Clone(p.status), nil
+	}
+	gen := p.changes.Load()
+	st, err := p.readStatus()
+	if err != nil {
+		return nil, err
+	}
+	p.status, p.statusGen, p.statusAt = maps.Clone(st), gen, time.Now()
+	return st, nil
+}
+
+func (p *Playback) readStatus() (map[string]any, error) {
 	if p.state.Read() == "" {
 		return map[string]any{"state": "idle"}, nil
 	}
@@ -793,6 +840,7 @@ func (p *Playback) Command(payload map[string]any) error {
 	if payload == nil {
 		return fail(400, "invalid_json", "Invalid JSON")
 	}
+	defer p.changes.Add(1)
 	action := payload["action"]
 	d := p.Playing()
 	err := func() error {
@@ -827,6 +875,14 @@ func (p *Playback) Command(payload map[string]any) error {
 		}
 		switch action {
 		case "toggle":
+			return p.player.Pause()
+		case "play": // whatever it was doing, unlike toggle
+			return p.player.Play()
+		case "pause":
+			st, err := p.player.Playback(false)
+			if err != nil || st["state"] != "playing" {
+				return err
+			}
 			return p.player.Pause()
 		case "seek":
 			return number(0, 86400, p.player.SeekTo)
