@@ -324,7 +324,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 - One viewing session at a time
 - Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
-- Protected Blu-ray images, Blu-ray resume, CD images split into one file per track, and mixed-mode CDs are not
+- Protected Blu-ray images, CD images split into one file per track, and mixed-mode CDs are not
   supported
 
 See the [Roadmap](#roadmap).
@@ -738,10 +738,6 @@ Most Blu-ray menus are Java programs on the disc (BD-J). The player image (strea
 to run them: libbluray's BD-J module and a Java 11 runtime (Eclipse Temurin). Java 11 on purpose: with Debian's Java 21
 or 25 the disc's program starts but stops before the menu.
 
-**Not yet tested with the new player.** The notes below come from the earlier player (VLC on a virtual desktop, in
-Neko), which showed BD-J menus only through VLC's OpenGL output. The new player takes libVLC's pictures in memory, where
-the Java menus may not be drawn: a disc may then play without its menu.
-
 What to expect:
 
 - **Like a Blu-ray player, the disc opens with its logos and trailers,** and its menu shows after them, often a
@@ -754,8 +750,15 @@ What to expect:
   after a few seconds without a key. The remote-control port has no command for it, so the catalog passes it in
   `state/command`. libVLC has no call for the disc's main (top) menu, so the main-menu entry opens the pop-up menu
   too. The bar has no Return button for Blu-ray.
-- **No resume.** The disc's own program picks what plays, so a saved position could not be found again: a Blu-ray
-  always starts from the beginning.
+- **The disc's page works as a DVD's:** the film's chapters with their pictures, a series disc's episodes, and the extras. The
+  player reads the disc's titles (libbluray) and makes the pictures; the catalog asks it for them, so they come while
+  the player runs. A title in far fewer languages than the others is taken as an extra, even the longest one.
+- **With or without menus.** Opened as it is, the disc starts with its menus. Opened at the film, an episode, a chapter
+  or an extra from its page, or where it was left, it plays that title straight, without the disc's menus.
+- **Resume** works for what was opened that way. With its menus, the disc's own program picks what plays and libVLC
+  does not say which title it is, so no position is kept.
+- **Not yet:** each viewer's audio and subtitle languages, skipping the opening and the credits, and going on by itself: at the end
+  of a title the disc stops, unless a playlist goes on.
 - **Seeking, chapters, audio and subtitle tracks** work during the film. With menus, VLC names every track after the
   disc's first clip (often English only), so the player reads the languages of the disc's main title with
   `bd_list_titles` when it opens the disc, and the catalog names the tracks with them (the `player-info` volume).
@@ -959,17 +962,8 @@ also on the TVs), the phone as a remote, playlists, collections, browsing by let
 
 **Blu-ray as far as the DVDs go**
 
-What the DVDs have that the Blu-rays do not yet, most of it because it reads the DVD's IFO files. First, the menus
-(BD-J) checked with the new player, on a real disc.
-
-- Reading the disc: its playlists (titles), their lengths, chapters and audio and subtitle languages, from its UDF
-  2.50 file system (BDMV: the MPLS and CLPI files), as the IFO files are read for a DVD
-- The disc page: its titles, chapters and extras, and a series disc's episodes
-- Opening a title or a chapter (the disc page, the playlists' chapters), the next disc starting at its first part,
-  and resuming where it was left (opened without the menus at that title, as DLNA does)
 - Each viewer's audio and subtitle languages applied when it opens
-- The chapters' thumbnails, and skipping the opening and the credits (the sound and pictures of the M2TS clips:
-  where each chapter is in the image, from the CLPI maps)
+- Skipping the opening and the credits (from the sound of its titles)
 
 **Administration**
 

@@ -26,7 +26,7 @@ func ThumbName(title, chapter int) string {
 	return fmt.Sprintf("t%dc%d", title, chapter)
 }
 
-var thumbNameRE = regexp.MustCompile(`^t[1-9][0-9]?(c[1-9][0-9]{0,2})?$`)
+var thumbNameRE = regexp.MustCompile(`^t[1-9][0-9]{0,2}(c[1-9][0-9]{0,2})?$`)
 
 // IsThumbName says whether name is a ThumbName.
 func IsThumbName(name string) bool { return thumbNameRE.MatchString(name) }
@@ -115,7 +115,7 @@ func NewThumbs(frames ports.Frames, dvd ports.DVDMenus, covers ports.Covers, cat
 func (t *Thumbs) enabled() bool { return t != nil && t.frames != nil }
 
 func (t *Thumbs) layout(d *domain.Disc) *domain.DVDLayout {
-	if d == nil || d.Kind != "dvd" || d.Format == "bluray" {
+	if d == nil || d.Kind != "dvd" {
 		return nil
 	}
 	l, err := t.dvd.Layout(d.Path)

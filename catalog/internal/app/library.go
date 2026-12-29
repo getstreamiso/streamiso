@@ -82,7 +82,7 @@ func formatView(d *domain.Disc) any {
 // resumeView is where the user left the disc: time, percent and, for a CD, the track.
 func (l *Library) resumeView(d *domain.Disc, uid int64) any {
 	entry := l.resume.Resume(uid, d.FP)
-	if len(entry) == 0 || d.Format == "bluray" {
+	if len(entry) == 0 {
 		return nil
 	}
 	pos := compat.Int(compat.GetOr(entry, "time", int64(0)))
@@ -334,16 +334,18 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 		if pending > 0 {
 			l.thumbs.Hurry(d.ID) // its page is open: its stills first
 		}
-		out["langs"] = l.resume.Langs(uid, d.FP)
+		if isDVD(d) {
+			out["langs"] = l.resume.Langs(uid, d.FP)
+		}
 		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "menu_languages": nonNil(layout.MenuLanguages), "episodes": l.episodes(d, layout, l.lib.Load()),
 			"thumbs": made, "thumbs_pending": pending}
 	}
 	return out
 }
 
-// dvdLayout is what a DVD image's IFO files say, or nil (a Blu-ray, a CD, an unreadable image).
+// dvdLayout is what a DVD image's IFO files say, or a Blu-ray's playlists; nil for a CD or an unreadable image.
 func (l *Library) dvdLayout(d *domain.Disc) *domain.DVDLayout {
-	if l.dvd == nil || d.Kind != "dvd" || d.Format == "bluray" {
+	if l.dvd == nil || d.Kind != "dvd" {
 		return nil
 	}
 	layout, err := l.dvd.Layout(d.Path)

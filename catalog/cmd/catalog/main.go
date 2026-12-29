@@ -121,9 +121,11 @@ func main() {
 	if accounts.SetupNeeded() {
 		log.Printf("No account yet: open StreamISO in a browser to set it up")
 	}
-	dvd := &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }}
-	// The player's sessions, each with its own state files, remote-control port and plain video.
 	admin := func() string { _, admin := cfg.PlayerPasswords(); return admin }
+	bluray := playerapi.NewBluray(cfg.PlayerInternalURL, admin)
+	dvd := &media.Discs{DVD: &media.DVDReader{MenuLanguage: func() string { return settings.Get().DVDMenuLanguage }},
+		Bluray: bluray, BlurayStills: bluray, IsBluray: media.IsBluray}
+	// The player's sessions, each with its own state files, remote-control port and plain video.
 	var segments *app.Segments // made below, once the chapters' reader is
 	sessions := app.NewPlayerSessions(func() int { return settings.Get().PlayerSessions }, func(n int) *app.Playback {
 		video := playerapi.New(filepath.Join(cfg.HLSDir, strconv.Itoa(n)), cfg.PlayerInternalURL+"/"+strconv.Itoa(n), admin)
@@ -140,14 +142,15 @@ func main() {
 	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
 	var frames ports.Frames
 	if f := media.NewFrames(); f != nil {
-		frames = f
+		dvd.DVDStills = f
+		frames = dvd
 	} else {
 		log.Printf("WARNING: No ffmpeg: the chapters get no thumbnails")
 	}
 	thumbs := app.NewThumbs(frames, dvd, store.Covers(), catalog)
 	// the openings and end credits of the DVD titles, from their sound (ffmpeg)
 	var sound ports.Sound
-	if f, ok := frames.(*media.FFmpegFrames); ok {
+	if f, ok := dvd.DVDStills.(*media.FFmpegFrames); ok {
 		sound = f
 	}
 	segments = app.NewSegments(catalog, dvd, sound, store.Metadata(), db)

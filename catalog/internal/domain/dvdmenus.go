@@ -15,6 +15,8 @@ var BlurayMenus = []string{MenuTitle, MenuPopup}
 
 // DVDLayout is what a DVD's IFO files say about its titles and menus.
 type DVDLayout struct {
+	// Bluray: a Blu-ray's titles, as the player reads them (it opens at one without the disc's menus)
+	Bluray bool
 	// MenuLanguages are the languages the disc has its menus in (codes such as "pt"), in its order
 	MenuLanguages []string
 	TitleSets     []int          // the title set of each title, from title 1

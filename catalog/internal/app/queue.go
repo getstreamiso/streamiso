@@ -159,7 +159,8 @@ func (p *Playback) moveTo(from, to int) bool {
 				continue
 			}
 			var err error
-			if cur != nil && cur.ID == d.ID {
+			// A Blu-ray opens again at each of its titles: it stops at the end of one (see blurayAt).
+			if cur != nil && cur.ID == d.ID && !(d.Format == "bluray" && it.Title > 0) {
 				err = p.jump(d, it)
 			} else if _, err = p.openItem(d, it, uid); err == nil {
 				p.autoStart.Store(true)
@@ -220,7 +221,7 @@ func (p *Playback) watchQueue(d *domain.Disc, st map[string]any) {
 	switch {
 	case d.Kind == "cd" && it.Track > 0:
 		on = running && compat.Int(st["track"]) == it.Track-1
-	case !isDVD(d): // a whole CD or Blu-ray: to its end
+	case !isDVD(d) && it.Title == 0: // a whole CD or Blu-ray: to its end
 		on = running
 	case it.Whole():
 		p.qMu.Unlock()

@@ -261,7 +261,8 @@ type PlayerSettings interface {
 
 // PlayerState is what the player opens: an image path, or "" for nothing. The player container watches it.
 type PlayerState interface {
-	Read() string // what is open (the first line)
+	Read() string           // what is open (the first line)
+	Has(option string) bool // whether it was opened with this option
 	// Write tells the player what to open, with the options to open it with (such as "audio-language=pt"),
 	// one a line after it. The player container watches it (player/src/Launcher.cs).
 	Write(state string, options ...string) error

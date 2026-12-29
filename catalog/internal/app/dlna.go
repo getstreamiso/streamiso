@@ -235,14 +235,14 @@ func (x *DLNAPlayer) Open(d *domain.Disc, u *domain.User) (string, *Playback, er
 	}
 	var start *StartAt
 	entry := x.library.resume.Resume(u.ID, d.FP)
-	resume := len(entry) > 0 && d.Format != "bluray"
+	resume := len(entry) > 0
 	want := compat.Int(compat.FirstTruthy(int64(0), entry["title"])) // the DVD title it opens in
 	if title := x.library.dlnaStart(d); !resume && title > 0 {
 		start, want = &StartAt{Title: title}, title
 	}
 	var options []string
-	if d.Format == "bluray" {
-		options = []string{"menus=off"} // its main title (the player's libbluray)
+	if d.Format == "bluray" && !resume && start == nil {
+		options = []string{noMenus} // its main title (the player's libbluray)
 	}
 	if _, err := s.playIn(id, u, nil, func(p *Playback) (map[string]any, error) {
 		p.clearQueue()

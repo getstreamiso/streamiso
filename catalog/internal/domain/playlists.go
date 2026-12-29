@@ -59,8 +59,8 @@ func CheckItem(it PlaylistItem, d *Disc) error {
 		return bad("Only a CD has tracks")
 	case it.Track > 0 && int(it.Track) > len(d.Tracks):
 		return bad("The CD has no such track")
-	case it.Title > 0 && (d.Kind != "dvd" || d.Format == "bluray"):
-		return bad("Only a DVD has titles to play")
+	case it.Title > 0 && d.Kind != "dvd":
+		return bad("Only a DVD or a Blu-ray has titles to play")
 	case it.Chapter > 0 && it.Title == 0:
 		return bad("A chapter needs its title")
 	}
