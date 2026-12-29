@@ -6,9 +6,20 @@ name: streamiso
 # <- the folder with your disc images, seen read-only at /media by both containers (e.g. D:/Media on Windows)
 x-discs: &discs "/path/to/your/discs:/media:ro"
 
+# What the containers may do is cut down to what they use: no new rights, and only root's way around the owners of the
+# files in the volumes. Their logs keep the last 30 MB.
+x-limits: &limits
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  cap_add: [DAC_OVERRIDE, FOWNER]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
 services:
   # The player: libVLC with disc menus and no window, streamed over WebRTC (github.com/getstreamiso/streamiso-player)
   player:
+    <<: *limits
     image: ghcr.io/getstreamiso/streamiso-player:master
     container_name: streamiso-player
     restart: unless-stopped
@@ -27,10 +38,11 @@ services:
       # all the same and the CPU encodes. See "Graphics chip" in StreamISO's README.
       - "/dev/dri:/dev/dri"
     device_cgroup_rules:
-      - "c 226:* rmw" # lets the player open the devices of /dev/dri
+      - "c 226:* rw" # lets the player open the devices of /dev/dri
 
   # The library, the web page and the API (see catalog/README.md)
   catalog:
+    <<: *limits
     build:
       context: .
       dockerfile: catalog/Dockerfile
@@ -49,11 +61,17 @@ services:
       - "state:/state"
       - "hls:/hls"
       - "player-info:/info:ro"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
 
   # DLNA, optional and on Linux only: TVs find the server in their own player. It answers their searches on the
   # host's network (Docker's own network does not get them). Start it with docker compose --profile dlna up -d,
   # and choose the account it browses as in the app (Account > Settings > Access).
   dlna:
+    <<: *limits
     image: streamiso-catalog
     container_name: streamiso-dlna
     profiles: ["dlna"]
