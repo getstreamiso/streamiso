@@ -128,7 +128,7 @@ func bigger(src string) string {
 // Image downloads a picture of Wikimedia (at most 8 MB): 600 pixels wide when it is that wide, else as given.
 func (c *Client) Image(rawURL string) ([]byte, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), "wikimedia.org") {
+	if err != nil || u.Scheme != "https" || !strings.HasSuffix("."+u.Hostname(), ".wikimedia.org") {
 		return nil, errors.New("not a Wikimedia picture")
 	}
 	if big := bigger(rawURL); big != rawURL {
