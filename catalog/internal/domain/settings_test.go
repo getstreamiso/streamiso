@@ -51,7 +51,7 @@ func TestSettingsClean(t *testing.T) {
 		"tmdb_language":      func(s *Settings) { s.TMDBLanguage = "portuguese" },
 		"stream_resolution":  func(s *Settings) { s.StreamResolution = "1280" },
 		"bluray_resolution":  func(s *Settings) { s.BlurayResolution = "1921x1080" },
-		"stream_fps":         func(s *Settings) { s.StreamFPS = 0 },
+		"stream_fps":         func(s *Settings) { s.StreamFPS = 5 },
 		"stream_bitrate":     func(s *Settings) { s.StreamBitrate = 100 },
 		"h264_profile":       func(s *Settings) { s.H264Profile = "extended" },
 		"video_encoder":      func(s *Settings) { s.VideoEncoder = "magic" },
@@ -71,6 +71,15 @@ func TestSettingsClean(t *testing.T) {
 		var ve *ValueError
 		if err := s.Clean(); !errors.As(err, &ve) || ve.Params["field"] != field {
 			t.Errorf("%s: got %v", field, err)
+		}
+	}
+
+	for _, fps := range []int{0, MinFPS, 60} { // 0: the disc's own
+		if s = DefaultSettings(); s.StreamFPS != 0 {
+			t.Errorf("frames a second limited at first: %d", s.StreamFPS)
+		}
+		if s.StreamFPS = fps; s.Clean() != nil {
+			t.Errorf("%d frames a second refused", fps)
 		}
 	}
 

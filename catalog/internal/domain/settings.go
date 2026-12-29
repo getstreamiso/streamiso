@@ -153,7 +153,7 @@ var (
 	hostNameRE        = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 	resolutionLimits  = [2][2]int{{160, 7680}, {120, 4320}}
 	settingNumberLims = map[string][2]int{
-		"stream_fps": {10, 60}, "stream_bitrate": {300, 100000}, "bluray_bitrate": {300, 100000},
+		"stream_fps": {MinFPS, 60}, "stream_bitrate": {300, 100000}, "bluray_bitrate": {300, 100000},
 		"encoder_threads": {1, 64}, "stream_keyint": {0, 600}, "player_sessions": {1, MaxPlayerSessions},
 		"activity_days": {1, 3650},
 	}
@@ -164,6 +164,9 @@ const (
 	MinRate = 50
 	MaxRate = 200
 )
+
+// MinFPS is the lowest limit of frames a second; 0 is none.
+const MinFPS = 10
 
 // MaxPlayerSessions is the most discs the player plays at once.
 const MaxPlayerSessions = 8
@@ -178,7 +181,6 @@ func DefaultSettings() Settings {
 	return Settings{
 		TMDBLanguage:     "en-US",
 		StreamResolution: "1024x576",
-		StreamFPS:        30,
 		StreamBitrate:    4000,
 		BlurayBitrate:    8000,
 		VideoEncoder:     "auto",
@@ -353,6 +355,9 @@ func (s *Settings) Clean() error {
 	}{{"stream_fps", s.StreamFPS}, {"stream_bitrate", s.StreamBitrate}, {"bluray_bitrate", s.BlurayBitrate},
 		{"encoder_threads", s.EncoderThreads}, {"stream_keyint", s.StreamKeyint}, {"player_sessions", s.PlayerSessions},
 		{"activity_days", s.ActivityDays}} {
+		if n.field == "stream_fps" && n.v == 0 {
+			continue // no limit: the disc's own
+		}
 		if field, v, lim := n.field, n.v, settingNumberLims[n.field]; v < lim[0] || v > lim[1] {
 			return &ValueError{Code: "out_of_range", Msg: fmt.Sprintf("%s: use a value between %d and %d", field, lim[0], lim[1]),
 				Params: map[string]any{"field": field, "min": lim[0], "max": lim[1]}}

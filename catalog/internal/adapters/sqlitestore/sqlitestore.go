@@ -243,6 +243,8 @@ var migrations = []string{
 	DROP TABLE avatars;
 	ALTER TABLE avatars_new RENAME TO avatars;
 	CREATE INDEX avatars_origin ON avatars (origin);`,
+	// 16: the frames a second were the rate of every disc, and are now a limit, none at first: a disc plays at its own
+	`DELETE FROM settings WHERE key = 'stream_fps';`,
 }
 
 func (s *Store) migrate() error {
