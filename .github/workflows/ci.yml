@@ -112,6 +112,7 @@ jobs:
           context: .
           file: catalog/Dockerfile
           push: true
+          no-cache-filters: final # its packages are the newest of the day, not the cache's
           build-args: WEB_REF=${{ steps.web.outputs.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
