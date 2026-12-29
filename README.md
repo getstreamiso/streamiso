@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Go 1.26" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white">
+  <img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white">
   <img alt="Vibe coded" src="https://img.shields.io/badge/vibe-coded-ff69b4">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue">
   <img alt="Status: early prototype" src="https://img.shields.io/badge/status-early%20prototype-orange">
@@ -155,7 +155,7 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 | Language | Where | Lines |
 |---|---|---|
-| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, the player, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
+| Go 1.27 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, the player, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
 | C# (.NET 10) | `src` of [streamiso-player](https://github.com/getstreamiso/streamiso-player): the player (libVLC, encoding, WebRTC, the remote-control port, HLS) | ~2,010 |
 | TypeScript + Preact | `src` of [streamiso-web](https://github.com/getstreamiso/streamiso-web): the library and the player pages | ~2,870 |
 | HTML + JavaScript (ES5) | `www/index.html` of streamiso-player: the stream page the player page embeds | ~250 |
@@ -290,8 +290,8 @@ they reach as far back as it keeps ([API](docs/API.md#statistics)).
 |---|---|
 | Docker with Compose v2 | Runs both services |
 | `debian:trixie-slim` with libVLC, FFmpeg and OpenJDK from Debian | The player's image, `ghcr.io/getstreamiso/streamiso-player`, built in [streamiso-player](https://github.com/getstreamiso/streamiso-player). Its program is built with .NET 10 (`mcr.microsoft.com/dotnet/sdk:10.0`), LibVLCSharp and SIPSorcery when the image is |
-| Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
-| FFmpeg 8.0 source (built in `alpine:3.23`, only MPEG decoding and JPEG encoding) | The chapters' thumbnails, in the catalog image |
+| Go 1.27 (build image `golang:1.27-alpine`, run on `alpine:3.25`) | The catalog service, built when the image is |
+| FFmpeg 8.0 source (built in `alpine:3.25`, only MPEG decoding and JPEG encoding) | The chapters' thumbnails, in the catalog image |
 | Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, from [streamiso-web](https://github.com/getstreamiso/streamiso-web), built when the catalog image is |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
