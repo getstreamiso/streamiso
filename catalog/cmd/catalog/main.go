@@ -198,8 +198,18 @@ func main() {
 	if err != nil {
 		log.Printf("New files are found by the scheduled scan only: %v", err)
 		watcher = nil
-	} else {
-		catalog.SetRescan(app.WatchedRescanTTL)
+	}
+	// The scans are far apart only while every folder is watched.
+	watch := func(cur domain.Settings) {
+		if watcher == nil {
+			return
+		}
+		watcher.Set(libraryFolders(cur))
+		if watcher.Partial() {
+			catalog.SetRescan(app.RescanTTL)
+		} else {
+			catalog.SetRescan(app.WatchedRescanTTL)
+		}
 	}
 	// After each scan: DVDs not looked up yet are looked up on TMDB (needs a key), CDs on MusicBrainz (no key);
 	// after one that found a change, the tasks run after a scan (the chapters' thumbnails still to make), and
@@ -208,9 +218,7 @@ func main() {
 		go metadata.EnrichAll()
 		if changed {
 			tasks.AfterScan()
-			if watcher != nil {
-				watcher.Set(libraryFolders(settings.Get()))
-			}
+			watch(settings.Get())
 		}
 	}
 	go thumbs.Run()
@@ -229,9 +237,7 @@ func main() {
 		// Other folders: scan them now, not at the next automatic rescan.
 		if !domain.SameFolders(old, cur) {
 			go catalog.Get(true)
-			if watcher != nil {
-				go watcher.Set(libraryFolders(cur))
-			}
+			go watch(cur)
 		}
 	})
 

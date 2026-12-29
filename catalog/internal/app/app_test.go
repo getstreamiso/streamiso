@@ -35,7 +35,7 @@ func TestCatalogRescansInTheBackground(t *testing.T) {
 
 	// An old scan: Get answers at once with it, while a rescan starts (and blocks in the scanner).
 	c.mu.Lock()
-	c.scannedAt = time.Now().Add(-2 * rescanTTL)
+	c.scannedAt = time.Now().Add(-2 * RescanTTL)
 	c.mu.Unlock()
 	done := make(chan *domain.Catalog)
 	go func() { done <- c.Get(false) }()
