@@ -99,11 +99,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The pages of one commit, named in the build: the cache cannot give the ones from before.
+      - name: The web page's commit
+        id: web
+        run: |
+          sha=$(git ls-remote https://github.com/getstreamiso/streamiso-web.git refs/heads/master | cut -f1)
+          [ ${#sha} = 40 ] || { echo "No commit found"; exit 1; }
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: catalog/Dockerfile
           push: true
+          build-args: WEB_REF=${{ steps.web.outputs.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=catalog

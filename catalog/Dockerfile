@@ -14,7 +14,10 @@ RUN npm ci --no-audit --no-fund && npm run build
 FROM alpine:3.23 AS ffmpeg
 RUN apk add --no-cache build-base nasm curl xz
 ARG FFMPEG=8.0.1
-RUN curl -fsSL https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz | tar -xJ -C /tmp
+# Of the file signed by FFmpeg's release key. A new version needs its own.
+ARG FFMPEG_SHA256=05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41
+RUN curl -fsSL -o /tmp/ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz \
+ && echo "$FFMPEG_SHA256  /tmp/ffmpeg.tar.xz" | sha256sum -c - && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp
 WORKDIR /tmp/ffmpeg-$FFMPEG
 RUN ./configure --prefix=/opt/ffmpeg --disable-everything --disable-autodetect --disable-doc --disable-network \
       --disable-ffprobe --disable-ffplay --disable-avdevice --enable-small \
