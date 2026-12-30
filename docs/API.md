@@ -157,7 +157,7 @@ port 7360, to the network's broadcast address (`255.255.255.255` or one like `19
 second or two. Every server there answers, to the address and port the question came from:
 
 ```json
-{ "product": "StreamISO", "version": "0.9.2", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+{ "product": "StreamISO", "version": "0.9.3", "id": "4f1c…", "name": "StreamISO", "port": 8080,
   "hosts": ["streamiso.example.com"] }
 ```
 
@@ -267,7 +267,7 @@ failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `c
 `/api/tasks`, `/api/activity` and `/api/stats`.
 
 ```json
-{ "version": "0.9.2", "started": 1798330579, "uptime": 3600,
+{ "version": "0.9.3", "started": 1798330579, "uptime": 3600,
   "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
   "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
   "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
@@ -752,6 +752,9 @@ A session:
 login (as in the [list of devices](#accounts)), `null` for a media token. `together` is whether watching together
 is on ([Watching together](#watching-together)).
 
+A disc nobody watches for 5 minutes is closed, as `stop` does: nobody asks for its status, no viewer is connected to
+its stream (one whose page is in the background is) and no TV fetches its plain video. Where it was left is kept.
+
 A session playing a disc the user may not see answers `404 no_such_session` to everything but `play` and `stop`. In the
 list it is only `busy` (a disc is open), with no `disc`, `opened_by` or `viewers`.
 
@@ -1053,7 +1056,7 @@ not be named). Answers like `GET /group`.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.9.2"}` for health checks.
+`{"ok": true, "version": "0.9.3"}` for health checks.
 
 ## The video stream
 

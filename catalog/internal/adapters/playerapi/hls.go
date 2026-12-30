@@ -146,6 +146,29 @@ func (h *HLS) Start() error {
 	return nil
 }
 
+// Watched tells whether the session's stream reaches anyone: a WebRTC viewer (a page in the background too, which
+// does not ask for the state), or a TV fetching the plain video. An error when the player does not say (an older
+// one has no such call).
+func (h *HLS) Watched() (bool, error) {
+	if h.password() == "" {
+		return false, errors.New("the player has not made its admin password yet")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.active {
+		return true, nil
+	}
+	status, data, err := h.call("GET", "/api/room/viewers", nil)
+	if err != nil {
+		return false, err
+	}
+	count, ok := data["count"].(float64)
+	if status != 200 || !ok {
+		return false, fmt.Errorf("the player did not say how many watch (%d)", status)
+	}
+	return count > 0, nil
+}
+
 // WaitReady is true once the playlist lists two segments, enough for a TV to start playing.
 func (h *HLS) WaitReady(timeout time.Duration) bool {
 	end := time.Now().Add(timeout)

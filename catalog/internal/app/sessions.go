@@ -6,9 +6,11 @@ package app
 // an idle one. Fewer sessions in the settings leave the ones past them playing until they are stopped.
 //
 // Who watches is who asks for the session's state: the pages and apps that show a disc poll it about once a
-// second. A login that asked in the last ViewerTimeout counts as watching.
+// second. A login that asked in the last ViewerTimeout counts as watching. A disc nobody watches for
+// UnwatchedTimeout is closed (CloseUnwatched).
 
 import (
+	"log"
 	"slices"
 	"sort"
 	"strconv"
@@ -20,6 +22,10 @@ import (
 
 // ViewerTimeout is how long a viewer counts as watching after it last asked for the state.
 const ViewerTimeout = 15 * time.Second
+
+// UnwatchedTimeout is how long a disc stays open with nobody watching: time for a page that reloads, or a TV that
+// lost the network, to come back.
+const UnwatchedTimeout = 5 * time.Minute
 
 // Viewer is a login watching a session: its user and device.
 type Viewer struct {
@@ -53,6 +59,7 @@ type playerSession struct {
 	opener   *Opener
 	viewers  map[int64]*Viewer // by login (see loginKey)
 	group    group             // who may control it, and its chat (syncplay.go)
+	watched  time.Time         // when someone was last known to watch the disc open (zero: not looked at yet)
 }
 
 type PlayerSessions struct {
@@ -196,6 +203,7 @@ func (s *PlayerSessions) playIn(id string, u *domain.User, ss *domain.Session,
 		ps.group.reset() // someone else's disc: the session starts over for its group
 	}
 	ps.opener = &Opener{UserID: u.ID, UserName: u.Name, At: time.Now(), login: loginKey(u, ss)}
+	ps.watched = time.Now()
 	s.mu.Unlock()
 	out["session"] = id
 	out["player_url"] = "/player?session=" + id
@@ -213,9 +221,70 @@ func (s *PlayerSessions) Stop(id string) error {
 	}
 	s.mu.Lock()
 	ps.opener = nil
+	ps.watched = time.Time{}
 	ps.group.reset()
 	s.mu.Unlock()
 	return nil
+}
+
+// CloseUnwatched closes the discs nobody has watched for that long: a tab closed or a TV turned off leaves its disc
+// open, and the player opens it again after a restart. Someone listening with the page in the background does not
+// ask for the state, so the player is asked too; when it does not say, the disc stays.
+func (s *PlayerSessions) CloseUnwatched(after time.Duration) {
+	list, _ := s.sessions()
+	for _, ps := range list {
+		if s.unwatched(ps, after) && !s.reached(ps) {
+			s.closeUnwatched(ps, after)
+		}
+	}
+}
+
+// unwatched tells whether a session has a disc open that nobody asked about for that long. A disc first seen here
+// (open since before a restart) counts from now.
+func (s *PlayerSessions) unwatched(ps *playerSession, after time.Duration) bool {
+	open := ps.playback.IsOpen()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !open {
+		ps.watched = time.Time{}
+		return false
+	}
+	if ps.watched.IsZero() {
+		ps.watched = time.Now()
+	}
+	return time.Since(ps.watched) >= after
+}
+
+// reached tells whether the session's stream reaches anyone, which counts as watching; true when the player does
+// not say.
+func (s *PlayerSessions) reached(ps *playerSession) bool {
+	if ps.playback.audience == nil {
+		return false
+	}
+	watched, err := ps.playback.audience()
+	if err != nil {
+		return true
+	}
+	if watched {
+		s.mu.Lock()
+		ps.watched = time.Now()
+		s.mu.Unlock()
+	}
+	return watched
+}
+
+// closeUnwatched closes the session's disc, unless someone came meanwhile.
+func (s *PlayerSessions) closeUnwatched(ps *playerSession, after time.Duration) {
+	s.picking.Lock() // no disc opens in it meanwhile
+	defer s.picking.Unlock()
+	if !s.unwatched(ps, after) {
+		return
+	}
+	if err := s.Stop(ps.id); err != nil {
+		log.Printf("WARNING: Closing the disc nobody watches in session %s: %v", ps.id, err)
+		return
+	}
+	log.Printf("Session %s: nobody watching, its disc was closed", ps.id)
 }
 
 // Watching notes that a user's login (ss, nil for a media token) asked for a session's state.
@@ -231,6 +300,7 @@ func (s *PlayerSessions) Watching(id string, u *domain.User, ss *domain.Session)
 	t := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ps.watched = t
 	if v := ps.viewers[key]; v != nil {
 		v.seen, v.UserName = t, u.Name
 		return

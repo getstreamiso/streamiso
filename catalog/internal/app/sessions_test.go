@@ -447,3 +447,69 @@ func TestBlurayLanguagesAndSkip(t *testing.T) {
 		t.Errorf("the credits led to title %d: %v", player.title, err)
 	}
 }
+
+func TestClosingWhatNobodyWatches(t *testing.T) {
+	s, catalog := newSessions(t)
+	heat := catalog.Get(false).Get("d1")
+	ana := &domain.User{ID: 1, Name: "Ana"}
+	open := func() bool { got, _ := s.Get("1"); return got.Disc != nil }
+	ago := func() { // the last time anyone was known to watch
+		s.mu.Lock()
+		s.list[0].watched = time.Now().Add(-time.Hour)
+		s.mu.Unlock()
+	}
+	play := func() {
+		t.Helper()
+		if _, err := s.Play("1", heat, false, nil, ana, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	play()
+	s.CloseUnwatched(time.Minute)
+	if !open() {
+		t.Fatal("a disc just opened was closed")
+	}
+	ago()
+	s.Watching("1", ana, nil)
+	s.CloseUnwatched(time.Minute)
+	if !open() {
+		t.Fatal("a disc someone watches was closed")
+	}
+
+	// a page in the background asks for nothing, but its stream is connected; and a player that does not say
+	p := s.list[0].playback
+	watched, failed := true, error(nil)
+	p.UseAudience(func() (bool, error) { return watched, failed })
+	ago()
+	s.CloseUnwatched(time.Minute)
+	if !open() {
+		t.Fatal("a disc playing to a page in the background was closed")
+	}
+	watched, failed = false, NoSuchSession()
+	ago()
+	s.CloseUnwatched(time.Minute)
+	if !open() {
+		t.Fatal("a disc was closed without knowing who watches")
+	}
+
+	failed = nil
+	s.CloseUnwatched(time.Minute)
+	if got, _ := s.Get("1"); got.Disc != nil || got.OpenedBy != nil {
+		t.Fatalf("a disc nobody watches stays open: %+v", got)
+	}
+
+	// open since before the server restarted: it counts from when it is first seen
+	if err := p.state.Write(heat.State); err != nil {
+		t.Fatal(err)
+	}
+	s.CloseUnwatched(time.Minute)
+	if !open() {
+		t.Fatal("a disc open since before a restart was closed at once")
+	}
+	ago()
+	s.CloseUnwatched(time.Minute)
+	if open() {
+		t.Fatal("a disc open since before a restart was never closed")
+	}
+}
