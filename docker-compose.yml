@@ -21,8 +21,9 @@ services:
   player:
     <<: *limits
     # It runs as a user of its own, on a system it cannot write: a Blu-ray's menus are programs. It starts as root only to
-    # hand that user its folders, and may read any file, for the discs only their owner can read.
-    cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
+    # hand that user its folders, and may read any file, for the discs only their owner can read. The last two are only
+    # for going back to a version up to 0.9.1, which runs as root: the player gives them up.
+    cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH, DAC_OVERRIDE, FOWNER]
     read_only: true
     tmpfs: ["/tmp:size=512m"]
     pids_limit: 2000
