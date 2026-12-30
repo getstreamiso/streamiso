@@ -72,6 +72,7 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 	out["together"] = g.On
 	out["control"] = map[string]any{"everyone": g.Control.Everyone, "users": users}
 	out["can_control"] = g.MayControl
+	out["can_set_control"] = g.Opener
 	out["can_switch"] = g.Owner
 	out["messages"] = list
 	out["last"] = g.Last

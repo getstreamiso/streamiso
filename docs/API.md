@@ -157,7 +157,7 @@ port 7360, to the network's broadcast address (`255.255.255.255` or one like `19
 second or two. Every server there answers, to the address and port the question came from:
 
 ```json
-{ "product": "StreamISO", "version": "0.9.4", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+{ "product": "StreamISO", "version": "0.9.5", "id": "4f1c…", "name": "StreamISO", "port": 8080,
   "hosts": ["streamiso.example.com"] }
 ```
 
@@ -267,7 +267,7 @@ failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `c
 `/api/tasks`, `/api/activity` and `/api/stats`.
 
 ```json
-{ "version": "0.9.4", "started": 1798330579, "uptime": 3600,
+{ "version": "0.9.5", "started": 1798330579, "uptime": 3600,
   "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
   "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
   "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
@@ -411,8 +411,10 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_action` | 400 | | A player command it does not know |
 | `bad_command` | 400 | | A command the player cannot take (a bad `nav` direction) |
 | `unknown_menu` | 400 | | A menu id it does not know |
-| `not_in_control` | 403 | | A command, stop, disc or control change in a session the caller may not control ([Watching together](#watching-together)) |
+| `not_in_control` | 403 | | A command, stop or disc in a session the caller may not control ([Watching together](#watching-together)) |
+| `not_session_opener` | 403 | | A change to who controls a session, by someone who did not open its disc |
 | `not_session_owner` | 403 | | Turning watching together on or off, by someone who neither opened the disc nor is an administrator |
+| `volume_per_device` | 409 | | The `volume` command while watching together is on: each device sets its own |
 | `together_off` | 409 | | A chat message or reaction while watching together is off |
 | `unknown_reaction` | 400 | | A reaction that is not one of the group's `reactions` |
 | `empty_message` | 400 | | A chat message with no text |
@@ -894,7 +896,7 @@ Body: `{"action": "...", "value": ...}`. Returns `{"ok": true}`, or `{"error": "
 | `chapter_next`, `chapter_prev` | none | DVD chapters. For CDs these mean next and previous track (previous restarts the track when it is past 3 seconds) |
 | `track_next`, `track_prev` | none | CD only, same as above |
 | `track` | zero-based index | CD only: play that track |
-| `volume` | 0-100 | Volume |
+| `volume` | 0-100 | The volume of the session, for everyone who receives it. `409 volume_per_device` while [watching together](#watching-together) |
 | `rate` | 50-200 | Playback speed, in percent of the normal one; the sound is stretched to it, keeping its pitch. Back to 100 with the next disc |
 | `audio` | id from `status.audio` | DVD audio track |
 | `subtitle` | id from `status.subtitles`, `-1` to hide | DVD subtitles |
@@ -1008,10 +1010,14 @@ its list holds only the last 4 seconds.
 (`PUT /together`). Off, only they control the session and there is no chat; others may still see the picture.
 
 **Control.** Whoever opened the session's disc and the administrators always control it: play another disc in it,
-stop it, send it commands (`start` and `resume_apply`, which every page sends when a disc opens, are anyone's), and
-change who controls it. With watching together on, everyone watching does too by default; the opener can keep it to
-themselves, or to the people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop`, `/play/<disc>`
-and `PUT /control` answer `403 not_in_control`.
+stop it, send it commands (`start` and `resume_apply`, which every page sends when a disc opens, are anyone's).
+With watching together on, everyone watching does too by default; whoever opened the disc, and nobody else, can keep
+it to themselves, or to the people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop` and `/play/<disc>`
+answer `403 not_in_control`, and `PUT /control` by anyone but the opener `403 not_session_opener`.
+
+**Volume.** Each device has its own while watching together is on: turning it on sets the session's to 100, and the
+`volume` command answers `409 volume_per_device`. A page sets its own with the stream page's `volume` message
+([The video stream](#the-video-stream)).
 
 **Chat.** Each session keeps the last 200 messages and reactions in memory. Stopping its disc, someone else
 opening another one, or turning watching together off starts the group over (off, everyone controls once it is on,
@@ -1026,6 +1032,7 @@ The session as `GET /api/sessions` lists it, with:
   "together": true,
   "control": { "everyone": false, "users": [ { "id": 2, "name": "Bia" } ] },
   "can_control": true,
+  "can_set_control": true,
   "can_switch": true,
   "messages": [
     { "id": 41, "user": { "id": 2, "name": "Bia" }, "at": 1798290761, "text": "Olá!", "reaction": null },
@@ -1037,7 +1044,8 @@ The session as `GET /api/sessions` lists it, with:
 ```
 
 `messages` are the ones after `after` (all it keeps without it); poll with the `last` of the previous answer, about
-every two seconds. `can_control` is whether the caller controls the session, `can_switch` whether they turn
+every second. `can_control` is whether the caller controls the session, `can_set_control` whether they decide who does
+(`PUT /control`), `can_switch` whether they turn
 watching together on and off.
 
 ### `PUT /api/sessions/<id>/together`
@@ -1057,7 +1065,7 @@ not be named). Answers like `GET /group`.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.9.4"}` for health checks.
+`{"ok": true, "version": "0.9.5"}` for health checks.
 
 ## The video stream
 
@@ -1080,6 +1088,7 @@ The stream page talks to the page that embeds it with `postMessage`. Every messa
 |---|---|
 | `{streamiso: true, type: "start"}` | Send it from a real user gesture (a tap or key press). The stream page focuses the video and unmutes. This is what makes the DVD menu answer to the keyboard without clicking the picture first |
 | `{streamiso: true, type: "control", allowed: boolean}` | Whether the viewer controls the session ([Watching together](#watching-together)). With `false`, the stream page reports the arrows and Enter as `key` messages instead of sending them to the disc menu, so the page sends them to the catalog, which refuses them (`403 not_in_control`) |
+| `{streamiso: true, type: "volume", value: 0-100}` | This viewer's own volume, on top of the session's. iPhones and iPads only tell 0 (silent) from the rest: their volume is the device's |
 
 When the browser blocks sound, the stream page shows a play button; any click, tap or key on the page turns the sound
 on. Clicks on the picture do not reach the disc menu. Drive everything else through `POST /api/sessions/<id>/command`.
