@@ -99,11 +99,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The pages of one commit, named in the build: the cache cannot give the ones from before.
+      # The pages of one commit, named in the build: the cache cannot give the ones from before. A release has the
+      # pages of the same version, also when it is built again later (refresh.yml).
       - name: The web page's commit
         id: web
         run: |
-          sha=$(git ls-remote https://github.com/getstreamiso/streamiso-web.git refs/heads/master | cut -f1)
+          web=https://github.com/getstreamiso/streamiso-web.git
+          case "$GITHUB_REF" in
+            refs/tags/*) sha=$(git ls-remote "$web" "$GITHUB_REF" "$GITHUB_REF^{}" | tail -n 1 | cut -f1) ;;
+            *) sha=$(git ls-remote "$web" refs/heads/master | cut -f1) ;;
+          esac
           [ ${#sha} = 40 ] || { echo "No commit found"; exit 1; }
           echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
 
