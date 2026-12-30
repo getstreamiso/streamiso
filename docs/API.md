@@ -82,7 +82,7 @@ of the avatar the user chose (below), or `null` for none.
 | `PUT /api/users/<id>` | administrator | The same fields, each optional; a new `password` ends that user's sessions, API keys and invitations, and losing the administrator's rights ends the keys and invitations. One cannot take away one's own administrator rights (`409 own_admin`) |
 | `DELETE /api/users/<id>` | administrator | Deletes the user, with their watched marks, favorites and positions; not oneself (`409 own_account`) |
 | `GET /api/invites` | administrator | `{"invites": [...]}`, the invitations that can still be used, newest first: `id`, `username` (`""`: the guest picks it), `name`, `admin`, `can_edit`, `all_libraries`, `libraries`, `kids`, `by` (who made it), `created`, `expires` |
-| `POST /api/invites` | administrator | `{"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now. A username taken answers `409 user_exists` |
+| `POST /api/invites` | administrator | `{"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?, "libraries"?, "kids"?}`: a new invitation, with the same defaults as a new user. Answers it with its `token` and the `path` of its link (`/invite/<token>`), shown only now, and with the settings' `public_url` the whole link, `url`. A username taken answers `409 user_exists` |
 | `DELETE /api/invites/<id>` | administrator | Removes an invitation: its link no longer works (`404 no_such_invite` for none) |
 | `GET /api/invite/<token>` | anyone | The invitation of a link, without its `id`, for the sign-up page (`404 invalid_invite` when it was used, removed or lapsed) |
 | `POST /api/invite/<token>` | anyone | `{"username", "name"?, "password", "lang"?}`: makes the invitation's account, with its rights and its username (the `username` sent counts only when it has none) and the `name` sent, or else the invitation's, logs the browser in as it, and answers the user. The invitation is spent |
@@ -206,6 +206,7 @@ The settings live in the database, and change only from the settings screen or t
 | `dvd_menu_language`, `dvd_audio_language`, `dvd_subtitle_language` | Languages a DVD prefers; empty for the disc's own |
 | `server_name` | What apps list the server as, up to 60 characters (`StreamISO` when empty) |
 | `allowed_hosts` | Names the server may be reached by beyond the built-in ones (see below), a list |
+| `public_url` | The address others open the library at (`http://` or `https://`, with no path), for the links to share; its name is also one the server answers by. Empty: the links use the address of whoever makes them |
 | `player_url` | The player's address behind a reverse proxy (`http://` or `https://`), for the stream page's `url`; empty for the server's own address, port 8081 |
 | `jellyfin_url` | A Jellyfin server's address (`http://` or `https://`), or empty |
 | `jellyfin_login`, `jellyfin_admins` | Jellyfin's users may log in; and its administrators are StreamISO's ([Accounts](#accounts)). `jellyfin_login` needs `jellyfin_url` |
@@ -809,6 +810,9 @@ the automatic one), `year`, `season` and `disc` (the grouping fields, as in the 
 reached at (or set the settings' `player_url`). It contains a token that opens
 this session's stream for 12 hours (with a player from before the tokens, its viewer password); it is meant for the
 viewer. A stream page that opened longer ago needs a new `url`.
+
+With the settings' `public_url`, `public_url` is here too: the address to use in a link that invites others to the session
+(`<public_url>/player?session=<id>`).
 
 ### `GET /api/sessions/<id>/status`
 

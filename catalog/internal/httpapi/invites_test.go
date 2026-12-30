@@ -37,7 +37,24 @@ func TestInvites(t *testing.T) {
 	if token == "" || field(t, body, "path") != "/invite/"+token || field(t, body, "by") != "Ana" {
 		t.Fatalf("the invitation: %s", body)
 	}
+	if strings.Contains(body, `"url"`) {
+		t.Errorf("a whole link with no address to share: %s", body)
+	}
+	if code, body, _ := call(h, "PUT", "/api/settings", `{"public_url":" https://Movies.example.com/ "}`, admin); code != 200 {
+		t.Fatalf("the address to share: %d %s", code, body)
+	}
 	_, open, _ := call(h, "POST", "/api/invites", `{}`, admin)
+	if u, _ := field(t, open, "url").(string); u != "https://Movies.example.com"+field(t, open, "path").(string) {
+		t.Errorf("the whole link: %s", open)
+	}
+	// its name is one the server answers by
+	for host, want := range map[string]int{"movies.example.com": 200, "other.example.com": 403} {
+		w, req := httptest.NewRecorder(), httptest.NewRequest("GET", "/api/setup", nil)
+		req.Host = host
+		if h.ServeHTTP(w, req); w.Code != want {
+			t.Errorf("a request for %s answered %d, want %d", host, w.Code, want)
+		}
+	}
 	openToken, _ := field(t, open, "token").(string)
 
 	if code, body, _ := call(h, "GET", "/api/invites", "", admin); code != 200 || strings.Contains(body, token) ||

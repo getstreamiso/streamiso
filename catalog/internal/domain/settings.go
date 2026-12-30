@@ -55,6 +55,7 @@ type Settings struct {
 	// Access
 	ServerName   string   `json:"server_name"`   // what apps list this server as
 	AllowedHosts []string `json:"allowed_hosts"` // public names the server is reached by
+	PublicURL    string   `json:"public_url"`    // where others open the library, for the links to share; "" for the address each one uses
 	PlayerURL    string   `json:"player_url"`    // the player's address behind a reverse proxy; "" for this server's, port 8081
 
 	// Jellyfin accounts: a name that is not a StreamISO account's may log in with a Jellyfin server's user
@@ -306,6 +307,7 @@ func (s *Settings) Clean() error {
 		s.ServerName = DefaultServerName
 	}
 	s.JellyfinURL = strings.TrimRight(strings.TrimSpace(s.JellyfinURL), "/")
+	s.PublicURL = strings.TrimRight(strings.TrimSpace(s.PublicURL), "/")
 	s.PlayerURL = strings.TrimRight(strings.TrimSpace(s.PlayerURL), "/")
 	if err := s.cleanLibraries(); err != nil {
 		return err
@@ -383,6 +385,12 @@ func (s *Settings) Clean() error {
 			return &ValueError{Code: "bad_host", Msg: "Not a host name: " + h, Params: map[string]any{"host": h}}
 		}
 	}
+	if s.PublicURL != "" {
+		// the pages are at the root of their address: one with a path would make links that open nothing
+		if u, err := url.Parse(s.PublicURL); err != nil || !webAddress(s.PublicURL) || u.Path != "" {
+			return badSetting("public_url", "use an address such as https://streamiso.example.com")
+		}
+	}
 	if s.PlayerURL != "" && !webAddress(s.PlayerURL) {
 		return badSetting("player_url", "use an address such as https://player.example.com")
 	}
@@ -396,6 +404,19 @@ func (s *Settings) Clean() error {
 		return badSetting("jellyfin_login", "Jellyfin login needs the Jellyfin server's address")
 	}
 	return nil
+}
+
+// Hosts are the public names the server is reached by: the ones listed, and the one of the address to share.
+func (s *Settings) Hosts() []string {
+	u, err := url.Parse(s.PublicURL)
+	if err != nil || u.Host == "" {
+		return s.AllowedHosts
+	}
+	name := HostName(u.Host)
+	if slices.Contains(s.AllowedHosts, name) {
+		return s.AllowedHosts
+	}
+	return append(slices.Clone(s.AllowedHosts), name)
 }
 
 // webAddress is an http:// or https:// address with a host and no name, password, query or fragment.

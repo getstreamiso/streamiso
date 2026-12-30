@@ -38,7 +38,8 @@ import (
 var localSuffixes = []string{".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"}
 
 // hostAllowed: the request names this server by an IP address, localhost, a name without dots (a machine on the
-// network, or the compose service), a home-network name, or one of the server names in the settings.
+// network, or the compose service), a home-network name, or one of the server names in the settings
+// (the address to share has one too).
 func hostAllowed(host string, allowed []string) bool {
 	name := HostName(host)
 	if name == "" || name == "localhost" || !strings.Contains(name, ".") || net.ParseIP(name) != nil {
@@ -57,7 +58,8 @@ func HostName(host string) string { return domain.HostName(host) }
 
 // checkHost answers 403 to a request for a name the server does not know (see hostAllowed). false means it did.
 func (s *Server) checkHost(w http.ResponseWriter, r *http.Request) bool {
-	if hostAllowed(r.Host, s.settings.Get().AllowedHosts) {
+	settings := s.settings.Get()
+	if hostAllowed(r.Host, settings.Hosts()) {
 		return true
 	}
 	log.Printf("Refused a request for host %q: add it to the server names in the settings if this server is reached by that name", HostName(r.Host))

@@ -29,7 +29,7 @@ func (s *Server) handleInvites(w http.ResponseWriter, r *http.Request) {
 
 // handleInviteCreate makes an invitation: {"username"?, "name"?, "admin"?, "can_edit"?, "all_libraries"?,
 // "libraries"?, "kids"?} gives it, with the token
-// and the path of its link, shown only now.
+// and the path of its link (and the whole link, with an address to share in the settings), shown only now.
 func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 	payload, ok := jsonBody(w, r)
 	if !ok {
@@ -48,6 +48,9 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 	out := inviteView(inv)
 	out["token"] = token
 	out["path"] = "/invite/" + token
+	if public := s.settings.Get().PublicURL; public != "" {
+		out["url"] = public + "/invite/" + token
+	}
 	writeJSON(w, 200, out)
 }
 

@@ -429,6 +429,7 @@ voice actors.
 | Setting | Default | What it does |
 |---|---|---|
 | This server's name | `StreamISO` | What the apps list this server as when they find it on the network |
+| Address to share | empty | The address others open StreamISO at (e.g. `https://streamiso.example.com`, or the server's Tailscale address), used in the links of invitations and of watching together. It only changes the links: the server must already be reached at it. Empty: the address of whoever makes the link |
 | The player's address | empty | Only behind a reverse proxy: the address the stream page is opened at (e.g. `https://player.example.com`). Empty: this server's address, port 8081 |
 | Server names | empty | Public names the library is opened by (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 

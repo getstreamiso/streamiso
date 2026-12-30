@@ -124,3 +124,22 @@ func TestJellyfinSettings(t *testing.T) {
 		t.Errorf("Jellyfin login without an address: %v", err)
 	}
 }
+
+func TestPublicAddress(t *testing.T) {
+	for address, ok := range map[string]bool{
+		"": true, "https://movies.example.com": true, "http://100.64.0.1:8080/": true, "https://nas.tail.ts.net:8443": true,
+		"movies.example.com": false, "ftp://movies.example.com": false, "https://movies.example.com/streamiso": false,
+		"https://ana:secret@movies.example.com": false, "https://movies.example.com?x=1": false, "javascript:alert(1)": false,
+	} {
+		s := DefaultSettings()
+		s.PublicURL = address
+		if err := s.Clean(); (err == nil) != ok {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+	s := DefaultSettings()
+	s.AllowedHosts, s.PublicURL = []string{"tv.example.com"}, "https://Movies.example.com:8443"
+	if got := s.Hosts(); !slices.Equal(got, []string{"tv.example.com", "movies.example.com"}) || len(s.AllowedHosts) != 1 {
+		t.Errorf("hosts: %q, listed: %q", got, s.AllowedHosts)
+	}
+}
