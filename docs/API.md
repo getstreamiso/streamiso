@@ -157,7 +157,7 @@ port 7360, to the network's broadcast address (`255.255.255.255` or one like `19
 second or two. Every server there answers, to the address and port the question came from:
 
 ```json
-{ "product": "StreamISO", "version": "0.9.5", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+{ "product": "StreamISO", "version": "0.9.6", "id": "4f1c…", "name": "StreamISO", "port": 8080,
   "hosts": ["streamiso.example.com"] }
 ```
 
@@ -267,7 +267,7 @@ failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `c
 `/api/tasks`, `/api/activity` and `/api/stats`.
 
 ```json
-{ "version": "0.9.5", "started": 1798330579, "uptime": 3600,
+{ "version": "0.9.6", "started": 1798330579, "uptime": 3600,
   "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
   "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
   "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
@@ -413,7 +413,7 @@ app does not know may come from a newer server: it shows `error` then. A 404, 40
 | `unknown_menu` | 400 | | A menu id it does not know |
 | `not_in_control` | 403 | | A command, stop or disc in a session the caller may not control ([Watching together](#watching-together)) |
 | `not_session_opener` | 403 | | A change to who controls a session, by someone who did not open its disc |
-| `not_session_owner` | 403 | | Turning watching together on or off, by someone who neither opened the disc nor is an administrator |
+| `not_session_owner` | 403 | | Turning watching together on or off, by someone who did not open the disc |
 | `volume_per_device` | 409 | | The `volume` command while watching together is on: each device sets its own |
 | `together_off` | 409 | | A chat message or reaction while watching together is off |
 | `unknown_reaction` | 400 | | A reaction that is not one of the group's `reactions` |
@@ -759,7 +759,9 @@ A disc nobody watches for 5 minutes is closed, as `stop` does: nobody asks for i
 its stream (one whose page is in the background is) and no TV fetches its plain video. Where it was left is kept.
 
 A session playing a disc the user may not see answers `404 no_such_session` to everything but `play` and `stop`. In the
-list it is only `busy` (a disc is open), with no `disc`, `opened_by` or `viewers`.
+list it is only `busy` (a disc is open), with no `disc`, `opened_by` or `viewers`. So is a session someone else opened,
+until they turn [watching together](#watching-together) on; one nobody is known to have opened shows to who watches it.
+An administrator lists what everyone plays with `GET /api/sessions?all=1`.
 
 ## Playing
 
@@ -1006,14 +1008,16 @@ receives as it is made. To watch together, open the same session: its player pag
 invitation, for anyone with an account on the server. A TV on the plain video (HLS) is at most about 5 seconds behind:
 its list holds only the last 4 seconds.
 
-**On and off.** Watching together is off when a disc opens. Whoever opened it, or an administrator, turns it on
-(`PUT /together`). Off, only they control the session and there is no chat; others may still see the picture.
+**On and off.** Watching together is off when a disc opens. Whoever opened it turns it on
+(`PUT /together`). After a restart nobody is known to have opened the disc: whoever turns it on is taken as
+who did. Off, only they control the session and there is no chat; others may still see the picture.
 
-**Control.** Whoever opened the session's disc and the administrators always control it: play another disc in it,
+**Control.** Whoever opened the session's disc always controls it: play another disc in it,
 stop it, send it commands (`start` and `resume_apply`, which every page sends when a disc opens, are anyone's).
-With watching together on, everyone watching does too by default; whoever opened the disc, and nobody else, can keep
+With watching together on, everyone watching does too by default, administrators
+included; whoever opened the disc, and nobody else, can keep
 it to themselves, or to the people they name. Anyone else's `POST /api/sessions/<id>/command`, `/stop` and `/play/<disc>`
-answer `403 not_in_control`, and `PUT /control` by anyone but the opener `403 not_session_opener`.
+answer `403 not_in_control` (an administrator's `/stop` always works), and `PUT /control` by anyone but the opener `403 not_session_opener`.
 
 **Volume.** Each device has its own while watching together is on: turning it on sets the session's to 100, and the
 `volume` command answers `409 volume_per_device`. A page sets its own with the stream page's `volume` message
@@ -1050,7 +1054,7 @@ watching together on and off.
 
 ### `PUT /api/sessions/<id>/together`
 
-`{"on": true}` or `{"on": false}`, by whoever opened the disc or an administrator (else `403 not_session_owner`).
+`{"on": true}` or `{"on": false}`, by whoever opened the disc (else `403 not_session_owner`).
 Answers like `GET /group`. `409 nothing_playing` to turn it on with no disc open.
 
 ### `POST /api/sessions/<id>/chat`
@@ -1065,7 +1069,7 @@ not be named). Answers like `GET /group`.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.9.5"}` for health checks.
+`{"ok": true, "version": "0.9.6"}` for health checks.
 
 ## The video stream
 

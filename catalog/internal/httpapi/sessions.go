@@ -5,8 +5,10 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 
 	"streamiso/internal/app"
+	"streamiso/internal/domain"
 )
 
 // sessionID is the session a route names.
@@ -60,12 +62,26 @@ func (s *Server) playerSessionView(ps *app.PlayerSession) map[string]any {
 	return out
 }
 
-// handleSessions lists the sessions: {"sessions": [...]}. One that plays a disc the user may not see is only "busy".
+// listed tells whether the list of sessions shows one to a user: whoever opened its disc, and everyone while watching
+// together is on. One nobody is known to have opened (after a restart) shows to who watches it.
+func listed(ps *app.PlayerSession, u *domain.User) bool {
+	if ps.Disc == nil || ps.Together {
+		return true
+	}
+	if ps.OpenedBy != nil {
+		return ps.OpenedBy.UserID == u.ID
+	}
+	return slices.ContainsFunc(ps.Viewers, func(v app.Viewer) bool { return v.UserID == u.ID })
+}
+
+// handleSessions lists the sessions: {"sessions": [...]}. One that is not for the user (listed), or plays a disc they
+// may not see, is only "busy". ?all=1 lists what everyone plays to an administrator, for the dashboard.
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
-	list := s.sessions.List()
+	list, u := s.sessions.List(), userOf(r)
+	all := u.Admin && r.URL.Query().Get("all") == "1"
 	out := make([]any, len(list))
 	for i := range list {
-		if d := list[i].Disc; d != nil && !s.library.Visible(userOf(r), d) {
+		if d := list[i].Disc; d != nil && (!s.library.Visible(u, d) || !all && !listed(&list[i], u)) {
 			out[i] = map[string]any{"id": list[i].ID, "disc": nil, "opened_by": nil, "viewers": []any{}, "together": false, "busy": true}
 			continue
 		}

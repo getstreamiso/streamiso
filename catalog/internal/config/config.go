@@ -13,7 +13,7 @@ import (
 	"streamiso/internal/domain"
 )
 
-const Version = "0.9.5"
+const Version = "0.9.6"
 
 type Config struct {
 	MediaRoot         string // the folder Docker mounts the discs at; the libraries are inside it

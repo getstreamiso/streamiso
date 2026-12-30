@@ -529,7 +529,7 @@ func wholeNumber(v any) (int64, bool) {
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
-	if !s.mayControl(w, r) {
+	if !s.allowed(w, r, s.sessions.MayStop) {
 		return
 	}
 	if err := s.sessions.Stop(sessionID(r)); err != nil {

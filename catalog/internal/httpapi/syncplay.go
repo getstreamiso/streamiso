@@ -10,11 +10,16 @@ import (
 
 	"streamiso/internal/app"
 	"streamiso/internal/compat"
+	"streamiso/internal/domain"
 )
 
 // mayControl answers 403 not_in_control (or 404) and false when the user may not control the session.
 func (s *Server) mayControl(w http.ResponseWriter, r *http.Request) bool {
-	ok, err := s.sessions.MayControl(sessionID(r), userOf(r))
+	return s.allowed(w, r, s.sessions.MayControl)
+}
+
+func (s *Server) allowed(w http.ResponseWriter, r *http.Request, may func(string, *domain.User) (bool, error)) bool {
+	ok, err := may(sessionID(r), userOf(r))
 	if err != nil {
 		answerError(w, err)
 		return false

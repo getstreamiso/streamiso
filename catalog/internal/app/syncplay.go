@@ -1,9 +1,9 @@
 package app
 
 // Watching together (SyncPlay): everyone watching a session sees the same picture, since a session is one stream.
-// It is off until whoever opened the disc (or an administrator) turns it on. Then the group has who may control the
-// session (the opener and the administrators always; everyone else when the opener lets everyone, the default, or
-// the people they name), and a chat with reactions. Off, only the opener and the administrators control it, and
+// It is off until whoever opened the disc turns it on. Then the group has who may control the
+// session (the opener always; everyone else, administrators included, when the opener lets everyone, the default, or
+// the people they name), and a chat with reactions. Off, only the opener controls it, and
 // there is no chat. The chat lives in memory, the last MaxChat messages of each session, and goes with its disc:
 // stopping it, or someone else opening another one, starts the session over, off.
 
@@ -35,7 +35,7 @@ type ChatMessage struct {
 	At       time.Time
 }
 
-// Control is who may control a session besides its opener and the administrators.
+// Control is who may control a session besides its opener.
 type Control struct {
 	Everyone bool
 	Users    map[int64]string // their ids, with their names
@@ -59,21 +59,16 @@ func (g *group) reset() {
 	g.last = last
 }
 
-// owns tells whether a user opened the session's disc, or is an administrator: they turn watching together on and
-// off, and always control it. A session nobody opened (after a restart) is anyone's (under mu).
-func (ps *playerSession) owns(u *domain.User) bool {
-	return u.Admin || ps.opener == nil || ps.opener.UserID == u.ID
-}
-
-// opened tells whether a user opened the session's disc: they decide who controls it. A session nobody opened is
-// anyone's (under mu).
+// opened tells whether a user opened the session's disc: they turn watching together on and off, and decide who
+// controls it. A session nobody is known to have opened (after a restart) is anyone's, until someone turns watching
+// together on: it is theirs from then on (under mu).
 func (ps *playerSession) opened(u *domain.User) bool {
 	return ps.opener == nil || ps.opener.UserID == u.ID
 }
 
 // mayControl tells whether a user may control a session (under mu).
 func (ps *playerSession) mayControl(u *domain.User) bool {
-	if ps.owns(u) {
+	if ps.opened(u) {
 		return true
 	}
 	if !ps.group.on {
@@ -96,6 +91,12 @@ func (s *PlayerSessions) MayControl(id string, u *domain.User) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return ps.mayControl(u), nil
+}
+
+// MayStop tells whether a user may close a session's disc: whoever controls it, and the administrators.
+func (s *PlayerSessions) MayStop(id string, u *domain.User) (bool, error) {
+	ok, err := s.MayControl(id, u)
+	return ok || err == nil && u.Admin, err
 }
 
 // errNotInControl answers a user who may not control the session.
@@ -133,7 +134,7 @@ func (s *PlayerSessions) SetControl(id string, u *domain.User, everyone bool, us
 	return nil
 }
 
-// SetTogether turns watching together on or off. Only whoever opened the disc and the administrators may; turning
+// SetTogether turns watching together on or off. Only whoever opened the disc may; turning
 // it off clears its chat and who controls it.
 func (s *PlayerSessions) SetTogether(id string, u *domain.User, on bool) error {
 	ps, err := s.find(id)
@@ -144,7 +145,7 @@ func (s *PlayerSessions) SetTogether(id string, u *domain.User, on bool) error {
 		return fail(409, "nothing_playing", "Nothing is playing")
 	}
 	s.mu.Lock()
-	if !ps.owns(u) {
+	if !ps.opened(u) {
 		s.mu.Unlock()
 		return fail(403, "not_session_owner", "Only whoever opened the disc turns watching together on or off")
 	}
@@ -152,6 +153,9 @@ func (s *PlayerSessions) SetTogether(id string, u *domain.User, on bool) error {
 	if changed {
 		ps.group.reset()
 		ps.group.on = on
+		if on && ps.opener == nil {
+			ps.opener = &Opener{UserID: u.ID, UserName: u.Name, At: time.Now()}
+		}
 	}
 	s.mu.Unlock()
 	if changed && on {
@@ -234,7 +238,7 @@ func (s *PlayerSessions) Group(id string, u *domain.User, after int64) (GroupSta
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := GroupState{On: ps.group.on, Control: Control{Everyone: ps.group.control.Everyone, Users: map[int64]string{}},
-		MayControl: ps.mayControl(u), Opener: ps.opened(u), Owner: ps.owns(u), Last: ps.group.last}
+		MayControl: ps.mayControl(u), Opener: ps.opened(u), Owner: ps.opened(u), Last: ps.group.last}
 	for uid, name := range ps.group.control.Users {
 		g.Control.Users[uid] = name
 	}
