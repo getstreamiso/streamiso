@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"streamiso/internal/compat"
@@ -22,9 +23,12 @@ import (
 
 type Store struct {
 	cfg config.Config
+
+	metaMu sync.Mutex
+	meta   map[string]metaFile // the meta files read, by disc id
 }
 
-func New(cfg config.Config) *Store { return &Store{cfg: cfg} }
+func New(cfg config.Config) *Store { return &Store{cfg: cfg, meta: map[string]metaFile{}} }
 
 // writeFile replaces a file atomically (other readers never see half of it).
 func writeFile(path string, value []byte) error {
@@ -78,10 +82,55 @@ type Metadata Store
 func (m *Metadata) path(id string) string { return filepath.Join(m.cfg.MetaDir, id+".json") }
 
 func (m *Metadata) Read(id string) map[string]any {
-	if v, ok := readJSONObject(m.path(id)); ok {
-		return v
+	st, err := os.Stat(m.path(id))
+	if err != nil {
+		return map[string]any{}
 	}
-	return map[string]any{}
+	m.metaMu.Lock()
+	kept, ok := m.meta[id]
+	m.metaMu.Unlock()
+	if !ok || !kept.is(st) {
+		v, ok := readJSONObject(m.path(id))
+		if !ok {
+			return map[string]any{}
+		}
+		kept = metaFile{st: st, value: v}
+		m.metaMu.Lock()
+		m.meta[id] = kept
+		m.metaMu.Unlock()
+	}
+	return copyJSON(kept.value).(map[string]any)
+}
+
+// metaFile is a meta file as it was read. The list of discs reads all of them each time: one that has not changed
+// since is not read from the disk nor parsed again.
+type metaFile struct {
+	st    os.FileInfo
+	value map[string]any
+}
+
+// is says whether st is still the file read. A file is replaced, never written over, so a new one is another file.
+func (f metaFile) is(st os.FileInfo) bool {
+	return os.SameFile(f.st, st) && f.st.Size() == st.Size() && f.st.ModTime().Equal(st.ModTime())
+}
+
+// copyJSON copies a JSON value whole: who reads a meta file may change what they get.
+func copyJSON(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			out[k] = copyJSON(x)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			out[i] = copyJSON(x)
+		}
+		return out
+	}
+	return v
 }
 
 func (m *Metadata) Store(id string, meta map[string]any) error {
