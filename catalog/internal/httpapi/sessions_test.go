@@ -3,6 +3,7 @@ package httpapi
 import (
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,10 +21,11 @@ func (sessPlayer) Status() (map[string]any, error) {
 	return map[string]any{"state": "playing", "time": int64(10), "length": int64(100)}, nil
 }
 
-type sessState struct{ s string }
+// A state in memory. Timers write it while a test reads it.
+type sessState struct{ s atomic.Value }
 
-func (m *sessState) Read() string                                 { return m.s }
-func (m *sessState) Write(s string, _ ...string) error            { m.s = s; return nil }
+func (m *sessState) Read() string                                 { s, _ := m.s.Load().(string); return s }
+func (m *sessState) Write(s string, _ ...string) error            { m.s.Store(s); return nil }
 func (m *sessState) Has(string) bool                              { return false }
 func (m *sessState) Signal(string) error                          { return nil }
 func (m *sessState) BlurayTracks(string) (a, s []string, ok bool) { return nil, nil, false }
