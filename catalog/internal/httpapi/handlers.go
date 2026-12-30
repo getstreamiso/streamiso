@@ -580,6 +580,9 @@ func (s *Server) streamURL(sid string, r *http.Request) string {
 func (s *Server) playerInfo(p *app.Playback, sid string, r *http.Request) map[string]any {
 	out := p.Info()
 	out["url"] = s.streamURL(sid, r)
+	if public := s.settings.Get().PublicURL; public != "" {
+		out["public_url"] = public
+	}
 	return out
 }
 
