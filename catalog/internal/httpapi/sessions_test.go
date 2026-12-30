@@ -21,6 +21,8 @@ func (sessPlayer) Status() (map[string]any, error) {
 	return map[string]any{"state": "playing", "time": int64(10), "length": int64(100)}, nil
 }
 
+func (sessPlayer) SetVolume(int64) error { return nil }
+
 // A state in memory. Timers write it while a test reads it.
 type sessState struct{ s atomic.Value }
 

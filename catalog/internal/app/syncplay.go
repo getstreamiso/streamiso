@@ -65,6 +65,12 @@ func (ps *playerSession) owns(u *domain.User) bool {
 	return u.Admin || ps.opener == nil || ps.opener.UserID == u.ID
 }
 
+// opened tells whether a user opened the session's disc: they decide who controls it. A session nobody opened is
+// anyone's (under mu).
+func (ps *playerSession) opened(u *domain.User) bool {
+	return ps.opener == nil || ps.opener.UserID == u.ID
+}
+
 // mayControl tells whether a user may control a session (under mu).
 func (ps *playerSession) mayControl(u *domain.User) bool {
 	if ps.owns(u) {
@@ -80,8 +86,8 @@ func (ps *playerSession) mayControl(u *domain.User) bool {
 	return ok
 }
 
-// MayControl tells whether a user may control a session: play another disc in it, stop it, send it commands, or
-// change who controls it. A session nobody opened (after a restart) may be controlled by anyone.
+// MayControl tells whether a user may control a session: play another disc in it, stop it, or send it
+// commands. A session nobody opened (after a restart) may be controlled by anyone.
 func (s *PlayerSessions) MayControl(id string, u *domain.User) (bool, error) {
 	ps, err := s.find(id)
 	if err != nil {
@@ -98,8 +104,8 @@ var errNotInControl = fail(403, "not_in_control", "Only whoever opened the disc,
 // NotInControl is the 403 answer for a user who may not control a session.
 func NotInControl() error { return errNotInControl }
 
-// SetControl changes who may control a session: everyone, or else the users named (their ids). Only someone who
-// controls it may.
+// SetControl changes who may control a session: everyone, or else the users named (their ids). Only whoever
+// opened its disc may.
 func (s *PlayerSessions) SetControl(id string, u *domain.User, everyone bool, users []int64) error {
 	ps, err := s.find(id)
 	if err != nil {
@@ -107,8 +113,8 @@ func (s *PlayerSessions) SetControl(id string, u *domain.User, everyone bool, us
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !ps.mayControl(u) {
-		return errNotInControl
+	if !ps.opened(u) {
+		return fail(403, "not_session_opener", "Only whoever opened the disc decides who controls the session")
 	}
 	names := map[int64]string{}
 	for _, v := range ps.viewers {
@@ -138,16 +144,40 @@ func (s *PlayerSessions) SetTogether(id string, u *domain.User, on bool) error {
 		return fail(409, "nothing_playing", "Nothing is playing")
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !ps.owns(u) {
+		s.mu.Unlock()
 		return fail(403, "not_session_owner", "Only whoever opened the disc turns watching together on or off")
 	}
-	if on == ps.group.on {
-		return nil
+	changed := on != ps.group.on
+	if changed {
+		ps.group.reset()
+		ps.group.on = on
 	}
-	ps.group.reset()
-	ps.group.on = on
+	s.mu.Unlock()
+	if changed && on {
+		// Each device sets its own volume from now on: the sound they all receive is whole. The player being out of
+		// reach is no reason to refuse.
+		_ = ps.playback.player.SetVolume(100)
+	}
 	return nil
+}
+
+// errVolumePerDevice answers a volume command while watching together: it would change everyone's.
+var errVolumePerDevice = fail(409, "volume_per_device", "Watching together, each device has its own volume")
+
+// Command sends a command to a session, except the volume while watching together is on.
+func (s *PlayerSessions) Command(id string, payload map[string]any) error {
+	ps, err := s.find(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	together := ps.group.on
+	s.mu.Unlock()
+	if together && payload["action"] == "volume" {
+		return errVolumePerDevice
+	}
+	return ps.playback.Command(payload)
 }
 
 // Say sends a message (text) or a reaction to a session, from a user watching it. It answers the message.
@@ -189,6 +219,7 @@ type GroupState struct {
 	On         bool // watching together is on
 	Control    Control
 	MayControl bool          // the user may control the session
+	Opener     bool          // the user decides who controls it
 	Owner      bool          // the user turns watching together on and off
 	Messages   []ChatMessage // after the id asked for
 	Last       int64         // the id of the last message
@@ -203,7 +234,7 @@ func (s *PlayerSessions) Group(id string, u *domain.User, after int64) (GroupSta
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := GroupState{On: ps.group.on, Control: Control{Everyone: ps.group.control.Everyone, Users: map[int64]string{}},
-		MayControl: ps.mayControl(u), Owner: ps.owns(u), Last: ps.group.last}
+		MayControl: ps.mayControl(u), Opener: ps.opened(u), Owner: ps.owns(u), Last: ps.group.last}
 	for uid, name := range ps.group.control.Users {
 		g.Control.Users[uid] = name
 	}

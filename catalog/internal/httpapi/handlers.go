@@ -626,7 +626,7 @@ func (s *Server) handlePlayerCmd(w http.ResponseWriter, r *http.Request) {
 	if a := payload["action"]; a != "start" && a != "resume_apply" && !s.mayControl(w, r) {
 		return
 	}
-	if err := p.Command(payload); err != nil {
+	if err := s.sessions.Command(sessionID(r), payload); err != nil {
 		answerError(w, err)
 		return
 	}

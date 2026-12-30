@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +10,14 @@ import (
 	"streamiso/internal/app"
 	"streamiso/internal/config"
 )
+
+// volumePlayer keeps the volumes it was given.
+type volumePlayer struct {
+	sessPlayer
+	set *[]int64
+}
+
+func (p volumePlayer) SetVolume(v int64) error { *p.set = append(*p.set, v); return nil }
 
 func TestWatchingTogether(t *testing.T) {
 	s := newAuthServer(t, config.Config{PlayerPort: "8081"})
@@ -19,8 +28,9 @@ func TestWatchingTogether(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	s.catalog = app.NewCatalog(sessDiscs{})
 	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, s.catalog, nil)
+	var volumes []int64
 	s.sessions = app.NewPlayerSessions(func() int { return 2 }, func(int) *app.Playback {
-		return app.NewPlayback(sessPlayer{}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
+		return app.NewPlayback(volumePlayer{set: &volumes}, &sessState{}, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
 	})
 	h := s.Handler()
 	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "")
@@ -60,9 +70,23 @@ func TestWatchingTogether(t *testing.T) {
 	if code, body := as(bia, "PUT", "/api/sessions/1/together", `{"on":true}`); code != 403 || !strings.Contains(body, "not_session_owner") {
 		t.Errorf("Bia turning it on: %d %s", code, body)
 	}
+	volume := func() (int, string) {
+		code, body, _ := call(h, "POST", "/api/sessions/1/command", `{"action":"volume","value":20}`, ana)
+		return code, body
+	}
+	if code, body := volume(); code != 200 {
+		t.Errorf("the session's volume, off: %d %s", code, body)
+	}
 	if code, body, _ := call(h, "PUT", "/api/sessions/1/together", `{"on":true}`, ana); code != 200 ||
 		field(t, body, "together") != true || field(t, body, "can_switch") != true {
 		t.Fatalf("Ana turning it on: %d %s", code, body)
+	}
+	// each device has its own volume then: the session's is whole, and nobody changes it
+	if code, body := volume(); code != 409 || !strings.Contains(body, "volume_per_device") {
+		t.Errorf("the session's volume, on: %d %s", code, body)
+	}
+	if !slices.Equal(volumes, []int64{20, 100}) {
+		t.Errorf("the volumes set: %v", volumes)
 	}
 	if _, body, _ := call(h, "GET", "/api/sessions", "", ana); field(t, body, "sessions", "0", "together") != true {
 		t.Errorf("the sessions say it is on: %s", body)
@@ -76,19 +100,18 @@ func TestWatchingTogether(t *testing.T) {
 	}
 
 	// Ana keeps the control: Bia's commands and stop are refused, starting the disc is not hers to refuse
-	if code, body := as(bia, "PUT", "/api/sessions/1/control", `{"everyone":false}`); code != 200 {
-		t.Fatalf("Bia changing the control while everyone may: %d %s", code, body)
+	if code, body := as(bia, "PUT", "/api/sessions/1/control", `{"everyone":false}`); code != 403 || !strings.Contains(body, "not_session_opener") {
+		t.Fatalf("Bia changing the control of Ana's session: %d %s", code, body)
 	}
 	if code, body, _ := call(h, "PUT", "/api/sessions/1/control", `{"everyone":false}`, ana); code != 200 ||
-		field(t, body, "control", "everyone") != false || field(t, body, "can_control") != true {
+		field(t, body, "control", "everyone") != false || field(t, body, "can_control") != true || field(t, body, "can_set_control") != true {
 		t.Fatalf("Ana keeping the control: %d %s", code, body)
 	}
-	if body = group(bia, "0"); field(t, body, "can_control") != false {
+	if body = group(bia, "0"); field(t, body, "can_control") != false || field(t, body, "can_set_control") != false {
 		t.Errorf("Bia still controls: %s", body)
 	}
 	for _, c := range [][3]string{{"POST", "/api/sessions/1/command", `{"action":"volume","value":20}`},
-		{"POST", "/api/sessions/1/stop", ""}, {"POST", "/api/sessions/1/play/d1", "{}"},
-		{"PUT", "/api/sessions/1/control", `{"everyone":true}`}} {
+		{"POST", "/api/sessions/1/stop", ""}, {"POST", "/api/sessions/1/play/d1", "{}"}} {
 		if code, body := as(bia, c[0], c[1], c[2]); code != 403 || !strings.Contains(body, "not_in_control") {
 			t.Errorf("Bia's %s %s: %d %s", c[0], c[1], code, body)
 		}
