@@ -128,6 +128,13 @@ func (l *Library) LastPart(d *domain.Disc) map[int64]bool {
 		return nil
 	}
 	out := map[int64]bool{}
+	defer func() { // the disc's own menu may play a repeat of it
+		for _, t := range layout.Titles {
+			if first := layout.RepeatOf(t.N); first != t.N && out[int64(first)] {
+				out[int64(t.N)] = true
+			}
+		}
+	}()
 	if titles, all := l.episodeParts(d, layout); len(titles) > 0 {
 		out[titles[len(titles)-1]] = true
 		if all > 0 {

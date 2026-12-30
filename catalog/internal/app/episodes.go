@@ -1,7 +1,7 @@
 package app
 
 // A series disc's episodes: its titles that look like episodes (see domain.DVDLayout.EpisodeTitles), numbered in
-// order from the episodes of the season's discs before it, and named from the season's episodes on TMDB. The user
+// order from the episodes of the season's discs before it (checked against the season's count on TMDB, see fromSeasonBefore), and named from the season's episodes on TMDB. The user
 // can number a title by hand, or take it out (Library.SetEpisodes).
 
 import (
@@ -43,12 +43,14 @@ func typicalRuntime(episodes []map[string]any) float64 {
 	return list[len(list)/2]
 }
 
-// episodeNumbers numbers a disc's episode titles: from first, in order, then as the user numbered them (by hand:
-// title -> episode, 0 for not an episode).
+// episodeNumbers numbers a disc's episode titles: from first, in order (those before 1 are the season before's, and get
+// none), then as the user numbered them (by hand: title -> episode, 0 for not an episode).
 func episodeNumbers(titles []int, first int, byHand map[string]any) map[int]int {
 	out := map[int]int{}
 	for i, n := range titles {
-		out[n] = first + i
+		if first+i > 0 {
+			out[n] = first + i
+		}
 	}
 	for k, v := range byHand {
 		n, err := strconv.Atoi(k)
@@ -62,6 +64,73 @@ func episodeNumbers(titles []int, first int, byHand map[string]any) map[int]int 
 		}
 	}
 	return out
+}
+
+// seasonCounts are how many episodes each disc of a season has, by the disc's number.
+func (l *Library) seasonCounts(series, season any, typical float64, lib map[string]any) map[int]int {
+	counts := map[int]int{}
+	for _, o := range l.catalog.Current() {
+		if o.Kind != "dvd" {
+			continue
+		}
+		om := l.meta.Read(o.ID)
+		if om["tmdb_kind"] != "tv" || !compat.Equal(om["tmdb_id"], series) {
+			continue
+		}
+		rec := libRec(lib, o.FP)
+		os, od := seasonAndDisc(o, om, rec)
+		if !sameNumber(os, season) || !compatInt(od) || compat.Int(od) < 1 {
+			continue
+		}
+		if ol := l.dvdLayout(o); ol != nil {
+			byHand, _ := rec["episodes"].(map[string]any)
+			counts[int(compat.Int(od))] = len(episodeNumbers(ol.EpisodeTitles(typical), 1, byHand))
+		}
+	}
+	return counts
+}
+
+// whole is how many episodes a season's discs have together; 0 when one of them is missing (1, 2 and 4).
+func whole(counts map[int]int) int {
+	sum := 0
+	for k := 1; k <= len(counts); k++ {
+		c, ok := counts[k]
+		if !ok {
+			return 0
+		}
+		sum += c
+	}
+	return sum
+}
+
+// fromSeasonBefore is how many episodes at the start of a season's first disc end the season before, as in some box
+// sets. The season's episodes on TMDB tell: its discs have more than it has, and the season before's discs lack
+// exactly as many. Anything else is no proof, and gives 0.
+func (l *Library) fromSeasonBefore(series, season any, typical float64, lib map[string]any, counts map[int]int, official int) int {
+	extra := whole(counts) - official
+	if official == 0 || extra <= 0 || extra >= counts[1] || !compatInt(season) || compat.Int(season) < 2 {
+		return 0
+	}
+	before := compat.Int(season) - 1
+	had := whole(l.seasonCounts(series, before, typical, lib))
+	if had == 0 {
+		return 0
+	}
+	for _, o := range l.catalog.Current() {
+		om := l.meta.Read(o.ID)
+		if om["tmdb_kind"] != "tv" || !compat.Equal(om["tmdb_id"], series) {
+			continue
+		}
+		if os, _ := seasonAndDisc(o, om, libRec(lib, o.FP)); sameNumber(os, before) {
+			if n := len(objects(om["episodes"])); n > 0 {
+				if n-had == extra {
+					return extra
+				}
+				return 0
+			}
+		}
+	}
+	return 0
 }
 
 // episodes is what the disc page shows of a series disc's episodes (nil for a film): each episode title with its
@@ -78,36 +147,18 @@ func (l *Library) episodes(d *domain.Disc, layout *domain.DVDLayout, lib map[str
 	seasonN, discN := seasonAndDisc(d, meta, rec)
 	titles := layout.EpisodeTitles(typical)
 
-	// the episodes of the discs before it: their own count, or this disc's for one not in the library
 	first := 1
-	if n := int(compat.Int(discN)); compatInt(discN) && n > 1 {
-		counts := map[int]int{}
-		for _, o := range l.catalog.Current() {
-			if o.ID == d.ID || o.Kind != "dvd" {
-				continue
-			}
-			om := l.meta.Read(o.ID)
-			if om["tmdb_kind"] != "tv" || !compat.Equal(om["tmdb_id"], meta["tmdb_id"]) {
-				continue
-			}
-			orec := libRec(lib, o.FP)
-			os, od := seasonAndDisc(o, om, orec)
-			k := int(compat.Int(od))
-			if !sameNumber(os, seasonN) || !compatInt(od) || k < 1 || k >= n {
-				continue
-			}
-			if ol := l.dvdLayout(o); ol != nil {
-				byHand, _ := orec["episodes"].(map[string]any)
-				counts[k] = len(episodeNumbers(ol.EpisodeTitles(typical), 1, byHand))
-			}
-		}
+	if compatInt(discN) && compat.Int(discN) >= 1 {
+		n := int(compat.Int(discN))
+		counts := l.seasonCounts(meta["tmdb_id"], seasonN, typical, lib)
 		for k := 1; k < n; k++ {
 			if c, ok := counts[k]; ok {
 				first += c
 			} else {
-				first += len(titles)
+				first += len(titles) // not in the library: as many as this one
 			}
 		}
+		first -= l.fromSeasonBefore(meta["tmdb_id"], seasonN, typical, lib, counts, len(season))
 	}
 
 	byHand, _ := rec["episodes"].(map[string]any)

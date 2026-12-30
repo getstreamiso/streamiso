@@ -324,8 +324,18 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 	}
 	out["credits"] = credits(meta)
 	if layout := l.dvdLayout(d); layout != nil {
+		eps := l.episodes(d, layout, l.lib.Load())
+		numbered := map[int]bool{} // by the user, who may have chosen a repeat
+		if eps != nil {
+			for _, x := range eps["list"].([]any) {
+				numbered[x.(map[string]any)["title"].(int)] = true
+			}
+		}
 		titles := make([]any, 0, len(layout.Titles))
 		for _, t := range layout.Titles {
+			if layout.RepeatOf(t.N) != t.N && !numbered[t.N] {
+				continue
+			}
 			set := layout.Sets[t.Set]
 			titles = append(titles, map[string]any{"n": t.N, "duration": compat.Round2(t.Duration), "chapters": roundAll(t.Chapters),
 				"angles": t.Angles, "video": set.Video, "audio": nonNil(set.Audio), "subtitles": nonNil(set.Subtitles)})
@@ -335,7 +345,7 @@ func (l *Library) Detail(d *domain.Disc, uid int64) map[string]any {
 			l.thumbs.Hurry(d.ID) // its page is open: its stills first
 		}
 		out["langs"] = l.resume.Langs(uid, d.FP)
-		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "menu_languages": nonNil(layout.MenuLanguages), "episodes": l.episodes(d, layout, l.lib.Load()),
+		out["dvd"] = map[string]any{"titles": titles, "main": layout.MainTitle(), "menu_languages": nonNil(layout.MenuLanguages), "episodes": eps,
 			"thumbs": made, "thumbs_pending": pending}
 	}
 	return out

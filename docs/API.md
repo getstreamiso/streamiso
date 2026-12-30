@@ -157,7 +157,7 @@ port 7360, to the network's broadcast address (`255.255.255.255` or one like `19
 second or two. Every server there answers, to the address and port the question came from:
 
 ```json
-{ "product": "StreamISO", "version": "0.9.3", "id": "4f1c…", "name": "StreamISO", "port": 8080,
+{ "product": "StreamISO", "version": "0.9.4", "id": "4f1c…", "name": "StreamISO", "port": 8080,
   "hosts": ["streamiso.example.com"] }
 ```
 
@@ -267,7 +267,7 @@ failed}`, `thumbs` `{made, failed}`, `segments` `{discs, openings, credits}`, `c
 `/api/tasks`, `/api/activity` and `/api/stats`.
 
 ```json
-{ "version": "0.9.3", "started": 1798330579, "uptime": 3600,
+{ "version": "0.9.4", "started": 1798330579, "uptime": 3600,
   "discs": { "dvd": 3, "bluray": 0, "cd": 1 }, "libraries": 2, "missing_folders": [],
   "db_bytes": 131072, "backups": { "count": 7, "latest": 1798300800, "file": "streamiso-20261226-030000.db" },
   "disk": { "data": { "free": 7671738368, "total": 254904627200 }, "media": null },
@@ -571,13 +571,14 @@ Blu-ray not read yet while the player is down):
   "menu_languages": ["en", "pt"] }
 ```
 
-`main` is the longest title (of a Blu-ray, leaving out those in far fewer languages than the others: extras). `n` is the title as the player numbers it, `duration` and `chapters` (where each
+`titles` leaves out those that repeat another title's video, which many discs have for their menus. `main` is the longest title (of a Blu-ray, leaving out those in far fewer languages than the others: extras). `n` is the title as the player numbers it, `duration` and `chapters` (where each
 starts) are in seconds. `lang` is an ISO 639-1 code, `""` when the disc does not say. An audio `kind` is `""`,
 `commentary` or `visually_impaired`; a subtitle `kind` is `""`, `captions`, `forced`, `commentary`, `children`
 or `large`. A Blu-ray's tracks add `pid`, their number in the disc's streams, which is their `id` in the status too.
 
 `episodes` is `null` for a film. For a series (matched to a TV series on TMDB) it numbers the titles that look like
-episodes, in order, after the episodes of the season's discs before it:
+episodes, in the order the disc plays them, after the episodes of the season's discs before it. When a season's discs hold more
+episodes than TMDB says, and the season before's lack as many, the first ones are that season's and get no number:
 
 ```json
 { "list": [ { "title": 2, "episode": 5, "duration": 1320.4, "name": "The One with...", "overview": "..." } ],
@@ -588,7 +589,7 @@ episodes, in order, after the episodes of the season's discs before it:
 and `by_hand` whether the user numbered them (below).
 
 `thumbs` are the stills made so far, by name: every chapter of the main title (`t<title>c<chapter>`), and one from
-the middle of each other title of 30 seconds or more (`t<title>`). `thumbs_pending` is how many are still to make; opening the page
+the middle of each other title of 30 seconds or more in `titles` (`t<title>`). `thumbs_pending` is how many are still to make; opening the page
 puts the disc first in the queue (see `GET /api/thumbs`). `menu_languages` are the languages the disc has its menus in.
 
 A DVD or Blu-ray image also adds `langs`, the menu, audio and subtitle languages the user chose for it (`{"menu": "", "audio": "pt",
@@ -1056,7 +1057,7 @@ not be named). Answers like `GET /group`.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.9.3"}` for health checks.
+`{"ok": true, "version": "0.9.4"}` for health checks.
 
 ## The video stream
 

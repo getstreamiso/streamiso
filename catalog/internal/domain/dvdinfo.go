@@ -134,10 +134,90 @@ func (l *DVDLayout) extra(t *DVDTitle) bool {
 	return false
 }
 
-// EpisodeTitles are the titles of a series disc that look like its episodes, in the disc's order: those whose
-// length is near typical (an episode's, in seconds; 0: the middle length of the titles of 8 minutes or more),
-// leaving out a title that repeats the one before it (another way into the same episode). When most of them have
-// chapters, one with none (a single chapter) is an extra of about an episode's length: a documentary, a commentary.
+// RepeatOf is the first title that plays the same video as title n, or n itself when it is the first: discs often
+// list an episode or an extra twice or more, one for each way their menus reach it. Two titles are the same when their
+// chapters start at the same places of the image, but for the stubs some have of their own (see stub).
+func (l *DVDLayout) RepeatOf(n int) int {
+	t := l.Title(int64(n))
+	if t == nil || l.Bluray {
+		return n
+	}
+	for i := 0; i < n-1; i++ {
+		if sameVideo(&l.Titles[i], t) {
+			return l.Titles[i].N
+		}
+	}
+	return n
+}
+
+// stub is the size, in bytes, under which a chapter is a moment of black or of a logo: many titles begin or end with
+// one of their own.
+const stub = 512 << 10
+
+// video is where a title's chapters start in the image, without its stubs (all of them, when it has nothing else).
+// A chapter may end before it starts: its last piece is shared with other titles, and lies before.
+func (t *DVDTitle) video() []int64 {
+	var all, out []int64
+	for _, s := range t.Spans {
+		if s[1] == 0 {
+			return nil // not known
+		}
+		all = append(all, s[0])
+		if n := s[1] - s[0]; n < 0 || n >= stub {
+			out = append(out, s[0])
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
+}
+
+func sameVideo(a, b *DVDTitle) bool {
+	if a.Set != b.Set || math.Abs(a.Duration-b.Duration) >= 1 {
+		return false
+	}
+	v := a.video()
+	return len(v) > 0 && slices.Equal(v, b.video())
+}
+
+// plays are those of the titles that t goes through, in the order it plays them: its
+// chapters start where they start.
+func (l *DVDLayout) plays(t *DVDTitle, titles []int) []int {
+	at := map[[2]int64]int{}
+	for _, n := range titles {
+		if o := l.Title(int64(n)); n != t.N && len(o.Spans) > 0 && o.Spans[0][1] > 0 {
+			at[[2]int64{int64(o.Set), o.Spans[0][0]}] = n
+		}
+	}
+	var out []int
+	for _, s := range t.Spans {
+		key := [2]int64{int64(t.Set), s[0]}
+		if n, ok := at[key]; ok {
+			out = append(out, n)
+			delete(at, key)
+		}
+	}
+	return out
+}
+
+// playedTogether are the titles that the title going through most of them plays, in its order; nil when none plays
+// two or more.
+func (l *DVDLayout) playedTogether(titles []int) []int {
+	var best []int
+	for i := range l.Titles {
+		if p := l.plays(&l.Titles[i], titles); len(p) > 1 && len(p) > len(best) {
+			best = p
+		}
+	}
+	return best
+}
+
+// EpisodeTitles are the titles of a series disc that look like its episodes, in the order the disc plays them: those
+// whose length is near typical (an episode's, in seconds; 0: the middle length of the titles of 8 minutes or more),
+// leaving out the ones that repeat another (see RepeatOf) and the extras of about an episode's length, which their
+// chapters tell: one alone, or far fewer or more than the other titles have (a documentary, the deleted scenes).
+// The order is the titles', but for those the disc also plays one after another in a single title: that one's.
 func (l *DVDLayout) EpisodeTitles(typical float64) []int {
 	if l == nil {
 		return nil
@@ -174,28 +254,56 @@ func (l *DVDLayout) EpisodeTitles(typical float64) []int {
 		if l.extra(t) || t.Clips > pieces || t.Duration < typical*0.6 || t.Duration > typical*1.5 || t.Duration < 8*60 {
 			continue
 		}
-		if last != nil && last.Set == t.Set && math.Abs(last.Duration-t.Duration) < 1 && len(last.Chapters) == len(t.Chapters) {
+		if l.RepeatOf(t.N) != t.N {
+			continue
+		}
+		// where the video is not known (a Blu-ray's repeat is another playlist of it), by its length
+		if last != nil && (l.Bluray || len(t.Spans) == 0) && last.Set == t.Set && math.Abs(last.Duration-t.Duration) < 1 &&
+			len(last.Chapters) == len(t.Chapters) {
 			continue
 		}
 		out = append(out, t.N)
 		last = t
 	}
-	single := 0
-	for _, n := range out {
-		if len(l.Title(int64(n)).Chapters) <= 1 {
-			single++
+	together := l.playedTogether(out)
+	out = l.withoutExtras(out, together)
+	// the ones played together, in their order, in the places they have among the others
+	next := 0
+	for i, n := range out {
+		if slices.Contains(together, n) {
+			out[i] = together[next]
+			next++
 		}
-	}
-	if single > 0 && single*2 < len(out) {
-		kept := out[:0]
-		for _, n := range out {
-			if len(l.Title(int64(n)).Chapters) > 1 {
-				kept = append(kept, n)
-			}
-		}
-		out = kept
 	}
 	return out
+}
+
+// withoutExtras leaves out of the titles those whose chapters say they are no episode; one of together is.
+func (l *DVDLayout) withoutExtras(titles, together []int) []int {
+	chapters := func(n int) int { return max(1, len(l.Title(int64(n)).Chapters)) }
+	single := 0
+	counts := []int{}
+	for _, n := range titles {
+		if chapters(n) == 1 {
+			single++
+		}
+		counts = append(counts, chapters(n))
+	}
+	if len(counts) == 0 {
+		return titles
+	}
+	sort.Ints(counts)
+	middle := counts[(len(counts)-1)/2]
+	kept := []int{}
+	for _, n := range titles {
+		c := chapters(n)
+		alone := c == 1 && single*2 < len(titles)
+		far := len(titles) > 2 && middle > 1 && (c*2 < middle || c > middle*3)
+		if slices.Contains(together, n) || !alone && !far {
+			kept = append(kept, n)
+		}
+	}
+	return kept
 }
 
 // PlayAll is the title that plays the episodes one after the other (its length within 3% of theirs together),

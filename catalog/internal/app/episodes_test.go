@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -116,5 +117,60 @@ func TestTMDBEpisodes(t *testing.T) {
 	}
 	if second := got[1].(map[string]any); second["overview"] != "" || second["runtime"] != nil {
 		t.Errorf("%v", second)
+	}
+}
+
+// boxSet gives each disc its own number of episodes.
+type boxSet map[string]int
+
+func (b boxSet) Layout(path string) (*domain.DVDLayout, error) {
+	l := &domain.DVDLayout{}
+	for n := 1; n <= b[path]; n++ {
+		l.Titles = append(l.Titles, domain.DVDTitle{N: n, Set: 1, Duration: 1320, Chapters: make([]float64, 1),
+			Spans: [][2]int64{{int64(n) * 1000, int64(n)*1000 + 999}}})
+	}
+	return l, nil
+}
+
+func TestEpisodesOfTheSeasonBefore(t *testing.T) {
+	// season 1 has 17 episodes and season 2 has 8; the last 3 of season 1 come on season 2's first disc
+	count := map[string]int{"S01 D1": 7, "S01 D2": 7, "S02 D1": 7, "S02 D2": 4}
+	numbers := func(count map[string]int) map[string][]int {
+		var discs discsScanner
+		meta := &memMeta{m: map[string]map[string]any{}}
+		paths := boxSet{}
+		for _, name := range []string{"S01 D1", "S01 D2", "S02 D1", "S02 D2"} {
+			d := &domain.Disc{ID: name, FP: name, Kind: "dvd", Title: "Scooby " + name, Path: name}
+			discs = append(discs, d)
+			paths[name] = count[name]
+			season := []any{}
+			for n := 1; n <= map[byte]int{'1': 17, '2': 8}[name[2]]; n++ {
+				season = append(season, map[string]any{"n": json.Number(itoa(n)), "name": "", "overview": "", "runtime": json.Number("22")})
+			}
+			meta.m[name] = map[string]any{"tmdb_kind": "tv", "tmdb_id": json.Number("926"), "episodes": season}
+		}
+		cat := NewCatalog(discs)
+		cat.Get(true)
+		l := &Library{lib: &memLib{lib: map[string]any{}}, meta: meta, catalog: cat}
+		l.UseDVD(paths)
+		out := map[string][]int{}
+		for _, d := range discs {
+			for _, x := range l.episodes(d, l.dvdLayout(d), map[string]any{})["list"].([]any) {
+				out[d.ID] = append(out[d.ID], x.(map[string]any)["title"].(int)*100+x.(map[string]any)["episode"].(int))
+			}
+		}
+		return out
+	}
+	got := numbers(count)
+	if want := []int{401, 502, 603, 704}; !reflect.DeepEqual(got["S02 D1"], want) {
+		t.Errorf("season 2, disc 1: %v, want %v", got["S02 D1"], want)
+	}
+	if want := []int{105, 206, 307, 408}; !reflect.DeepEqual(got["S02 D2"], want) {
+		t.Errorf("season 2, disc 2: %v, want %v", got["S02 D2"], want)
+	}
+	// the season before lacks another number: no proof, so nothing moves
+	count["S01 D2"] = 6
+	if got := numbers(count); got["S02 D1"][0] != 101 {
+		t.Errorf("season 2, disc 1 with no proof: %v", got["S02 D1"])
 	}
 }
