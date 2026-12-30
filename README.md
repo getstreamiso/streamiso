@@ -501,6 +501,9 @@ What it needs:
 Both parts are needed: the first shows the chip to the player, the second lets the player open it. (`devices: ["/dev/dri"]`
 does the same as the two, but then the player does not start on a server without a chip.)
 
+The player opens the chip as a member of the group that owns the device. Where only root may open it (`ls -l /dev/dri`
+shows `crw-------`), the CPU encodes.
+
 **To check it,** open a disc, then Settings > Video quality: under **Video encoding** it says what was used last. If the
 chip does not work, the reason is in Settings > Logs, on the player's line that starts with `graphics chip:`
 
