@@ -140,6 +140,7 @@ func main() {
 		p := app.NewPlayback(vlc.New(cfg.VLCHost, cfg.VLCPort+n-1, 2*time.Second), store.Session(n), db.UserDiscs(),
 			store.Covers(), video, catalog, library)
 		p.UseScreen(video, func() (disc, bluray [2]int) { return settings.Get().Screens() })
+		p.UseAudience(video.Watched)
 		p.UseAutoNext(func() bool { return settings.Get().AutoplayNext })
 		p.UseActivity(activity)
 		p.ShareStatus(400 * time.Millisecond)
@@ -148,6 +149,11 @@ func main() {
 		return p
 	})
 	library.UsePlaying(sessions.OpenedBy)
+	go func() { // a disc left open (a closed tab, a TV turned off) does not play on for nobody
+		for range time.Tick(30 * time.Second) {
+			sessions.CloseUnwatched(app.UnwatchedTimeout)
+		}
+	}()
 	library.UseDVD(dvd) // a DVD's page lists its titles and chapters
 	var frames ports.Frames
 	if f := media.NewFrames(); f != nil {

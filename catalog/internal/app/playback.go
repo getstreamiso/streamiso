@@ -43,6 +43,10 @@ type Playback struct {
 	segments func(disc string, title int) (domain.Segment, bool)
 	quality  atomic.Value // string: the quality of whoever opens the next disc (domain.Qualities)
 
+	// audience tells whether the stream reaches anyone (see PlayerSessions.CloseUnwatched); nil: not known apart
+	// from who asks for the state.
+	audience func() (bool, error)
+
 	// What a DVD's IFO files say (its tracks' languages).
 	dvd ports.DVDMenus
 
@@ -172,6 +176,9 @@ func NewPlayback(player ports.Player, state ports.PlayerState, resume ports.User
 func (p *Playback) UseScreen(screen ports.Screen, screens func() (disc, bluray [2]int)) {
 	p.screen, p.screens = screen, screens
 }
+
+// UseAudience says whether the player's stream reaches anyone.
+func (p *Playback) UseAudience(watched func() (bool, error)) { p.audience = watched }
 
 // UseDVDMenus lets the player offer each menu a DVD has (see DVDMenus).
 func (p *Playback) UseDVDMenus(dvd ports.DVDMenus) { p.dvd = dvd }
