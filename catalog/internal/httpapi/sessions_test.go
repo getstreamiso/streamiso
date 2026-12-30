@@ -113,6 +113,37 @@ func TestSessionsAPI(t *testing.T) {
 		t.Errorf("someone who may not see the disc sees: %s", list)
 	}
 	call(h, "PUT", "/api/users/2", `{"all_libraries":true}`, admin)
+	// the list shows a session to who opened it, and to the others only while watching together is on
+	disc := func(token, query string) any {
+		_, list, _ := callApp(h, "GET", "/api/sessions"+query, "", "null", token, "")
+		if token == admin {
+			list = mustGet(t, h, "/api/sessions"+query, admin)
+		}
+		if field(t, list, "sessions", "0", "busy") != true {
+			t.Errorf("the session is busy for everyone: %s", list)
+		}
+		return field(t, list, "sessions", "0", "disc")
+	}
+	if disc(admin, "") == nil || disc(tv, "") != nil || disc(tv, "?all=1") != nil {
+		t.Error("Ana's session, not together, is for her alone")
+	}
+	call(h, "PUT", "/api/sessions/1/together", `{"on":true}`, admin)
+	if disc(admin, "") == nil || disc(tv, "") == nil {
+		t.Error("watching together, Ana's session is for everyone")
+	}
+	call(h, "PUT", "/api/sessions/1/together", `{"on":false}`, admin)
+	if disc(tv, "") != nil {
+		t.Error("watching together off again, Ana's session is hers")
+	}
+	// Bia's: the administrator sees it in the dashboard only
+	callApp(h, "POST", "/api/sessions/2/play/d1", "{}", "null", tv, "")
+	if list := mustGet(t, h, "/api/sessions", admin); field(t, list, "sessions", "1", "disc") != nil || field(t, list, "sessions", "1", "busy") != true {
+		t.Errorf("Bia's session in Ana's list: %s", list)
+	}
+	if list := mustGet(t, h, "/api/sessions?all=1", admin); field(t, list, "sessions", "1", "opened_by", "user", "name") != "Bia" {
+		t.Errorf("Bia's session in the dashboard: %s", list)
+	}
+	callApp(h, "POST", "/api/sessions/2/stop", "", "null", tv, "")
 	viewers := field(t, body, "viewers").([]any)
 	if len(viewers) != 2 || field(t, body, "viewers", "0", "user", "name") != "Bia" ||
 		field(t, body, "viewers", "0", "device", "name") != "Living room TV" || field(t, body, "viewers", "1", "user", "name") != "Ana" {

@@ -196,3 +196,59 @@ func TestWatchingTogether(t *testing.T) {
 		t.Error("the status without ?remote=1 counts as watching")
 	}
 }
+
+// Someone else's session with the control kept to whoever opened it: an administrator watching is a viewer like the
+// others, and after a restart, when nobody is known to have opened the disc, whoever turns watching together on is.
+func TestKeepingTheControl(t *testing.T) {
+	s := newAuthServer(t, config.Config{PlayerPort: "8081"})
+	db, err := sqlitestore.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	s.catalog = app.NewCatalog(sessDiscs{})
+	s.library = app.NewLibrary(db.Library(), sessMeta{}, db.UserDiscs(), sessCovers{}, s.catalog, nil)
+	state := &sessState{}
+	restart := func() {
+		s.sessions = app.NewPlayerSessions(func() int { return 1 }, func(int) *app.Playback {
+			return app.NewPlayback(sessPlayer{}, state, db.UserDiscs(), sessCovers{}, sessVideo{}, s.catalog, s.library)
+		})
+	}
+	restart()
+	h := s.Handler()
+	_, _, ana := call(h, "POST", "/api/setup", `{"username":"Ana","name":"Ana","password":"secret-longer"}`, "") // the administrator
+	call(h, "POST", "/api/users", `{"username":"Bia","name":"Bia","password":"pass1-longer"}`, ana)
+	_, _, bia := call(h, "POST", "/api/auth/login", `{"username":"bia","password":"pass1-longer"}`, "")
+
+	keep := func(when string) {
+		t.Helper()
+		if code, body, _ := call(h, "PUT", "/api/sessions/1/together", `{"on":true}`, bia); code != 200 {
+			t.Fatalf("%s, Bia turning it on: %d %s", when, code, body)
+		}
+		if code, body, _ := call(h, "PUT", "/api/sessions/1/control", `{"everyone":false}`, bia); code != 200 {
+			t.Fatalf("%s, Bia keeping the control: %d %s", when, code, body)
+		}
+		_, body, _ := call(h, "GET", "/api/sessions/1/group", "", ana)
+		for _, may := range []string{"can_control", "can_set_control", "can_switch"} {
+			if field(t, body, may) != false {
+				t.Errorf("%s, Ana %s: %s", when, may, body)
+			}
+		}
+		for _, c := range [][3]string{{"POST", "command", `{"action":"nav","value":"up"}`}, {"POST", "command", `{"action":"chapter_next"}`},
+			{"PUT", "control", `{"everyone":true}`}, {"PUT", "together", `{"on":false}`}} {
+			if code, body, _ := call(h, c[0], "/api/sessions/1/"+c[1], c[2], ana); code != 403 {
+				t.Errorf("%s, Ana's %s %s: %d %s", when, c[1], c[2], code, body)
+			}
+		}
+	}
+	if code, body, _ := call(h, "POST", "/api/play/d1", "{}", bia); code != 200 {
+		t.Fatalf("Bia playing: %d %s", code, body)
+	}
+	keep("at first")
+	restart()
+	h = s.Handler()
+	keep("after a restart")
+	if code, body, _ := call(h, "POST", "/api/sessions/1/stop", "", ana); code != 200 {
+		t.Errorf("an administrator still closes a disc: %d %s", code, body)
+	}
+}
