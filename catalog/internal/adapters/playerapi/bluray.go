@@ -11,10 +11,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"streamiso/internal/domain"
+	"streamiso/internal/once"
 	"streamiso/internal/ports"
 )
 
@@ -22,16 +22,15 @@ import (
 // layout a DVD's IFO files give), stills and the sound of them. It implements ports.DVDMenus, ports.Frames and
 // ports.Sound.
 type Bluray struct {
-	api   *HLS
-	slow  *http.Client // for the sound, which takes the player minutes to read
-	mu    sync.Mutex
-	cache map[string]*domain.DVDLayout
+	api     *HLS
+	slow    *http.Client // for the sound, which takes the player minutes to read
+	layouts once.Cache[*domain.DVDLayout]
 }
 
 func NewBluray(playerURL string, adminPassword func() string) *Bluray {
 	api := New("", playerURL, adminPassword)
 	api.client = &http.Client{Timeout: 30 * time.Second}
-	return &Bluray{api: api, slow: &http.Client{Timeout: 16 * time.Minute}, cache: map[string]*domain.DVDLayout{}}
+	return &Bluray{api: api, slow: &http.Client{Timeout: 16 * time.Minute}}
 }
 
 // playlistSpan is the room a playlist has in the numbers of a chapter's span: a Blu-ray's spans are its playlist
@@ -45,11 +44,10 @@ func (b *Bluray) Layout(path string) (*domain.DVDLayout, error) {
 		return nil, err
 	}
 	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if l, ok := b.cache[key]; ok {
-		return l, nil
-	}
+	return b.layouts.Get(key, func() (*domain.DVDLayout, error) { return b.readLayout(path) })
+}
+
+func (b *Bluray) readLayout(path string) (*domain.DVDLayout, error) {
 	data, status, err := b.get(b.api.client, "/api/bluray?path="+url.QueryEscape(path))
 	if err != nil {
 		return nil, &ports.Unavailable{Msg: err.Error()}
@@ -57,12 +55,7 @@ func (b *Bluray) Layout(path string) (*domain.DVDLayout, error) {
 	if status != 200 {
 		return nil, fmt.Errorf("the player answered %d for the Blu-ray", status)
 	}
-	l, err := parseBluray(data)
-	if err != nil {
-		return nil, err
-	}
-	b.cache[key] = l
-	return l, nil
+	return parseBluray(data)
 }
 
 func parseBluray(data []byte) (*domain.DVDLayout, error) {

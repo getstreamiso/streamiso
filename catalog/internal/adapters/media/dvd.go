@@ -12,9 +12,9 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 
 	"streamiso/internal/domain"
+	"streamiso/internal/once"
 )
 
 const sectorSize = 2048
@@ -25,8 +25,7 @@ type DVDReader struct {
 	// its menus once per language; like the player, the reader takes that language's, else the first.
 	MenuLanguage func() string
 
-	mu    sync.Mutex
-	cache map[string]*domain.DVDLayout
+	layouts once.Cache[*domain.DVDLayout]
 }
 
 func (r *DVDReader) Layout(path string) (*domain.DVDLayout, error) {
@@ -36,20 +35,7 @@ func (r *DVDReader) Layout(path string) (*domain.DVDLayout, error) {
 	}
 	lang := r.MenuLanguage()
 	key := fmt.Sprintf("%s|%d|%d|%s", path, st.Size(), st.ModTime().UnixNano(), lang)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if l, ok := r.cache[key]; ok {
-		return l, nil
-	}
-	l, err := ReadDVDLayout(path, lang)
-	if err != nil {
-		return nil, err
-	}
-	if r.cache == nil {
-		r.cache = map[string]*domain.DVDLayout{}
-	}
-	r.cache[key] = l
-	return l, nil
+	return r.layouts.Get(key, func() (*domain.DVDLayout, error) { return ReadDVDLayout(path, lang) })
 }
 
 type isoFile struct {

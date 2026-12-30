@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -299,6 +300,14 @@ func (t *Thumbs) disc(d *domain.Disc) {
 		t.mu.Unlock()
 	}()
 	fails := 0
+	var lost []string // the stills not made, said in one line: a damaged disc has dozens
+	var why error
+	defer func() {
+		if len(lost) > 0 {
+			log.Printf("WARNING: No thumbnail for %d of the %d places in '%s' (%s). The first: %v", len(lost), len(todo), d.Title,
+				strings.Join(lost, " "), why)
+		}
+	}()
 	for i, w := range todo {
 		name := ThumbName(w.title, w.chapter)
 		data, err := t.frames.Frame(d.Path, w.span[0], w.span[1])
@@ -309,15 +318,18 @@ func (t *Thumbs) disc(d *domain.Disc) {
 				data, err = first, nil
 			}
 		}
-		// a black picture: a quarter of the chapter further (40 MB at most), then the next chapters of a title
-		tries := [][2]int64{{w.span[0] + min((w.span[1]-w.span[0])/4, 40<<20), w.span[1]}}
+		// a black picture: a quarter of the chapter further (40 MB at most). For it, or for none, other places of a title.
+		var tries [][2]int64
+		if err == nil {
+			tries = append(tries, [2]int64{w.span[0] + min((w.span[1]-w.span[0])/4, 40<<20), w.span[1]})
+		}
 		tries = append(tries, w.also...)
 		for _, s := range tries {
-			if err != nil || len(data) >= darkStill {
+			if err == nil && len(data) >= darkStill {
 				break
 			}
 			if more, err2 := t.frames.Frame(d.Path, s[0], s[1]); err2 == nil && len(more) > len(data) {
-				data = more
+				data, err = more, nil
 			}
 		}
 		if err == nil {
@@ -331,7 +343,9 @@ func (t *Thumbs) disc(d *domain.Disc) {
 		t.mu.Unlock()
 		if err != nil {
 			fails++
-			log.Printf("WARNING: No thumbnail %s of '%s': %v", name, d.Title, err)
+			if lost = append(lost, name); why == nil {
+				why = err
+			}
 			if fails >= 3 && !some {
 				t.mu.Lock()
 				for _, r := range todo[i+1:] {
