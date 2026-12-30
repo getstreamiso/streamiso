@@ -79,3 +79,39 @@ func TestTrackLang(t *testing.T) {
 		t.Error("Check")
 	}
 }
+
+// titled is a title of the image's set 1, d seconds long, whose chapters start at the given places (in MB): one of a
+// place ending in 9 is a stub.
+func titled(n int, d float64, starts ...int64) DVDTitle {
+	t := DVDTitle{N: n, Set: 1, Duration: d, Chapters: make([]float64, len(starts))}
+	for _, s := range starts {
+		size := int64(1 << 20)
+		if s%10 == 9 {
+			size = 1 << 10
+		}
+		t.Spans = append(t.Spans, [2]int64{s << 20, s<<20 + size - 1})
+	}
+	return t
+}
+
+func TestEpisodeTitlesByTheirVideo(t *testing.T) {
+	l := &DVDLayout{Titles: []DVDTitle{
+		titled(1, 4*1380, 300, 310, 320, 330, 100, 110, 120, 130, 200, 210, 220, 230), // plays 4, 2 and 3
+		titled(2, 1380, 100, 110, 120, 130),
+		titled(3, 1380, 200, 210, 220, 230), // as long as 2, but another episode
+		titled(4, 1390, 300, 310, 320, 330),
+		titled(5, 1380, 100, 110, 120, 130, 999),                                         // 2 again, with a moment of its own at the end
+		titled(6, 1390, 300, 310, 320, 330),                                              // 4 again
+		titled(7, 1381, 400, 410, 420, 430),                                              // not in title 1, but an episode
+		titled(8, 1300, 500),                                                             // a documentary
+		titled(9, 1200, 600, 601, 602, 603, 604, 605, 606, 607, 608, 610, 611, 612, 613), // deleted scenes
+	}}
+	if got, want := l.EpisodeTitles(1380), []int{4, 2, 3, 7}; !reflect.DeepEqual(got, want) {
+		t.Errorf("episodes %v, want %v", got, want)
+	}
+	for n, want := range map[int]int{1: 1, 2: 2, 3: 3, 5: 2, 6: 4, 7: 7, 99: 99} {
+		if got := l.RepeatOf(n); got != want {
+			t.Errorf("title %d repeats %d, want %d", n, got, want)
+		}
+	}
+}

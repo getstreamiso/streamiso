@@ -44,7 +44,7 @@ type thumbAt struct {
 const chapterLeast = 1
 
 // thumbsWanted are the stills a DVD gets: every chapter of its main title, and one from the middle of each other
-// title of half a minute or more.
+// title of half a minute or more that does not repeat another.
 func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 	var out []thumbAt
 	main := l.MainTitle()
@@ -57,7 +57,7 @@ func thumbsWanted(l *domain.DVDLayout) []thumbAt {
 			}
 			continue
 		}
-		if t.Duration < 30 {
+		if t.Duration < 30 || l.RepeatOf(t.N) != t.N {
 			continue
 		}
 		if mid, ok := spanAt(t.Spans, 0.5); ok {

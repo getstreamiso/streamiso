@@ -21,7 +21,7 @@ import (
 )
 
 // segmentsVersion is the search's version: a disc found with an older one is searched again.
-const segmentsVersion = 1
+const segmentsVersion = 2
 
 const (
 	introWindow   = 600.0 // seconds of an episode's start where its opening is looked for
@@ -229,6 +229,9 @@ func (s *Segments) Task(ctx context.Context, progress func(float64)) (map[string
 				}
 				ps, _ := s.store.Prints(o.ID)
 				for title, p := range ps {
+					if ol := layout(o); ol != nil && ol.RepeatOf(title) != title {
+						continue // it would match its whole length, not only the opening
+					}
 					group = append(group, printed{o.ID, title, p})
 				}
 			}
@@ -307,6 +310,11 @@ func seriesSegments(disc string, l *domain.DVDLayout, group []printed) map[int]d
 		}
 		if g.IntroEnd > 0 || g.Credits > 0 {
 			out[n] = g
+			for _, r := range l.Titles { // the disc's own menu may play a repeat of it
+				if r.N != n && l.RepeatOf(r.N) == n {
+					out[r.N] = g
+				}
+			}
 		}
 	}
 	return out
